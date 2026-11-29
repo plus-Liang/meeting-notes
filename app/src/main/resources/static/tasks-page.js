@@ -163,6 +163,73 @@
     return '<span class="st-reason" title="' + escapeAttr(text) + '">' + escapeHtml(shown) + '</span>';
   }
 
+  /* ===== T4.112：排队可见——PENDING 行副行「排队中 · 前面还有 N 个 · 约 X 分钟」 =====
+     数据来自 GET /api/v1/tasks/queue（plain fetch + Bearer，不走 apiFetch：401 静默不跳转；
+     K-250：只认 body，queue_depth=-1 / ahead=null 都按降级展示）。
+     纪律：副行必须在 .task-name 单元格内（7 列 grid，多插一格会把「详情/重命名」挤没——T4.97 B1）；
+     就地更新（按 data-id 找节点增/改/撤），绝不整表重绘（否则丢滚动位置）。 */
+  var queueSnap = null; /* 最近一次 /tasks/queue 快照缓存；拉取失败保留旧值（数字略旧好过没数字） */
+  function fetchQueueSnap() {
+    var token = ''; try { token = mnGetToken() || ''; } catch (e) { token = ''; }
+    return fetch('api/v1/tasks/queue', { headers: { 'Authorization': 'Bearer ' + token } })
+      .then(function (resp) { return resp.ok ? resp.json() : null; })
+      .then(function (data) {
+        if (data && typeof data.queue_depth === 'number') { queueSnap = data; return data; }
+        return null;
+      })
+      .catch(function () { return null; });
+  }
+  function queueItemOf(id) {
+    var items = (queueSnap && queueSnap.items) || [];
+    for (var i = 0; i < items.length; i++) {
+      if (items[i] && items[i].task_id === id) return items[i];
+    }
+    return null;
+  }
+  function queueWaitText(estSeconds) {
+    var minutes = Math.ceil(estSeconds / 60);
+    return minutes <= 0 ? '不到 1 分钟' : ('约 ' + minutes + ' 分钟');
+  }
+  /* 渲染期拼行用：只插静态文案与 typeof 核过的数字（ahead/est 是 number 才拼），无接口字符串 → 无转义面 */
+  function queueReasonHtml(item) {
+    if (state.trash || item.status !== 'PENDING' || !queueSnap) return '';
+    var q = queueItemOf(item.id);
+    if (!q) return '';
+    if (typeof q.ahead !== 'number' || typeof q.est_wait_seconds !== 'number') {
+      return '<span class="st-reason js-queue-line">排队中</span>'; /* ahead=null：只显示「排队中」不编数字 */
+    }
+    return '<span class="st-reason js-queue-line">排队中 · 前面还有 ' + q.ahead + ' 个 · '
+      + queueWaitText(q.est_wait_seconds) + '</span>';
+  }
+  /* 已在 DOM 的行就地刷新副行；非 PENDING 行撤副行；快照里找不到的行保持现状（20s 后自然对齐） */
+  function applyQueueLines() {
+    if (!queueSnap) return;
+    listEl.querySelectorAll('.task-row[data-id]').forEach(function (row) {
+      var id = Number(row.getAttribute('data-id'));
+      var cell = row.querySelector('.task-name');
+      if (!cell) return;
+      var existing = cell.querySelector('.js-queue-line');
+      var item = null;
+      for (var i = 0; i < state.items.length; i++) {
+        if (state.items[i] && state.items[i].id === id) { item = state.items[i]; break; }
+      }
+      if (!item || item.status !== 'PENDING') { if (existing) existing.remove(); return; }
+      var q = queueItemOf(id);
+      if (!q) return;
+      var text = (typeof q.ahead === 'number' && typeof q.est_wait_seconds === 'number')
+        ? '排队中 · 前面还有 ' + q.ahead + ' 个 · ' + queueWaitText(q.est_wait_seconds)
+        : '排队中';
+      if (existing) {
+        existing.textContent = text;
+      } else {
+        var span = document.createElement('span');
+        span.className = 'st-reason js-queue-line';
+        span.textContent = text;
+        cell.appendChild(span);
+      }
+    });
+  }
+
   /* ===== T4.43：展示名规则 = display_name || 清洗文件名 =====
      清洗 = 去常见音视频/字幕扩展名、>60 字截断加省略号；纯 uuid/hash 名不特殊处理（由用户重命名解决）。
      原文件名与溯源不动（display_name 是 task 表独立展示列，V9）。 */
@@ -273,6 +340,14 @@
     if (document.visibilityState === 'visible') { fetchCounts(); fetchTrashCount(); }
   }, 30000);
 
+  /* T4.112：排队副行数据——加载后立即拉一次；有活跃任务（countState.active>0）且可见时每 20 秒刷新 */
+  fetchQueueSnap().then(applyQueueLines);
+  setInterval(function () {
+    if (document.visibilityState === 'visible' && countState.active > 0) {
+      fetchQueueSnap().then(applyQueueLines);
+    }
+  }, 20000);
+
   /* 拉一页：ACTIVE 合并三个状态（各自 limit=50 第一页，前端去重排序）；其余走单状态 + 游标。
      T4.24：搜索关键词带 q 参数走服务端（不再本地过滤已加载行）
      T4.42：favorite/多标签/时间范围参数化透传（与 status/q 可组合），total 聚合回传 */
@@ -332,7 +407,8 @@
       '<span class="task-no">#' + item.id + '</span>' +
       '<span class="task-name">' + star + titleHtml +
       '<span class="task-sub">' + identityHtml(item) + '</span>' +
-      summaryHtml(item) + failureReasonHtml(item) + /* T4.97/C2 回收站说明行（days_left 缺失不夸口） */
+      summaryHtml(item) + failureReasonHtml(item) + queueReasonHtml(item) + /* T4.112：排队副行跟在原因副行后（同格内，不占 grid 列） */
+      /* T4.97/C2 回收站说明行（days_left 缺失不夸口） */
       (state.trash ? (typeof item.days_left !== 'number' ? '<span class="trash-note">回收站内</span>'
         : '<span class="trash-note">回收站内 · 剩余 ' + Number(item.days_left) + ' 天自动清理</span>') : '') + '</span>' +
       '<span class="cell-num cell-dur">' + fmtDuration(item.duration_sec) + '</span>' +
@@ -523,6 +599,7 @@
       btn.addEventListener('click', clearAllFilters);
     });
     refreshLabelOptions(); /* T4.29b：数据到位即刷新标签下拉（不等 30s 计数刷新） */
+    applyQueueLines(); /* T4.112：重绘后按缓存就地补排队副行（innerHTML 重建会抹掉，20s 数据节流期间也要显示） */
     scheduleRefresh();
   }
 

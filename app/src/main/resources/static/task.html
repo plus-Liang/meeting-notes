@@ -671,6 +671,51 @@
 
   /* escapeHtml/escapeAttr 已收敛到共享 escape.js（T4.59）；属性上下文一律 escapeAttr（含引号，同 tasks.html 口径） */
 
+  /* ===== T4.112：排队可见——PENDING/RUNNING 文案带数字 =====
+     /tasks/queue 快照缓存：plain fetch + Bearer（不走 apiFetch，401 静默不跳转）；
+     任何异常保持上次缓存/初始 null → 回退现有文案，绝不出现空白或 undefined（K-250：只认 body，
+     queue_depth=-1 / ahead=null 都算「拿不到数字」）。 */
+  var queueInfo = null;
+  function fetchQueueInfo() {
+    var token = ''; try { token = mnGetToken() || ''; } catch (e) { token = ''; }
+    return fetch('api/v1/tasks/queue', { headers: { 'Authorization': 'Bearer ' + token } })
+      .then(function (resp) { return resp.ok ? resp.json() : null; })
+      .then(function (data) {
+        if (data && typeof data.queue_depth === 'number') { queueInfo = data; }
+        return queueInfo;
+      })
+      .catch(function () { return null; });
+  }
+  function queueWaitText(seconds) {
+    var minutes = Math.ceil(seconds / 60);
+    return minutes <= 0 ? '不到 1 分钟' : ('约 ' + minutes + ' 分钟');
+  }
+  function myQueueItem(taskId) {
+    var items = (queueInfo && queueInfo.items) || [];
+    for (var i = 0; i < items.length; i++) {
+      if (items[i] && items[i].task_id === taskId) return items[i];
+    }
+    return null;
+  }
+  function pendingHintText(data) {
+    var q = myQueueItem(data.task_id);
+    if (!q || typeof q.ahead !== 'number' || typeof q.est_wait_seconds !== 'number') {
+      return '排队中，正在等待空闲的转写线程…（每 3 秒自动刷新）'; /* 拿不到数字：退回原文案 */
+    }
+    return '排队中，前面还有 ' + q.ahead + ' 个任务，预计'
+      + (q.est_wait_seconds <= 0 ? '不到 1 分钟' : queueWaitText(q.est_wait_seconds))
+      + '后开始…（每 3 秒自动刷新）';
+  }
+  function runningHintText(data) {
+    var startedAt = data.created_at ? new Date(data.created_at).getTime() : NaN;
+    if (!queueInfo || typeof queueInfo.avg_seconds !== 'number' || isNaN(startedAt)) {
+      return '转写中，请稍候…（每 3 秒自动刷新）'; /* 拿不到 avg/提交时刻：退回原文案 */
+    }
+    var usedMinutes = Math.max(0, Math.floor((Date.now() - startedAt) / 60000));
+    var avgMinutes = Math.max(1, Math.round(queueInfo.avg_seconds / 60));
+    return '转写中，已用 ' + usedMinutes + ' 分钟（同类任务平均约 ' + avgMinutes + ' 分钟）…（每 3 秒自动刷新）';
+  }
+
   function render(data) {
     lastDetail = data;
     if (renameActive) return false; /* T4.43：改名编辑中轮询不重绘（finish 先清 renameActive 再 render） */
@@ -690,10 +735,10 @@
     var head = headHtml(data);
     var body = '';
     if (status === 'PENDING') {
-      body = '<div class="section"><p class="hint">排队中，正在等待空闲的转写线程…（每 3 秒自动刷新）</p>' +
+      body = '<div class="section"><p class="hint js-queue-hint">' + pendingHintText(data) + '</p>' +
         '<div class="skeleton skeleton-block" style="width:100%"></div></div>';
     } else if (status === 'RUNNING') {
-      body = '<div class="section"><p class="hint">转写中，请稍候…（每 3 秒自动刷新）</p>' +
+      body = '<div class="section"><p class="hint js-queue-hint">' + runningHintText(data) + '</p>' +
         '<div class="skeleton skeleton-block" style="width:100%"></div>' +
         '<div class="skeleton skeleton-block" style="width:92%"></div></div>';
     } else if (status === 'RETRYING') {
@@ -718,6 +763,15 @@
       body = '<p class="hint">未知状态：' + escapeHtml(status) + '</p>';
     }
     card.innerHTML = head + body;
+    if (status === 'PENDING' || status === 'RUNNING') {
+      /* T4.112：数字晚一拍到位——本轮渲染用上一轮缓存，拉到新快照后就地刷新提示行（拿不到保持原文案） */
+      fetchQueueInfo().then(function () {
+        var el = card.querySelector('.js-queue-hint');
+        if (!el || !lastDetail || lastDetail.task_id !== data.task_id) return;
+        if (lastDetail.status === 'PENDING') { el.textContent = pendingHintText(lastDetail); }
+        else if (lastDetail.status === 'RUNNING') { el.textContent = runningHintText(lastDetail); }
+      });
+    }
     bindDetailRename(data); /* T4.43：重命名入口随刊头重建 */
     if (status === 'RETRYING' || status === 'DEAD') {
       bindCopyDiag(data); /* T4.95：复制诊断信息按钮随失败块重建 */

@@ -310,14 +310,39 @@
     });
   });
 
+  /* ===== T4.112：批量摘要补一句队列 =====
+     N = 本批响应里 PENDING/RETRYING 条数；X = /tasks/queue 的 avg_seconds × N（ceil 到分钟）。
+     任一拿不到 → 整句不显示（不许写 0/NaN）；plain fetch + Bearer（401 静默，K-250 只认 body）。 */
+  var batchQueueSeq = 0; /* 防双写：连续两次批量提交时，旧请求的结果不许追到新摘要行上 */
+  function appendQueueSummaryLine(data, lineEl) {
+    var pendingCount = 0;
+    (data.items || []).forEach(function (item) {
+      if (item && (item.status === 'PENDING' || item.status === 'RETRYING')) pendingCount++;
+    });
+    if (pendingCount <= 0) return;
+    var seq = ++batchQueueSeq;
+    var token = ''; try { token = mnGetToken() || ''; } catch (e) { token = ''; }
+    fetch('api/v1/tasks/queue', { headers: { 'Authorization': 'Bearer ' + token } })
+      .then(function (resp) { return resp.ok ? resp.json() : null; })
+      .then(function (snap) {
+        if (seq !== batchQueueSeq || !snap || typeof snap.avg_seconds !== 'number') return;
+        if (lineEl.textContent.indexOf('队列中') >= 0) return; /* 本行已补过（幂等） */
+        var minutes = Math.ceil((snap.avg_seconds * pendingCount) / 60);
+        lineEl.textContent += '；队列中 ' + pendingCount + ' 个，预计约 ' + minutes + ' 分钟后轮到最后一个';
+      })
+      .catch(function () { /* 拿不到就整句不显示 */ });
+  }
+
   function renderBatch(data) {
     var summary = data.summary || {};
     var items = data.items || [];
-    document.getElementById('batch-summary-line').textContent =
+    var summaryLine = document.getElementById('batch-summary-line');
+    summaryLine.textContent =
       '批量结果：受理 ' + (summary.accepted || 0) + '（其中复用 ' + (summary.reused || 0) +
       '）、失败 ' + (summary.failed || 0) +
       '；总时长 ' + fmtDuration(summary.total_duration_sec) +
       '，预计 ' + fmtDuration(summary.estimated_sec) + '（仅预估，不承诺）';
+    appendQueueSummaryLine(data, summaryLine); /* T4.112：异步补队列句（失败整句不显示） */
     var list = document.getElementById('batch-items');
     list.textContent = '';
     items.forEach(function (item) {
