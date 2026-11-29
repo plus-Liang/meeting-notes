@@ -39,6 +39,15 @@
     </div>
 
     <div class="kv-section">
+      <div class="sechead"><h2>通知</h2><span class="n">页面开着时生效 · T4.111</span></div>
+      <p class="hint" style="margin:10px 0">页面开着时，任务完成或失败会弹系统通知（浏览器需授权）。</p>
+      <div style="display:flex;align-items:center;gap:12px;flex-wrap:wrap;margin-top:2px">
+        <button type="button" id="notifyToggle" class="btn">开启桌面通知</button>
+        <span id="notifyHint" class="hint"></span>
+      </div>
+    </div>
+
+    <div class="kv-section">
       <div class="sechead"><h2>今日配额</h2></div>
       <div id="quota">
         <div class="quota-item"><div class="skeleton skeleton-line" style="width:40%"></div><div class="skeleton quota-bar" style="margin-top:8px"></div></div>
@@ -101,6 +110,7 @@
 <script src="auth.js"></script>
 <script src="app.js"></script>
 <script src="escape.js"></script>
+<script src="notify.js"></script>
 <script>
 (function () {
   /* 档案抬头行日期（T4.41） */
