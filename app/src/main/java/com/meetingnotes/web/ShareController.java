@@ -13,9 +13,11 @@ import org.springframework.web.bind.annotation.GetMapping;
 import org.springframework.web.bind.annotation.PathVariable;
 import org.springframework.web.bind.annotation.PostMapping;
 import org.springframework.web.bind.annotation.RequestMapping;
+import org.springframework.web.bind.annotation.RequestParam;
 import org.springframework.web.bind.annotation.RestController;
 
 import java.time.OffsetDateTime;
+import java.util.ArrayList;
 import java.util.List;
 
 /**
@@ -46,6 +48,20 @@ public class ShareController {
     public record ShareRevokedResponse(int revoked) {
     }
 
+    /** 列表项响应（T4.113 七键，全局 SNAKE_CASE 策略下组件名即键名）。 */
+    public record ShareItemResponse(long share_id, OffsetDateTime created_at, OffsetDateTime expires_at,
+                                    OffsetDateTime revoked_at, String status, int view_count,
+                                    OffsetDateTime last_viewed_at) {
+    }
+
+    /** 列表响应（T4.113：items 包一层）。 */
+    public record ShareListResponse(List<ShareItemResponse> items) {
+    }
+
+    /** 单条撤销响应（T4.113：revoked=false 表示此前已撤销过——幂等，不再改行）。 */
+    public record ShareRevokedOneResponse(boolean revoked) {
+    }
+
     /** 匿名只读视图：12 键固定子集（详情 14 键不动，这是独立新契约）+
      *  T4.43 只增末尾 {@code display_name}（用户展示名，未命名/旧任务 null；share.html 优先展示，回退 original_name）。 */
     public record SharedTaskView(long task_id, String original_name, Long duration_sec, OffsetDateTime created_at,
@@ -68,9 +84,28 @@ public class ShareController {
     }
 
     @PostMapping("/tasks/{id}/share")
-    public ShareCreatedResponse create(@PathVariable("id") long id) {
-        ShareService.ShareCreated created = shareService.create(UserContext.current(), id);
+    public ShareCreatedResponse create(@PathVariable("id") long id,
+                                       @RequestParam(name = "days", required = false) Integer days) {
+        ShareService.ShareCreated created = shareService.create(UserContext.current(), id, days);
         return new ShareCreatedResponse(created.taskId(), created.token(), created.url(), created.expiresAt());
+    }
+
+    /** T4.113：本任务全部分享链接（含撤销/过期；状态/剩余有效期/访问次数随行）。 */
+    @GetMapping("/tasks/{id}/shares")
+    public ShareListResponse list(@PathVariable("id") long id) {
+        List<ShareItemResponse> items = new ArrayList<>();
+        for (ShareService.ShareItem item : shareService.list(UserContext.current(), id)) {
+            items.add(new ShareItemResponse(item.shareId(), item.createdAt(), item.expiresAt(),
+                    item.revokedAt(), item.status(), item.viewCount(), item.lastViewedAt()));
+        }
+        return new ShareListResponse(items);
+    }
+
+    /** T4.113：单条撤销（非本人/不存在 → 404 SHARE_NOT_FOUND，防探测；已撤销过 → revoked=false 幂等）。 */
+    @DeleteMapping("/tasks/{id}/shares/{shareId}")
+    public ShareRevokedOneResponse revokeOne(@PathVariable("id") long id,
+                                             @PathVariable("shareId") long shareId) {
+        return new ShareRevokedOneResponse(shareService.revokeOne(UserContext.current(), shareId));
     }
 
     @DeleteMapping("/tasks/{id}/share")
@@ -133,6 +168,7 @@ public class ShareController {
         if (sourceUri != null && sourceUri.contains("/")) {
             originalName = sourceUri.substring(sourceUri.lastIndexOf('/') + 1);
         }
+        shareService.recordView(hash); /* T4.113：匿名读取成功即计数（服务内吞异常，失败不影响本次读取） */
         return new SharedTaskView(row.taskId(), originalName, row.durationSec(), row.createdAt(),
                 row.summary(), keywords, keypoints, todos, row.transcript(), row.transcriptPunctuated(),
                 row.aiTier(), row.template(), row.displayName());

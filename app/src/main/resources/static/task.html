@@ -515,18 +515,80 @@
     });
   }
 
-  /* T4.28（K-46）：只读分享——生成（token 明文只出现一次）+ 复制 + 撤销全部；
-     链接有效期 SHARE_TTL_DAYS（默认 7 天），拿到链接的人只能只读看这一条任务 */
+  /* T4.28（K-46）+ T4.113 生命周期：生成（token 明文只出现一次）+ 复制 + 链接列表
+     （状态徽标/剩余有效期/访问次数/最近访问）+ 行内单条撤销（就地改本行，不整表重绘）+ 撤销全部。
+     列表数据渲染一律 textContent（卡面禁止项 7）；share.html 匿名页保持只读无管理入口。 */
+  function shareShortTime(iso) {
+    var d = new Date(iso);
+    if (isNaN(d.getTime())) return '';
+    function p(n) { return n < 10 ? '0' + n : String(n); }
+    return p(d.getMonth() + 1) + '-' + p(d.getDate()) + ' ' + p(d.getHours()) + ':' + p(d.getMinutes());
+  }
+
   function shareHtml(data) {
     return '<div class="section"><h2>分享</h2>' +
       '<button type="button" class="btn-secondary" id="shareCreateBtn">生成只读分享链接</button>' +
       '<div id="shareResult" hidden style="margin-top:8px">' +
       '<p style="margin:0 0 4px"><span class="num" id="shareUrl"></span></p>' +
-      '<p style="margin:0"><button type="button" class="btn-secondary" id="shareCopyBtn">复制链接</button>' +
-      ' <button type="button" class="btn-danger" id="shareRevokeBtn">撤销全部链接</button></p>' +
+      '<p style="margin:0"><button type="button" class="btn-secondary" id="shareCopyBtn">复制链接</button></p>' +
       '<p class="hint" id="shareMsg" style="margin:4px 0 0"></p></div>' +
+      '<div id="shareList" class="share-list" style="margin-top:10px"></div>' +
+      '<p style="margin-top:10px"><button type="button" class="btn-danger" id="shareRevokeAllBtn">撤销全部链接</button></p>' +
       '<p class="hint" style="margin-top:8px">拿到链接的人无需登录，只能只读查看这一条任务（摘要/关键词/待办/要点/转写），' +
-      '不能编辑或删除；链接默认 7 天有效，可随时撤销全部。</p></div>';
+      '不能编辑或删除；链接默认 7 天有效，撤销后立即失效。</p></div>';
+  }
+
+  function shareRow(item, taskId) {
+    var row = document.createElement('div');
+    row.className = 'share-row js-share-row';
+    row.setAttribute('data-share-id', item.share_id);
+    var badge = document.createElement('span');
+    badge.className = 'badge js-share-status' + (item.status === 'active' ? ' done'
+      : (item.status === 'expired' ? ' busy' : ''));
+    badge.textContent = item.status === 'active' ? '有效' : (item.status === 'revoked' ? '已撤销' : '已过期');
+    row.appendChild(badge);
+    var meta = document.createElement('span');
+    meta.className = 'js-share-meta';
+    meta.textContent = shareMetaText(item);
+    row.appendChild(meta);
+    if (item.status === 'active') {
+      var btn = document.createElement('button');
+      btn.type = 'button';
+      btn.className = 'linkish js-share-revoke';
+      btn.textContent = '撤销';
+      btn.addEventListener('click', function () {
+        var msg = document.getElementById('shareMsg');
+        sendJson('api/v1/tasks/' + taskId + '/shares/' + item.share_id, 'DELETE').then(function (resp) {
+          if (resp.__httpStatus !== 200) {
+            msg.textContent = '撤销失败（' + (resp.code || resp.__httpStatus) + '）：' + (resp.message || '未知错误');
+            return;
+          }
+          item.status = 'revoked'; /* 就地改本行：徽标/文案/按钮，不整表重绘（卡面 C4） */
+          badge.className = 'badge js-share-status';
+          badge.textContent = '已撤销';
+          meta.textContent = shareMetaText(item);
+          btn.remove();
+          msg.textContent = '已撤销该链接，对方打开即 404。';
+        }, function () {
+          msg.textContent = '撤销失败：服务暂时不可用。';
+        });
+      });
+      row.appendChild(btn);
+    }
+    return row;
+  }
+
+  function shareMetaText(item) {
+    var parts = ['生成 ' + shareShortTime(item.created_at)];
+    if (item.status === 'active') {
+      var days = Math.ceil((new Date(item.expires_at).getTime() - Date.now()) / 86400000);
+      parts.push(days > 0 ? '还剩 ' + days + ' 天' : '今天到期');
+    } else if (item.status === 'expired') {
+      parts.push('已过期');
+    }
+    parts.push('访问 ' + (item.view_count || 0) + ' 次');
+    if (item.last_viewed_at) parts.push('最近访问 ' + shareShortTime(item.last_viewed_at));
+    return parts.join(' · ');
   }
 
   function bindShare(data) {
@@ -534,7 +596,23 @@
     var result = document.getElementById('shareResult');
     var urlEl = document.getElementById('shareUrl');
     var msg = document.getElementById('shareMsg');
+    var listEl = document.getElementById('shareList');
     var fullUrl = null;
+    function loadList() {
+      getJson('api/v1/tasks/' + data.task_id + '/shares').then(function (resp) {
+        if (resp.__httpStatus !== 200 || !resp.items || !listEl) return;
+        listEl.textContent = '';
+        if (!resp.items.length) {
+          var empty = document.createElement('p');
+          empty.className = 'hint';
+          empty.textContent = '还没有分享链接，点「生成只读分享链接」创建。';
+          listEl.appendChild(empty);
+          return;
+        }
+        resp.items.forEach(function (item) { listEl.appendChild(shareRow(item, data.task_id)); });
+      }, function () { /* 列表拉取失败不打扰页面（主内容不受影响） */ });
+    }
+    loadList(); /* T4.113：打开详情即拉列表 */
     createBtn.addEventListener('click', function () {
       createBtn.disabled = true;
       postJson('api/v1/tasks/' + data.task_id + '/share', {}).then(function (resp) {
@@ -543,8 +621,13 @@
         if (resp.__httpStatus === 200) {
           fullUrl = window.location.origin + resp.url;
           urlEl.textContent = fullUrl;
-          msg.textContent = '有效期至 ' + String(resp.expires_at || '').replace('T', ' ').slice(0, 16) +
-            '（UTC）。token 明文只在本次显示，请立即复制保存。';
+          /* T4.113：生成即自动复制，并重拉列表（新链接出现在列表顶部） */
+          mnCopyText(fullUrl, function () {
+            msg.textContent = '链接只显示这一次，已复制。';
+          }, function () {
+            msg.textContent = '链接只显示这一次，请立即复制保存。';
+          });
+          loadList();
         } else {
           msg.textContent = '生成失败（' + (resp.code || resp.__httpStatus) + '）：' + (resp.message || '未知错误');
         }
@@ -558,7 +641,7 @@
       mnCopyText(fullUrl || '', function () { msg.textContent = '已复制链接。'; },
         function () { msg.textContent = '复制失败，请手动选择链接复制。'; });
     });
-    document.getElementById('shareRevokeBtn').addEventListener('click', async function () {
+    document.getElementById('shareRevokeAllBtn').addEventListener('click', async function () {
       /* T4.57：站内确认弹窗（共享 confirm.js）——破坏性操作，焦点落「取消」 */
       if (!(await confirmDialog({
         title: '撤销分享确认',
@@ -569,6 +652,7 @@
         if (resp.__httpStatus === 200) {
           msg.textContent = '已撤销 ' + (resp.revoked || 0) + ' 条链接。';
           result.hidden = true;
+          loadList(); /* T4.113：整批撤销后刷新列表（全部变已撤销） */
         } else {
           msg.textContent = '撤销失败（' + (resp.code || resp.__httpStatus) + '）：' + (resp.message || '未知错误');
         }

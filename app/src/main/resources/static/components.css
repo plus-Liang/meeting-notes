@@ -253,6 +253,19 @@ button:disabled, .btn:disabled, .btn-secondary:disabled, .btn-danger:disabled, a
 .badge.busy::before { background: var(--seal); }
 .badge.tpl { color: var(--ink-2); }
 
+/* T4.113：分享链接列表（行内布局；徽标复用 .badge 变体、撤销按钮复用 .linkish） */
+.share-list { display: flex; flex-direction: column; gap: 6px; }
+.share-row {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  flex-wrap: wrap;
+  padding: 6px 10px;
+  border: 1px solid var(--rule);
+  border-radius: 8px;
+}
+.share-row .js-share-meta { color: var(--ink-2); font-size: 13px; }
+
 /* ========== 台账表（表格与结构线不设圆角；行 dotted） ========== */
 .ledger, .glossary-table, .kv-table { width: 100%; border-collapse: collapse; table-layout: fixed; }
 .ledger thead th, .glossary-table thead th, .kv-table thead th {
