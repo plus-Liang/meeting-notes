@@ -9,6 +9,7 @@ import org.springframework.jdbc.core.JdbcTemplate;
 import org.springframework.scheduling.annotation.Scheduled;
 import org.springframework.stereotype.Service;
 
+import java.sql.Timestamp;
 import java.time.Instant;
 import java.util.LinkedHashMap;
 import java.util.List;
@@ -147,19 +148,18 @@ public class WebhookDeliveryService {
         }
     }
 
-    /** 单次尝试：先自增 attempts 认领（原子），投递结果写回 last_status / next_retry。 */
+    /** 单次尝试：先自增 attempts 认领（原子，T4.109/C1 认领必须带「已到期」守卫），投递结果写回 last_status / next_retry。 */
     void attempt(long deliveryId) {
         Map<String, Object> row = jdbc.query("""
                 UPDATE webhook_delivery SET attempts = attempts + 1, next_retry = NULL
-                WHERE id = ? AND next_retry IS NOT NULL
+                WHERE id = ? AND next_retry IS NOT NULL AND next_retry <= now()
                 RETURNING attempts, task_id, url, event
-                """, rs -> rs.next() ? Map.of(
-                "attempts", rs.getInt("attempts"),
-                "task_id", rs.getLong("task_id"),
-                "url", rs.getString("url"),
-                "event", rs.getString("event")) : null, deliveryId);
+                """, rs -> rs.next() ? Map.of("attempts", rs.getInt("attempts"), "task_id", rs.getLong("task_id"),
+                "url", rs.getString("url"), "event", rs.getString("event")) : null, deliveryId);
         if (row == null) {
-            return; // 已被其它扫描/初次投递认领
+            // T4.109/C1：认领 0 行 = 已被其它副本认领/初投，或扫描快照后到期行已被写回退避/清空——直接返回，不投递
+            log.debug("Webhook 认领 0 行，跳过投递：delivery={}", deliveryId);
+            return;
         }
         int attempts = (Integer) row.get("attempts");
         long taskId = (Long) row.get("task_id");
@@ -201,15 +201,15 @@ public class WebhookDeliveryService {
         return attempts <= maxRetries ? BACKOFF_SECONDS[Math.min(attempts, BACKOFF_SECONDS.length) - 1] : null;
     }
 
-    /** 写回本次尝试结果：2xx → next_retry=NULL（完成）；失败 → now()+退避 或终局置 NULL（留表）。 */
+    /** 写回本次尝试结果：2xx → next_retry=NULL（完成）；失败 → 退避到期（T4.109/C2：Java 算时间绑 Timestamp，
+     *  禁 PG 专有的 interval 计算函数——否则 H2 跑不了，这条 SQL 只能 mock、从未被真测）或终局置 NULL（留表）。 */
     private void recordAttempt(long deliveryId, int statusCode, Long backoffSec) {
         if (backoffSec == null) {
             jdbc.update("UPDATE webhook_delivery SET last_status = ?, next_retry = NULL WHERE id = ?",
                     statusCode, deliveryId);
         } else {
-            jdbc.update("UPDATE webhook_delivery SET last_status = ?, "
-                            + "next_retry = now() + make_interval(secs => ?) WHERE id = ?",
-                    statusCode, backoffSec.doubleValue(), deliveryId);
+            jdbc.update("UPDATE webhook_delivery SET last_status = ?, next_retry = ? WHERE id = ?",
+                    statusCode, Timestamp.from(Instant.now().plusSeconds(backoffSec)), deliveryId);
         }
     }
 

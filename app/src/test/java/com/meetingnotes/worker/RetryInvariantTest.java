@@ -49,7 +49,7 @@ class RetryInvariantTest {
                 + "next_retry_at TIMESTAMP, updated_at TIMESTAMP, deleted_at TIMESTAMP, "
                 + "source_type VARCHAR(16), source_uri VARCHAR(512), request_id VARCHAR(64), language VARCHAR(8))");
         taskAttempts = new TaskAttempts(jdbc);
-        sweeper = new RetryDueSweeper(jdbc, queuePublisher);
+        sweeper = new RetryDueSweeper(jdbc, queuePublisher, new RetryBackoff(30, 300, 5000));
         worker = new TranscriptionWorker(redis, jdbc, s3, asrClient, structuringService, punctuator, webhookService,
                 pasteTextReader, monoWavExtractor, queuePublisher, deadTaskRecorder, taskHeartbeat,
                 "meetingnotes:task-queue", 2, "meetingnotes", 3,

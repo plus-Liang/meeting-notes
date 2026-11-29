@@ -7,6 +7,7 @@ import jakarta.servlet.http.HttpServletResponse;
 import org.springframework.web.servlet.HandlerInterceptor;
 
 import java.time.Clock;
+import java.util.List;
 import java.util.concurrent.ConcurrentHashMap;
 
 /**
@@ -14,6 +15,10 @@ import java.util.concurrent.ConcurrentHashMap;
  * POST /api/v1/auth/login（按客户端 IP，默认 10/窗口）、POST /api/v1/auth/register（按 IP，默认 5/窗口）、
  * POST /api/v1/tasks 与 /api/v1/tasks/batch（按 {@link UserContext} 用户 id，默认 30/窗口）。
  * 其余方法/路径与 OPTIONS 预检一律放行（不做全局限流，禁止项 7）。
+ *
+ * <p>T4.109/C7：login/register 的「客户端 IP」身份由 {@link RateLimitIdentity} 解析——
+ * 默认 {@code trust-forwarded-for=false}，仍是 {@code getRemoteAddr()}（行为零变化）；仅在
+ * 「公网暴露 + 可信反代」时打开，才按 X-Forwarded-For 首段分桶（peer 必须在可信集合内才读头，防伪造）。
  *
  * <p>实现：{@code ConcurrentHashMap<String, Window>}，同一 key 的读改写经 {@code compute} 原子完成
  * （Window 不可变 record，整条替换，无锁）；窗口滚动时自然重置计数。防内存无界：map 超过
@@ -43,6 +48,8 @@ public class RateLimitInterceptor implements HandlerInterceptor {
     private final int registerLimit;
     private final int tasksLimit;
     private final Clock clock;
+    private final boolean trustForwardedFor;
+    private final List<String> trustedProxies;
 
     /** 计数容器：key = 桶名:身份；Window 不可变，经 compute 原子整条替换。 */
     private final ConcurrentHashMap<String, Window> windows = new ConcurrentHashMap<>();
@@ -51,13 +58,16 @@ public class RateLimitInterceptor implements HandlerInterceptor {
     private record Window(long windowEndMillis, int count) {}
 
     public RateLimitInterceptor(boolean enabled, long windowSec, int loginLimit, int registerLimit,
-                                int tasksLimit, Clock clock) {
+                                int tasksLimit, Clock clock, boolean trustForwardedFor,
+                                List<String> trustedProxies) {
         this.enabled = enabled;
         this.windowMillis = windowSec * 1000L;
         this.loginLimit = loginLimit;
         this.registerLimit = registerLimit;
         this.tasksLimit = tasksLimit;
         this.clock = clock;
+        this.trustForwardedFor = trustForwardedFor;
+        this.trustedProxies = trustedProxies;
     }
 
     @Override
@@ -106,10 +116,12 @@ public class RateLimitInterceptor implements HandlerInterceptor {
         };
     }
 
-    /** 身份：login/register 按客户端 IP（{@code getRemoteAddr()}）；tasks 按用户 id（未设置/id≤0 → null 放行）。 */
+    /** 身份：login/register 按客户端 IP（默认 {@code getRemoteAddr()}；T4.109/C7 开启可信反代时按
+     *  X-Forwarded-For 首段，解析规则见 {@link RateLimitIdentity}）；tasks 按用户 id（未设置/id≤0 → null 放行）。 */
     private String identity(HttpServletRequest request, Bucket bucket) {
         return switch (bucket) {
-            case LOGIN, REGISTER -> request.getRemoteAddr();
+            case LOGIN, REGISTER -> RateLimitIdentity.resolve(request.getRemoteAddr(),
+                    request.getHeader("X-Forwarded-For"), trustForwardedFor, trustedProxies);
             case TASKS -> {
                 try {
                     long userId = UserContext.current();

@@ -136,6 +136,10 @@ app:
     login-per-window: ${RATE_LIMIT_LOGIN_PER_WINDOW:10}
     register-per-window: ${RATE_LIMIT_REGISTER_PER_WINDOW:5}
     tasks-per-window: ${RATE_LIMIT_TASKS_PER_WINDOW:30}
+    # T4.109/C7：反代场景按 X-Forwarded-For 首段分桶（默认关闭=行为零变化）。
+    # 仅「公网暴露 + 可信反代」时打开；peer 不在 trusted-proxies 内不读头（防伪造），XFF 首段必须是合法 IP 字面量。
+    trust-forwarded-for: ${RATE_LIMIT_TRUST_FORWARDED_FOR:false}
+    trusted-proxies: ${RATE_LIMIT_TRUSTED_PROXIES:127.0.0.1,::1,10.0.0.0/8,172.16.0.0/12,192.168.0.0/16}
 
   media:
     # 时长探测工具（容器内 apt 装的 ffmpeg 自带 ffprobe）；换路径只改环境变量（N11）

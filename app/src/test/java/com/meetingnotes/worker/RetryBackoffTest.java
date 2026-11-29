@@ -78,4 +78,14 @@ class RetryBackoffTest {
         assertEquals(5000L, new RetryBackoff(30, 300, 0).scanIntervalMs());
         assertEquals(1000L, new RetryBackoff(30, 300, 1000).scanIntervalMs());
     }
+
+    /** T4.109/C4-A：调度注册用的间隔必须 = scanIntervalMs() 的钳制结果——
+     *  防「注解直读属性绕过钳制」回归（T4.100 承诺的「扫得太密自动回退 5000」要真的生效）。 */
+    @Test
+    void schedulerRegistersTheClampedScanInterval() {
+        assertEquals(5000L, new RetryDueSweeper(null, null, new RetryBackoff(30, 300, 50)).scheduledIntervalMs(),
+                "scan<5000 必须按钳制值注册调度");
+        assertEquals(12000L, new RetryDueSweeper(null, null, new RetryBackoff(30, 300, 12000)).scheduledIntervalMs(),
+                "合法配置按配置值注册调度");
+    }
 }

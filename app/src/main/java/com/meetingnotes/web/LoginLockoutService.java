@@ -24,7 +24,7 @@ import java.util.List;
  * <p>SQL 口径（卡面 C2）：**两步式 UPDATE + SELECT，禁用 {@code UPDATE .. RETURNING}**——
  * PG 专用语法，H2 真库测试跑不了（D-085，同 StartupRecovery 先例）；真实 SQL 语义由
  * {@code LoginLockoutDbTest}（真 H2）覆盖。锁定时点由 JVM 时钟算好作为参数传入
- * （{@code make_interval(mins => ?)} 同为 PG 专用字面量；JVM/PG 同宿主同时钟，D-067 口径同
+ * （PG 专有的 interval 计算字面量同为禁用项（T4.109/C2 全仓清零）；JVM/PG 同宿主同时钟，D-067 口径同
  * {@code StalePendingQueries.cutoff}）。
  *
  * <p>防误配：{@code max-failures}/{@code lockout-minutes} ≤ 0 启动期 {@code log.warn} 并回退默认 5/15

@@ -11,6 +11,7 @@ import java.time.Clock;
 import java.time.Instant;
 import java.time.ZoneId;
 import java.time.ZoneOffset;
+import java.util.List;
 
 import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.junit.jupiter.api.Assertions.assertNotNull;
@@ -43,8 +44,11 @@ class RateLimitInterceptorTest {
     }
 
     private final MutableClock clock = new MutableClock();
+    /** T4.109/C7：与 application.yml 默认一致的可信代理集合（trust=false 时也不改变行为）。 */
+    private static final List<String> TRUSTED_PROXIES =
+            List.of("127.0.0.1", "::1", "10.0.0.0/8", "172.16.0.0/12", "192.168.0.0/16");
     private final RateLimitInterceptor interceptor =
-            new RateLimitInterceptor(true, 60, 10, 5, 30, clock);
+            new RateLimitInterceptor(true, 60, 10, 5, 30, clock, false, TRUSTED_PROXIES);
 
     @AfterEach
     void clearUserContext() {
@@ -55,6 +59,20 @@ class RateLimitInterceptorTest {
     private int attempt(MockHttpServletRequest[] out, String method, String uri, String remoteAddr) {
         MockHttpServletRequest request = new MockHttpServletRequest(method, uri);
         request.setRemoteAddr(remoteAddr);
+        out[0] = request;
+        try {
+            boolean pass = interceptor.preHandle(request, new MockHttpServletResponse(), new Object());
+            return pass ? 200 : 500;
+        } catch (ApiException e) {
+            return e.getStatus();
+        }
+    }
+
+    /** 带 X-Forwarded-For 的单次尝试（T4.109/C7 用）：对当前字段 {@code interceptor} 计数。 */
+    private int attempt(MockHttpServletRequest[] out, String method, String uri, String remoteAddr, String forwardedFor) {
+        MockHttpServletRequest request = new MockHttpServletRequest(method, uri);
+        request.setRemoteAddr(remoteAddr);
+        request.addHeader("X-Forwarded-For", forwardedFor);
         out[0] = request;
         try {
             boolean pass = interceptor.preHandle(request, new MockHttpServletResponse(), new Object());
@@ -134,7 +152,7 @@ class RateLimitInterceptorTest {
     /** ⑤ enabled=false 时全放行：20 次登录无 429（止血开关）。 */
     @Test
     void disabledInterceptorPassesEverything() {
-        RateLimitInterceptor disabled = new RateLimitInterceptor(false, 60, 10, 5, 30, clock);
+        RateLimitInterceptor disabled = new RateLimitInterceptor(false, 60, 10, 5, 30, clock, false, TRUSTED_PROXIES);
         for (int i = 0; i < 20; i++) {
             MockHttpServletRequest request = postLogin("10.0.0.1");
             assertTrue(disabled.preHandle(request, new MockHttpServletResponse(), new Object()),
@@ -192,9 +210,39 @@ class RateLimitInterceptorTest {
                 "清理后新身份照常放行（size>10000 触发的遍历清理不炸、不误伤）");
     }
 
+    /** ⑧ T4.109/C7：默认关闭时带 X-Forwarded-For 仍按 peer 单桶（行为零变化）；开启 + 可信 peer 才按头分桶。 */
+    @Test
+    void forwardedForSplitsBucketsOnlyWhenTrusted() {
+        // 默认（trust=false）：同一 peer 挂不同 XFF → 仍单桶，第 11 次 429（防「默认被改坏」）
+        for (int i = 0; i < 10; i++) {
+            assertEquals(200, attempt(new MockHttpServletRequest[1], "POST", "/api/v1/auth/login", "127.0.0.1", "9.9.9." + i));
+        }
+        ApiException e = assertThrows(ApiException.class,
+                () -> interceptor.preHandle(postLoginWithXff("127.0.0.1", "9.9.9.99"), new MockHttpServletResponse(), new Object()));
+        assertEquals(429, e.getStatus());
+
+        // 开启 + peer 可信：不同 XFF = 不同桶；同一 XFF 打满仍 429
+        RateLimitInterceptor trusting = new RateLimitInterceptor(true, 60, 10, 5, 30, clock, true, TRUSTED_PROXIES);
+        for (int i = 0; i < 10; i++) {
+            assertTrue(trusting.preHandle(postLoginWithXff("127.0.0.1", "9.8.7.6"), new MockHttpServletResponse(), new Object()),
+                    "同一 XFF 前 10 次应放行");
+        }
+        assertEquals(429, assertThrows(ApiException.class,
+                () -> trusting.preHandle(postLoginWithXff("127.0.0.1", "9.8.7.6"), new MockHttpServletResponse(), new Object()))
+                .getStatus());
+        assertTrue(trusting.preHandle(postLoginWithXff("127.0.0.1", "5.4.3.2"), new MockHttpServletResponse(), new Object()),
+                "另一个 XFF 身份不受影响");
+    }
+
     private MockHttpServletRequest postLogin(String ip) {
         MockHttpServletRequest request = new MockHttpServletRequest("POST", "/api/v1/auth/login");
         request.setRemoteAddr(ip);
+        return request;
+    }
+
+    private MockHttpServletRequest postLoginWithXff(String ip, String forwardedFor) {
+        MockHttpServletRequest request = postLogin(ip);
+        request.addHeader("X-Forwarded-For", forwardedFor);
         return request;
     }
 
