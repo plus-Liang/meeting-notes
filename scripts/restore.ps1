@@ -82,10 +82,21 @@ Write-Host '[restore] 启动 app 并自检 ...'
 docker compose start app | Out-Null
 # 健康探测端口跟随 APP_PORT（T4.51：隔离栈/异端口部署下不再误探 8080——那会读到别的栈的 UP）
 $appPort = if ($env:APP_PORT) { $env:APP_PORT } else { '8080' }
+# T4.89 起 /actuator/** 全部需要 Bearer；不带 token 会拿到 401，脚本会误判"自检不一致"（2026-11-29 备份还原演练发现）
+$apiToken = ''
+if (Test-Path (Join-Path $repo '.env')) {
+    Get-Content (Join-Path $repo '.env') | ForEach-Object {
+        if ($_ -match '^\s*API_TOKEN\s*=\s*"?([^"\s]+)"?') { $apiToken = $Matches[1] }
+    }
+}
+if (-not $apiToken) {
+    Write-Host '[restore] 警告：.env 里没有 API_TOKEN，健康探测会返回 401（T4.89 起 /actuator 需 Bearer）'
+}
+$healthHdr = @('-H', "Authorization: Bearer $apiToken")
 $deadline = (Get-Date).AddSeconds(90)
 do {
     Start-Sleep 3
-    try { $health = (curl.exe -s --noproxy '*' "http://localhost:${appPort}/actuator/health" | ConvertFrom-Json).status } catch { $health = '' }
+    try { $health = (curl.exe -s --noproxy '*' @healthHdr "http://localhost:${appPort}/actuator/health" | ConvertFrom-Json).status } catch { $health = '' }
 } until ($health -eq 'UP' -or (Get-Date) -gt $deadline)
 
 $tables = @('task', 'task_result', 'glossary', 'quota', 'dead_letter')
