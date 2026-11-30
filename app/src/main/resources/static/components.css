@@ -518,9 +518,6 @@ input[type="checkbox"]:hover { border-color: var(--ink); }
 .ticks { display: flex; gap: 3px; margin-top: 12px; }
 .ticks i { flex: 1; height: 9px; background: var(--rule-soft); border: 1px solid var(--rule); border-radius: 0; }
 .ticks i.on { background: var(--seal); border-color: var(--seal); }
-/* 细进度条（右栏今日配额） */
-.meter { height: 3px; background: var(--rule-soft); margin-top: 12px; border-radius: var(--r-pill); overflow: hidden; }
-.meter i { display: block; height: 100%; width: 0; background: var(--seal); transition: width var(--dur-move) var(--ease); }
 /* 状态分布条（右栏任务状态：已完成/进行中/失败） */
 .statusbar { display: flex; height: 8px; border-radius: var(--r-pill); overflow: hidden; background: var(--rule-soft); margin-top: 2px; }
 .statusbar i { display: block; height: 100%; width: 0; transition: width var(--dur-move) var(--ease); }
@@ -531,12 +528,10 @@ input[type="checkbox"]:hover { border-color: var(--ink); }
 .kv:first-of-type { border-top: 0; }
 .kv b { font: 400 var(--fs-sm)/1.6 var(--mono); color: var(--ink); font-variant-numeric: tabular-nums; font-weight: 400; }
 
-/* 配额条（settings；印章红 = 重点刻度） */
+/* 配额数字行（settings；进度条已删，T4.117/C4） */
 .quota-item { margin: 14px 0; }
 .quota-head { display: flex; justify-content: space-between; font: 400 var(--fs-sm)/1.6 var(--sans); color: var(--ink-2); margin-bottom: 8px; }
 .quota-head b { font-variant-numeric: tabular-nums; color: var(--ink); font-weight: 500; }
-.quota-bar { height: 9px; background: var(--rule-soft); border: 1px solid var(--rule); overflow: hidden; }
-.quota-fill { height: 100%; background: var(--seal); transition: width var(--dur-move) var(--ease); }
 
 /* 系统状态（settings health；kv 行语汇） */
 .status-grid { display: grid; grid-template-columns: repeat(auto-fit, minmax(140px, 1fr)); gap: 0 26px; margin-top: 4px; }

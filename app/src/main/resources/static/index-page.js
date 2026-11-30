@@ -27,13 +27,13 @@
     if (data.__httpStatus !== 200 || !data.quota) { quotaFail(); return; }
     var q = data.quota;
     fill('railQuotaBig', String(q.used_tasks));
-    var unTask = q.unlimited_tasks === true; /* T4.116/S11（K-293）：不限 → 进度条 0% 不填充；文案保持「次 · 不限 / 剩余 不限」 */
-    fill('railQuotaSmall', unTask ? '次 · 不限' : '/ ' + q.tasks_limit + ' 次');
-    fill('railQuotaLeft', unTask ? '不限' : Math.max(0, q.tasks_limit - q.used_tasks) + ' 次');
-    var bar = document.getElementById('railQuotaBar');
-    if (bar) {
-      bar.style.width = unTask ? '0%' : (q.tasks_limit > 0 ? Math.min(100, Math.round(q.used_tasks * 100 / q.tasks_limit)) : 0) + '%';
-      bar.style.opacity = '';
+    var unTask = q.unlimited_tasks === true; /* T4.117/C3：进度条全删（K-293）；不限不写「不限」噪音，剩余行整行隐藏 */
+    fill('railQuotaSmall', unTask ? '次 · 今日' : '/ ' + q.tasks_limit + ' 次');
+    var leftEl = document.getElementById('railQuotaLeft');
+    if (leftEl) {
+      var leftRow = leftEl.parentElement; /* 「剩余」整行（.kv） */
+      if (unTask) { leftRow.hidden = true; }
+      else { leftRow.hidden = false; leftEl.textContent = Math.max(0, q.tasks_limit - q.used_tasks) + ' 次'; }
     }
     var tier = data.ai_tier && data.ai_tier.preferred;
     fill('railTier', tier === 'CLOUD' ? '云端' : (tier === 'LOCAL' ? '本地' : (tier === 'EXTRACTIVE' ? '提取式' : '—')));

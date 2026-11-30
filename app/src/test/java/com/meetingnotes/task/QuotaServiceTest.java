@@ -220,6 +220,17 @@ class QuotaServiceTest {
         assertTrue(service.unlimitedMinutes() && service.unlimitedTasks());
     }
 
+    /** T4.117/C1：yml 默认值必须是 0（= 不限，自托管口径）——直接读 classpath 文件断言，防默认值回退。 */
+    @Test
+    void ymlDefaultsQuotaToUnlimited() throws Exception {
+        String yml = new String(new org.springframework.core.io.ClassPathResource("application.yml")
+                .getInputStream().readAllBytes(), java.nio.charset.StandardCharsets.UTF_8);
+        assertTrue(yml.contains("${QUOTA_MINUTES_PER_DAY:0}"), "minutes 默认必须 0=不限");
+        assertTrue(yml.contains("${QUOTA_TASKS_PER_DAY:0}"), "tasks 默认必须 0=不限");
+        assertFalse(yml.contains("${QUOTA_MINUTES_PER_DAY:" + "120}"), "旧默认 120 必须消失");
+        assertFalse(yml.contains("${QUOTA_TASKS_PER_DAY:" + "50}"), "旧默认 50 必须消失");
+    }
+
     /** 限量时行为不变：超分钟前置判断仍 429 QUOTA_EXCEEDED，且不碰 SQL（不假成功）。 */
     @Test
     void limitedQuotaStillBlocksAndNeverTouchesSql() {

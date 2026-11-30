@@ -305,8 +305,9 @@ app:
     lockout-minutes: ${AUTH_LOCKOUT_MINUTES:15}
 
   quota:
-    minutes-per-day: ${QUOTA_MINUTES_PER_DAY:120}
-    tasks-per-day: ${QUOTA_TASKS_PER_DAY:50}
+    # 0 = 不限（自托管默认）；填正数才启用日配额
+    minutes-per-day: ${QUOTA_MINUTES_PER_DAY:0}
+    tasks-per-day: ${QUOTA_TASKS_PER_DAY:0}
 
   webhook:
     url: ${WEBHOOK_URL:}

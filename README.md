@@ -164,7 +164,7 @@ docker compose -f docker-compose.yml -f docker-compose.ghcr.yml up -d
 | 镜像体积 | app 1.24 GB + asr 819 MB | 首次拉取/构建慢是正常的 |
 | 常驻内存 | app ≈ 0.77 GB + asr ≈ 0.70 GB + 其它 ≈ 0.19 GB | 空闲时总计约 1.7 GB；转写时会更高 |
 | 单任务上限 | 4 小时 / 400 MB（可配，T4.115 起默认） | 超限在提交时就被拒并给原因；长音频在静音处自动切片转写 |
-| 日配额 | 120 分钟 / 50 个任务（可配；设 0 = 不限，T4.115） | 防止一次塞 8 小时把队列堵死 |
+| 日配额 | 默认 0（不限，自托管默认）；需要限制时把 `QUOTA_MINUTES_PER_DAY`/`QUOTA_TASKS_PER_DAY` 设为正数 | 防止一次塞 8 小时把队列堵死（可选能力） |
 
 > 这些数字来自真实文件实测（20 个文件 / 8.44 小时 / 0.90 GB），不是估算；原始记录见 `docs/项目/录音纪要平台/真实数据-文件与耗时实测.md`。
 
@@ -382,7 +382,7 @@ powershell -File tools\deploy-main.ps1
 | `TASK_MAX_DURATION_SEC` / `TASK_MAX_SIZE_BYTES` | 14400（4h）/ 400 MB | 单任务上限（T4.115 起默认 4h/400MB） |
 | `ASR_SLICE_SEC` / `ASR_SLICE_SNAP_SEC` | 1800 / 60 | 长音频切片片长与静音吸附窗口（≤0 或 >3600 回退 1800；调小到 60 可测切片） |
 | `AI_LONG_TRANSCRIPT_CHARS` | 8000 | 超长稿分段摘要阈值（字；超过则逐段摘要 + 合并一次；≤0 = 关闭） |
-| `QUOTA_MINUTES_PER_DAY` / `QUOTA_TASKS_PER_DAY` | 120 / 50 | 日配额（**设 0 = 不限**，T4.115；此时 `remaining_*` 返回 `null`） |
+| `QUOTA_MINUTES_PER_DAY` / `QUOTA_TASKS_PER_DAY` | 0 / 0 | 日配额（**0 = 不限，自托管默认**，T4.117；填正数才启用；不限时 `remaining_*` 返回 `null`） |
 | `OFFLINE_MODE` | false | true 时禁用一切外连（含云 LLM） |
 
 ## 技术栈与架构
