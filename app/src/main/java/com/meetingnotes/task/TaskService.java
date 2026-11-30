@@ -139,8 +139,10 @@ public class TaskService {
             // 3) 时长：ffprobe 读容器元数据（容器内 ffmpeg，D-010）
             long durationSec = (long) Math.ceil(probe.durationSeconds(tmp));
             if (durationSec > maxDurationSec) {
+                long minutes = (maxDurationSec + 59) / 60; /* 向上取整：14400→240，90→2（T4.116/S8：随实际上限算，不再写死 120） */
                 throw new ApiException(400, "DURATION_EXCEEDED",
-                        "时长 " + durationSec + " 秒，超过上限 " + maxDurationSec + " 秒（D-028：可配至 120 分钟）");
+                        "时长 " + durationSec + " 秒，超过上限 " + maxDurationSec + " 秒（当前上限 " + minutes
+                                + " 分钟，可用环境变量 TASK_MAX_DURATION_SEC 调整）");
             }
 
             // 4) 幂等（N1/N10 / T2.1 / D-049）：直接 INSERT，靠 (user_id, content_hash) 唯一约束裁决，

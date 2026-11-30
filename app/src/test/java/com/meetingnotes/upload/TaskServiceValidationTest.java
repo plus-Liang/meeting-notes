@@ -143,6 +143,23 @@ class TaskServiceValidationTest {
         assertEquals(400, e.getStatus());
         assertEquals("DURATION_EXCEEDED", e.getCode());
         assertTrue(e.getMessage().contains("90"), "错误消息应带实际时长，实际：" + e.getMessage());
+        /* T4.116/S8：新文案断言——分钟数按注入的 maxDurationSec 算（(60+59)/60=1），不写死 */
+        assertTrue(e.getMessage().contains("当前上限"), "实际：" + e.getMessage());
+        assertTrue(e.getMessage().contains("当前上限 " + ((60L + 59) / 60) + " 分钟"), "实际：" + e.getMessage());
+        assertTrue(e.getMessage().contains("可用环境变量 TASK_MAX_DURATION_SEC 调整"), "实际：" + e.getMessage());
+        assertFalse(e.getMessage().contains("120" + " 分钟"), "旧文案必须消失，实际：" + e.getMessage());
+    }
+
+    /** T4.116/S8：上限 90 秒 → 分钟数向上取整为 2（(90+59)/60），证明取整公式生效。 */
+    @Test
+    void durationMessageRoundsMinutesUpFromSeconds() throws IOException {
+        when(probe.durationSeconds(any())).thenReturn(91.0);
+        ApiException e = assertThrows(ApiException.class,
+                () -> newService(209715200L, 90L).createUpload(wav(64)));
+
+        assertEquals("DURATION_EXCEEDED", e.getCode());
+        assertTrue(e.getMessage().contains("超过上限 90 秒"), "实际：" + e.getMessage());
+        assertTrue(e.getMessage().contains("当前上限 2 分钟"), "实际：" + e.getMessage());
     }
 
     @Test
