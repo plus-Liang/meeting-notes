@@ -13,6 +13,9 @@ import java.sql.Date;
  *
  * <p>消费点在任务创建时：used_minutes += ceil(duration/60)、used_tasks += 1。
  * 用「带守卫的原子 upsert」避免并发下超卖：守卫条件不满足时 INSERT 影响行数为 0。
+ * T4.115/C7：{@code minutesPerDay <= 0} = 不限分钟、{@code tasksPerDay <= 0} = 不限任务数
+ * （两者独立，默认值仍 120/50 不变）；不限时 SQL 守卫传 {@link Long#MAX_VALUE}（整数比较，不用 null），
+ * 上层一律经 {@link #unlimitedMinutes()}/{@link #unlimitedTasks()} 问询，禁止各自判断 <=0。
  */
 @Service
 public class QuotaService {
@@ -32,9 +35,11 @@ public class QuotaService {
         this.transactionTemplate = transactionTemplate;
     }
 
-    /** @return 消费后的 (used_minutes, used_tasks)。超限抛 429 QUOTA_EXCEEDED。 */
+    /** @return 消费后的 (used_minutes, used_tasks)。超限抛 429 QUOTA_EXCEEDED；不限（<=0）放行。 */
     public long[] consume(long userId, int minutes) {
-        if (minutes > minutesPerDay || 1 > tasksPerDay) {
+        long minuteLimit = unlimitedMinutes() ? Long.MAX_VALUE : minutesPerDay;
+        long taskLimit = unlimitedTasks() ? Long.MAX_VALUE : tasksPerDay;
+        if (minutes > minuteLimit || 1 > taskLimit) {
             throw quotaExceeded();
         }
         Long[] used = jdbc.query(
@@ -49,7 +54,7 @@ public class QuotaService {
                 RETURNING used_minutes, used_tasks
                 """,
                 rs -> rs.next() ? new Long[]{rs.getLong(1), rs.getLong(2)} : null,
-                userId, minutes, minutes, minutesPerDay, tasksPerDay);
+                userId, minutes, minutes, minuteLimit, taskLimit);
         if (used == null) {
             throw quotaExceeded();
         }
@@ -115,6 +120,15 @@ public class QuotaService {
 
     public long tasksPerDay() {
         return tasksPerDay;
+    }
+
+    /** T4.115/C7：不限语义（配置 <=0）；控制器/前端数据统一从这里问，禁止各自复制 <=0 判断。 */
+    public boolean unlimitedMinutes() {
+        return minutesPerDay <= 0;
+    }
+
+    public boolean unlimitedTasks() {
+        return tasksPerDay <= 0;
     }
 
     public Usage currentUsage(long userId) {

@@ -803,6 +803,15 @@
     return '转写中，已等待 ' + usedMinutes + ' 分钟（含排队），同类任务中位数约 ' + estMinutes + ' 分钟…（每 3 秒自动刷新）';
   }
 
+  /* T4.115/C5：分段进度——仅 RUNNING 且 slice_total >= 2 时有值（后端口径），单片段不显示 */
+  function sliceProgressHtml(data) {
+    if (data.slice_total === null || data.slice_total === undefined || data.slice_total < 2) {
+      return '';
+    }
+    var done = data.slice_done === null || data.slice_done === undefined ? 0 : data.slice_done;
+    return '<p class="hint">已转写 ' + done + '/' + data.slice_total + ' 段（长音频已自动切片）…</p>';
+  }
+
   function render(data) {
     lastDetail = data;
     if (renameActive) return false; /* T4.43：改名编辑中轮询不重绘（finish 先清 renameActive 再 render） */
@@ -826,6 +835,7 @@
         '<div class="skeleton skeleton-block" style="width:100%"></div></div>';
     } else if (status === 'RUNNING') {
       body = '<div class="section"><p class="hint js-queue-hint">' + runningHintText(data) + '</p>' +
+        sliceProgressHtml(data) +
         '<div class="skeleton skeleton-block" style="width:100%"></div>' +
         '<div class="skeleton skeleton-block" style="width:92%"></div></div>';
     } else if (status === 'RETRYING') {

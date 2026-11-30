@@ -25,7 +25,8 @@ spring:
   servlet:
     multipart:
       # 上传大小硬闸放在 servlet 层（超限直接 413，磁盘不会被灌满），流内还有第二道复核
-      max-file-size: ${TASK_MAX_SIZE_BYTES:209715200}
+      # T4.115：默认随长会议上限提到 400 MB（4 小时会议 ≈ 256 kbps ≈ 460 MB，取 400 MB 兜住大部分场景）
+      max-file-size: ${TASK_MAX_SIZE_BYTES:419430400}
       # T4.7：请求总体积上限改用批量键（原 200MB 会卡 20 文件批量）；单文件仍受上面 max-file-size 硬闸。
       # 超限 → MaxUploadSizeExceededException → 413 SIZE_EXCEEDED（引擎层拦截）
       max-request-size: ${TASK_BATCH_MAX_SIZE_BYTES:2147483648}
@@ -118,8 +119,10 @@ app:
 
   task:
     # D-028：单任务上限 30 → 60 分钟（真实库 45% 文件超 30 分钟），可配至 120
-    max-duration-sec: ${TASK_MAX_DURATION_SEC:3600}
-    max-size-bytes: ${TASK_MAX_SIZE_BYTES:209715200}
+    # T4.115：长会议主线提到 4 小时（14400s）——一次 3 小时访谈/会议不再被时长闸门 400 拒之门外；
+    # 400 MB 与此配套（4h × 256 kbps ≈ 460 MB，卡面取 400 MB），沿用同一 env 键由部署方自行收紧
+    max-duration-sec: ${TASK_MAX_DURATION_SEC:14400}
+    max-size-bytes: ${TASK_MAX_SIZE_BYTES:419430400}
     max-retries: ${TASK_MAX_RETRIES:3}
 
   limits:
@@ -225,6 +228,12 @@ app:
     # T2.2 / D-058：连接/首字节超时（停 ASR 时快速失败，不等 DNS/连接阶段挂死）
     connect-timeout-sec: ${ASR_CONNECT_TIMEOUT_SEC:5}
     max-segment-sec: ${ASR_MAX_SEGMENT_SEC:120}
+    # T4.115：长音频在静音处切片的片长（秒）。30 分钟片 RTF≈0.15 → 单片 ASR 约 4.5 分钟，
+    # 远小于 timeout-sec 900s（timeout-sec 语义自本卡起 = 每片预算，值不动）。
+    # <=0 或 >3600 → 启动/使用时 WARN 回退 1800（防误配把片切到超时预算之外）
+    slice-sec: ${ASR_SLICE_SEC:1800}
+    # T4.115：切点向静音吸附的最大位移（秒）。窗口内没有静音就用理想点硬切，保证等分兜底
+    slice-snap-window-sec: ${ASR_SLICE_SNAP_SEC:60}
 
   llm:
     # D-035：留空 = 由 LlmModelSwitchEnvironmentPostProcessor 按是否填了 key 自动判断；
@@ -245,6 +254,12 @@ app:
       # T3.11/D-081：本地档独立预算（云档仍是 max-tokens 8192 / timeout 120s，一个字不改）
       max-tokens: ${LLM_LOCAL_MAX_TOKENS:512}
       timeout-sec: ${LLM_LOCAL_TIMEOUT_SEC:180}
+
+  # T4.115：长会议/超长稿摘要相关（卡面指定 app.ai 命名空间，与 spring.ai 无关）
+  ai:
+    # 超长稿分段摘要阈值（字）——transcript 超过此字数先分段逐段摘要、再合并一次，
+    # 避免三万字一次性进模型被 max_tokens 截断（贵/慢/残缺）。<=0 = 关闭分段，行为与本卡之前完全一致
+    long-transcript-chars: ${AI_LONG_TRANSCRIPT_CHARS:8000}
 
   log-json: ${LOG_JSON:true}
 

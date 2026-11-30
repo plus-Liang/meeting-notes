@@ -27,6 +27,8 @@ public class QuotaController {
     @GetMapping("/quota")
     public Map<String, Object> quota() {
         QuotaService.Usage usage = quotaService.currentUsage(UserContext.current());
+        boolean unlimitedMinutes = quotaService.unlimitedMinutes();
+        boolean unlimitedTasks = quotaService.unlimitedTasks();
         Map<String, Object> policy = new LinkedHashMap<>();
         policy.put("delete_refunds", false);
         policy.put("failure_refunds", "minutes_only");
@@ -36,8 +38,11 @@ public class QuotaController {
         body.put("tasks_per_day", quotaService.tasksPerDay());
         body.put("used_minutes", usage.usedMinutes());
         body.put("used_tasks", usage.usedTasks());
-        body.put("remaining_minutes", Math.max(0, quotaService.minutesPerDay() - usage.usedMinutes()));
-        body.put("remaining_tasks", Math.max(0, quotaService.tasksPerDay() - usage.usedTasks()));
+        // T4.115/C7：不限时 remaining_* 为 null（不是 -1）；限量时行为逐字不变
+        body.put("remaining_minutes", unlimitedMinutes ? null : Math.max(0, quotaService.minutesPerDay() - usage.usedMinutes()));
+        body.put("remaining_tasks", unlimitedTasks ? null : Math.max(0, quotaService.tasksPerDay() - usage.usedTasks()));
+        body.put("unlimited_minutes", unlimitedMinutes);
+        body.put("unlimited_tasks", unlimitedTasks);
         body.put("policy", policy);
         return body;
     }

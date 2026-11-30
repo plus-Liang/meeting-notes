@@ -29,7 +29,9 @@ import java.util.Map;
  * {@code error_message} 为人话失败原因（T4.95/C3 第 18 键）= dead_letter 最新一条 reason
  * （可移植 LIMIT 子查询；DEAD 有人话，RETRYING 通常无 dead_letter 行为 null，前端用
  * FailureReason 映射按 error_code 兜底；后端不按状态裁剪）；{@code attempts} 为已尝试次数
- * （T4.95/C3 第 19 键，task.attempts 原值，非负整数、失败/崩溃每次 +1）。
+ * （T4.95/C3 第 19 键，task.attempts 原值，非负整数、失败/崩溃每次 +1）；
+ * {@code slice_done}/{@code slice_total} 为分段转写进度（T4.115 第 20/21 键）：仅 RUNNING 且
+ * slice_total >= 2 时有值（单片段不显示进度），其余状态恒 null（V18 迁移终态清列）。
  */
 public record TaskStatusResponse(
         long taskId,
@@ -50,7 +52,9 @@ public record TaskStatusResponse(
         Map<String, String> speakerMap,
         String displayName,
         String errorMessage,
-        Integer attempts) {
+        Integer attempts,
+        Integer sliceDone,
+        Integer sliceTotal) {
 
     /** 句子级时间戳元素（T4.35a）：start/end 秒（double），text 去首尾空白后的句子文本。 */
     public record SegmentView(double start, double end, String text) {

@@ -121,12 +121,12 @@ docker compose -f docker-compose.yml -f docker-compose.ghcr.yml up -d
 | 模块 | 能力 |
 |---|---|
 | 输入入口 | 上传（mp3/wav/m4a/flac/ogg/opus/amr/mp4/mov/mkv/webm…）、粘贴文本、srt/vtt 字幕、http(s) 直链（L2 直链探测）、浏览器内录音（麦克风；Chrome/Edge 可录标签页音频） |
-| 转写 | 本地 faster-whisper（OpenAI 兼容 HTTP），带标点、句子级时间戳；ASR 模型可换档（small/medium…） |
-| 结构化 | 5 套模板：会议 / 课程 / 访谈 / 播客 / 短视频；摘要、要点、待办、关键词，`ai_tier` 记录用了哪档模型 |
+| 转写 | 本地 faster-whisper（OpenAI 兼容 HTTP），带标点、句子级时间戳；ASR 模型可换档（small/medium…）；单文件 ≤4 小时 / 400 MB，长音频在静音处自动切片（-35dB/0.8s 吸附，详情页显示「已转写 N/M 段」，T4.115） |
+| 结构化 | 5 套模板：会议 / 课程 / 访谈 / 播客 / 短视频；摘要、要点、待办、关键词，`ai_tier` 记录用了哪档模型；超长稿（>8000 字）自动分段摘要再合并（N+1 次 LLM 调用，阈值可关，T4.115） |
 | 查找整理 | 台账检索（时间范围 / 状态 / **标签多选** / 关键词搜索）、按日期分组、**行内重命名**、标签、收藏、批量操作 |
 | 校对 | 分句播放器（点句 seek）、全文/标点双版本、术语表闭环、手工说话人分组 |
 | 导出与接入 | Markdown 单条 / zip 批量；只读分享链接（7 天默认、可设 1–365 天；详情页可看每条链接的状态/访问次数，支持单条或全部撤销）；REST API（Bearer）；Webhook（HMAC-SHA256 签名 + 退避重试 + 死信） |
-| 运维 | 健康检查、结构化 JSON 日志（按 taskId 捞全链路）、备份/恢复脚本、Flyway 迁移（V1–V9） |
+| 运维 | 健康检查、结构化 JSON 日志（按 taskId 捞全链路）、备份/恢复脚本、Flyway 迁移（V1–V18） |
 | 账号 | 首次创建管理员、登录/注册开关、单实例多账号数据隔离（同一实例相互看不到对方任务） |
 
 ## 五套模板（同一段音频，产出重点不同）
@@ -163,8 +163,8 @@ docker compose -f docker-compose.yml -f docker-compose.ghcr.yml up -d
 | ASR 模型 | small ≈ 461 MB / medium ≈ 1457 MB | `ASR_MODEL_NAME=medium` 更准但 RTF≈0.38 |
 | 镜像体积 | app 1.24 GB + asr 819 MB | 首次拉取/构建慢是正常的 |
 | 常驻内存 | app ≈ 0.77 GB + asr ≈ 0.70 GB + 其它 ≈ 0.19 GB | 空闲时总计约 1.7 GB；转写时会更高 |
-| 单任务上限 | 60 分钟 / 200 MB（可配到 120 分钟） | 超限在提交时就被拒并给原因 |
-| 日配额 | 200 分钟 / 100 个任务（可配） | 防止一次塞 8 小时把队列堵死 |
+| 单任务上限 | 4 小时 / 400 MB（可配，T4.115 起默认） | 超限在提交时就被拒并给原因；长音频在静音处自动切片转写 |
+| 日配额 | 200 分钟 / 100 个任务（可配；设 0 = 不限，T4.115） | 防止一次塞 8 小时把队列堵死 |
 
 > 这些数字来自真实文件实测（20 个文件 / 8.44 小时 / 0.90 GB），不是估算；原始记录见 `docs/项目/录音纪要平台/真实数据-文件与耗时实测.md`。
 
@@ -209,7 +209,7 @@ docker compose -f docker-compose.yml -f docker-compose.ghcr.yml up -d
 - 网盘 / 对象存储：用「直下链接」或预签名 URL（会过期，过期会 502）；
 - 命令行核验：`curl -I "链接"` 看 `Content-Type`——`audio/*`、`video/*` 是直链，`text/html` 是页面。
 
-**别用直链**：平台页面链接（B 站/YouTube/抖音/小宇宙，除非你配了 `FETCHER_CMD`）、需要登录的资源（拉取是匿名 GET）、内网/`localhost` 地址（SSRF 防护直接拦）、会过期的签名链接、部署机不能出网、超过 200 MB 或 1 小时。
+**别用直链**：平台页面链接（B 站/YouTube/抖音/小宇宙，除非你配了 `FETCHER_CMD`）、需要登录的资源（拉取是匿名 GET）、内网/`localhost` 地址（SSRF 防护直接拦）、会过期的签名链接、部署机不能出网、超过 400 MB 或 4 小时。
 
 操作细节、错误码对照与 curl / PowerShell 集成示例见 [`docs/项目/录音纪要平台/接入指南.md`](docs/项目/录音纪要平台/接入指南.md) 的 **3.9b / 3.9c**。
 
@@ -337,7 +337,7 @@ powershell -File tools\deploy-main.ps1
 | 改了 `APP_PORT` 后打不开 | 已处理：`APP_PORT` 只改宿主映射，容器内固定 8080。若还是不对，`docker compose up -d` 重建容器再试 |
 | 提交后一直 PENDING / 首次任务超时 | 先看 ASR 是否 healthy（冷启动没加载完模型 → `docker compose restart asr`，等 healthy 再试；或调大 `ASR_TIMEOUT_SEC`）；若是 Redis 抖动留下、`updated_at` 超 2 分钟的 `PENDING`，运行期清扫会自动重投，**不必重启 app** |
 | 云摘要失败但任务成功 | 云 LLM 配错会自动降级到 LOCAL/EXTRACTIVE；查结果里的 `ai_tier` 与 `docker compose logs app` |
-| 上传被拒 | 单文件 >200 MB 或 >60 分钟或格式不在白名单；错误信息会说明原因 |
+| 上传被拒 | 单文件 >400 MB 或 >4 小时或格式不在白名单；错误信息会说明原因 |
 | 提交任务返回 `503 QUEUE_UNAVAILABLE` | Redis 不可用（或正在重启）。任务没丢：恢复后按 5–30s 退避重试即可；若已有任务行停在 `PENDING`，周期清扫会在 2 分钟后自动重投，**不用重启 app** |
 | 磁盘满 | 音频在 MinIO 卷里；先备份再清旧任务（删除进回收站 30 天后才真正释放空间；急用可「清空回收站」或调小 `TRASH_RETENTION_DAYS`） |
 | 所有接口 401 | 浏览器登录态过期 → 回登录页；API 调用需 `Authorization: Bearer <API_TOKEN 或账号令牌>` |
@@ -379,8 +379,10 @@ powershell -File tools\deploy-main.ps1
 | `API_TOKEN` | 必填 | 全局接入令牌（≡ 1 号管理员账号）；**必填 ≥32 位随机串**（生成：`openssl rand -hex 32`）；留空 / 默认值 / 短于 32 位会**拒绝启动**（T4.73）。首次部署走 `scripts/first-run.*` 会自动生成 |
 | `ASR_MODEL_NAME` | small | small / medium / large-v3…（需对应模型文件） |
 | `ASR_COMPUTE_TYPE` | int8 | CPU 用 int8；有 GPU 可改 float16 |
-| `TASK_MAX_DURATION_SEC` / `TASK_MAX_SIZE_BYTES` | 3600 / 200 MB | 单任务上限 |
-| `QUOTA_MINUTES_PER_DAY` / `QUOTA_TASKS_PER_DAY` | 200 / 100 | 日配额 |
+| `TASK_MAX_DURATION_SEC` / `TASK_MAX_SIZE_BYTES` | 14400（4h）/ 400 MB | 单任务上限（T4.115 起默认 4h/400MB） |
+| `ASR_SLICE_SEC` / `ASR_SLICE_SNAP_SEC` | 1800 / 60 | 长音频切片片长与静音吸附窗口（≤0 或 >3600 回退 1800；调小到 60 可测切片） |
+| `AI_LONG_TRANSCRIPT_CHARS` | 8000 | 超长稿分段摘要阈值（字；超过则逐段摘要 + 合并一次；≤0 = 关闭） |
+| `QUOTA_MINUTES_PER_DAY` / `QUOTA_TASKS_PER_DAY` | 200 / 100 | 日配额（**设 0 = 不限**，T4.115；此时 `remaining_*` 返回 `null`） |
 | `OFFLINE_MODE` | false | true 时禁用一切外连（含云 LLM） |
 
 ## 技术栈与架构

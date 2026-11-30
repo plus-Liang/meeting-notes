@@ -29,7 +29,7 @@ public class TaskStatusAssembler {
                        r.speaker_map::text AS speaker_map,
                        t.display_name,
                        COALESCE((SELECT d.reason FROM dead_letter d WHERE d.task_id = t.id ORDER BY d.id DESC LIMIT 1), NULL) AS error_message,
-                       t.attempts
+                       t.attempts, t.slice_done, t.slice_total
                 FROM task t
                 LEFT JOIN task_result r ON r.task_id = t.id
                 WHERE t.id = ? AND t.user_id = ? AND t.deleted_at IS NULL
@@ -112,14 +112,20 @@ public class TaskStatusAssembler {
                             }
                         } catch (Exception e) { speakerMap = null; }
                     }
-                    return new TaskStatusResponse(rs.getLong("id"), rs.getString("status"),
+                    // T4.115：分段进度两键（第 20/21 键）——仅 RUNNING 且 slice_total >= 2 时输出，其余状态恒 null
+                    String rowStatus = rs.getString("status");
+                    int sliceTotalRaw = rs.getInt("slice_total");
+                    boolean sliceVisible = "RUNNING".equals(rowStatus) && !rs.wasNull() && sliceTotalRaw >= 2;
+                    return new TaskStatusResponse(rs.getLong("id"), rowStatus,
                             duration, size,
                             rs.getObject("created_at", OffsetDateTime.class), rs.getString("transcript"),
                             rs.getString("error_code"), rs.getString("summary"), keywords,
                             rs.getString("ai_tier"), todos, keypoints,
                             rs.getString("transcript_punctuated"), rs.getString("template"), segments,
                             speakerMap, rs.getString("display_name"),
-                            rs.getString("error_message"), (Integer) rs.getObject("attempts"));
+                            rs.getString("error_message"), (Integer) rs.getObject("attempts"),
+                            sliceVisible ? rs.getInt("slice_done") : null,
+                            sliceVisible ? sliceTotalRaw : null);
                 },
                 id, userId);
         if (resp == null) {
