@@ -78,13 +78,25 @@ class StructuringServiceTest {
 
     /** 首选档 = CLOUD（有 key + 非离线）；本地档是否可用由 localProvider 决定。 */
     private StructuringService newService(boolean extractiveEnabled) {
+        return newService(extractiveEnabled, 8000);
+    }
+
+    /** T4.115/C8：分段摘要阈值可注入（默认 8000 与 yml 一致；测试用小阈值驱动分段路径）。 */
+    private StructuringService newService(boolean extractiveEnabled, long longTranscriptChars) {
         AiStructuringRouter router = new AiStructuringRouter(true, false, false, "", probe);
-        return new StructuringService(cloudProvider, localProvider, router, todoService, termSource, jdbc, extractiveEnabled);
+        return new StructuringService(cloudProvider, localProvider, router, todoService, termSource, jdbc,
+                extractiveEnabled, longTranscriptChars);
     }
 
     private StructuringService extractiveOnlyService() {
         AiStructuringRouter router = new AiStructuringRouter(false, false, false, "", probe);
-        return new StructuringService(cloudProvider, localProvider, router, todoService, termSource, jdbc, true);
+        return new StructuringService(cloudProvider, localProvider, router, todoService, termSource, jdbc,
+                true, 8000);
+    }
+
+    /** T4.115 分段测试素材：每段 100 字（阈值 200 时 3 段 → 3+1 次调用）。 */
+    private static String para(int i) {
+        return "段落" + i + "：" + "\u7532".repeat(95) + "\u3002";
     }
 
     private static ChatResponse response(String text, String finishReason) {
@@ -680,5 +692,108 @@ class StructuringServiceTest {
         verify(jdbc).update(sql.capture(), args.capture());
         assertTrue(sql.getValue().contains("template = ?"), "persist 必须写 template 列");
         assertEquals("course", args.getValue()[5], "template 是第 6 个绑定参数");
+    }
+
+    /* ---- T4.115/C8：超长稿分段摘要 ---- */
+
+    /** 超长稿：N 段 → **恰 N+1 次** LLM 调用（每段 1 次 + 合并 1 次）；阈值内路径调用次数与今天一致（1 次）。 */
+    @Test
+    void longTranscriptMakesExactlyNPlusOneCalls() {
+        when(cloudProvider.getIfAvailable()).thenReturn(cloudModel);
+        when(cloudModel.call(any(Prompt.class))).thenReturn(response(VALID_JSON, "stop"));
+        // 3 个段落各 100 字（阈值 200 → 3 段 + 合并 = 4 次；总长必须 > 200 才触发分段）
+        String text = para(1) + "\n\n" + para(2) + "\n\n" + para(3);
+
+        assertTrue(newService(true, 200).structure(21L, text));
+        verify(cloudModel, times(4)).call(any(Prompt.class));
+
+        // 对照：同素材阈值 0（关闭）→ 走原路径恰 1 次
+        org.mockito.Mockito.clearInvocations(cloudModel);
+        assertTrue(newService(true, 0).structure(22L, text));
+        verify(cloudModel, times(1)).call(any(Prompt.class));
+        // 阈值内（文本比阈值短）也恰 1 次
+        org.mockito.Mockito.clearInvocations(cloudModel);
+        assertTrue(newService(true, 8000).structure(23L, text));
+        verify(cloudModel, times(1)).call(any(Prompt.class));
+    }
+
+    /** 段失败跳过：第 2 段返回垃圾 → 该段重试降档后仍无产出即跳过；合并仍执行（N 段中成功的 2 段 + 合并）。 */
+    @Test
+    void failedPartIsSkippedMergeStillRuns() {
+        when(cloudProvider.getIfAvailable()).thenReturn(cloudModel);
+        when(cloudModel.call(any(Prompt.class)))
+                .thenReturn(response(VALID_JSON, "stop"))      // 段 1
+                .thenReturn(response("不是 JSON 的散文输出", "stop")) // 段 2（解析失败）
+                .thenReturn(response(VALID_JSON, "stop"))      // 段 3
+                .thenReturn(response(VALID_JSON, "stop"));     // 合并
+
+        String text = para(1) + "\n\n" + para(2) + "\n\n" + para(3);
+        assertTrue(newService(true, 200).structure(24L, text), "段失败跳过，任务仍 DONE 且落库");
+        verify(cloudModel, times(4)).call(any(Prompt.class));
+    }
+
+    /** 合并失败 → 退化为拼接截断：summary ≤200 字、keywords 去重前 10、仍落库且任务成功。 */
+    @Test
+    void mergeFailureFallsBackToJoinAndTruncate() {
+        when(cloudProvider.getIfAvailable()).thenReturn(cloudModel);
+        // 2 段都成功；合并两次都返回垃圾（CLOUD 一档，无降档可用）
+        when(cloudModel.call(any(Prompt.class)))
+                .thenReturn(response(VALID_JSON, "stop"))
+                .thenReturn(response(VALID_JSON, "stop"))
+                .thenReturn(response("仍然不是 JSON", "stop"));
+
+        String text = para(1) + "\n\n" + para(2);
+        assertTrue(newService(true, 200).structure(25L, text));
+        // 2 段 + 1 次合并 = 3 次调用（合并失败不再无限重试）
+        verify(cloudModel, times(3)).call(any(Prompt.class));
+        // 落库：summary = 两段「会议讨论了材料整理」拼接后截断（≤200），keywords 去重
+        ArgumentCaptor<String> summaryCap = ArgumentCaptor.forClass(String.class);
+        verify(jdbc).update(contains("UPDATE task_result"), summaryCap.capture(),
+                ArgumentMatchers.anyString(), ArgumentMatchers.anyString(), ArgumentMatchers.any(),
+                eq("CLOUD"), eq("meeting"), eq(25L));
+        assertTrue(summaryCap.getValue().contains("会议讨论了材料整理"), "拼接结果含各段 summary");
+        assertTrue(summaryCap.getValue().length() <= 200, "拼接后按 200 字截断");
+        assertFalse(summaryCap.getValue().contains("{\"summary\""), "不把段 JSON 原样当摘要");
+    }
+
+    /** 真栈回归（T4.115 F 场景真栈暴露）：段按 partInstruction 返回 {summary,keywords} 无 todos →
+     *  宽松解析（requireTodos=false）成功，N+1 次调用全部产出；合并走完整 parse，todos 正常落库。 */
+    @Test
+    void partWithoutTodosStillParses() {
+        when(cloudProvider.getIfAvailable()).thenReturn(cloudModel);
+        String partJson = "{\"summary\":\"本段要点摘要\",\"keywords\":[\"关键词\"]}";
+        when(cloudModel.call(any(Prompt.class)))
+                .thenReturn(response(partJson, "stop"))     // 段 1（无 todos——真栈 LLM 的实际行为）
+                .thenReturn(response(partJson, "stop"))     // 段 2
+                .thenReturn(response(VALID_JSON, "stop"));  // 合并（完整 JSON 含 todos）
+
+        String text = para(1) + "\n\n" + para(2);
+        assertTrue(newService(true, 200).structure(26L, text), "段无 todos 不应导致全段失败");
+        verify(cloudModel, times(3)).call(any(Prompt.class));
+        ArgumentCaptor<String> summaryCap = ArgumentCaptor.forClass(String.class);
+        verify(jdbc).update(contains("UPDATE task_result"), summaryCap.capture(),
+                ArgumentMatchers.anyString(), ArgumentMatchers.anyString(), ArgumentMatchers.any(),
+                eq("CLOUD"), eq("meeting"), eq(26L));
+        assertTrue(summaryCap.getValue().contains("会议讨论了材料整理"), "落库 summary 来自合并结果");
+    }
+
+    /** T4.115 返工 B2：合并结果与主路径同规则过 D-076 依据校验——素材含依据原文 → todos 保留（非豁免路径）。 */
+    @Test
+    void mergedTodosGoThroughGrounding() {
+        when(cloudProvider.getIfAvailable()).thenReturn(cloudModel);
+        when(cloudModel.call(any(Prompt.class)))
+                .thenReturn(response(VALID_JSON, "stop"))   // 段 1
+                .thenReturn(response(VALID_JSON, "stop"))   // 段 2
+                .thenReturn(response(VALID_JSON, "stop"));  // 合并
+        // 素材嵌入 todos 依据原文（张三/整理材料/下周三），总长 > 阈值 200 → 分段
+        String text = para(1) + "\n\n" + TRANSCRIPT + "\n\n" + para(2);
+
+        assertTrue(newService(true, 200).structure(27L, text));
+        ArgumentCaptor<String> todosJson = ArgumentCaptor.forClass(String.class);
+        verify(jdbc).update(contains("UPDATE task_result"), ArgumentMatchers.anyString(),
+                ArgumentMatchers.anyString(), todosJson.capture(), ArgumentMatchers.any(),
+                eq("CLOUD"), eq("meeting"), eq(27L));
+        assertTrue(todosJson.getValue().contains("整理材料"), "action 有原文依据 → 保留");
+        assertTrue(todosJson.getValue().contains("\"deadline\":\"下周三\""), "deadline 有原文依据 → 保留");
     }
 }

@@ -126,11 +126,14 @@
   }
 
   function quotaItem(label, used, limit, remain) {
-    var pct = limit > 0 ? Math.min(100, Math.round(used * 100 / limit)) : 0;
+    var unlimited = limit === null || limit === undefined; /* T4.115/C7：不限 → 已用 X · 不限，进度条 100% 中性色 */
+    var pct = unlimited ? 100 : (limit > 0 ? Math.min(100, Math.round(used * 100 / limit)) : 0);
+    var right = unlimited ? '已用 ' + used + ' · 不限'
+      : '<b>' + used + '</b> / ' + limit + '（剩 ' + remain + '）';
+    var fillStyle = 'width:' + pct + '%' + (unlimited ? ';opacity:.35' : '');
     return '<div class="quota-item">' +
-      '<div class="quota-head"><span>' + label + '</span><span class="num"><b>' + used +
-      '</b> / ' + limit + '（剩 ' + remain + '）</span></div>' +
-      '<div class="quota-bar"><div class="quota-fill" style="width:' + pct + '%"></div></div></div>';
+      '<div class="quota-head"><span>' + label + '</span><span class="num">' + right + '</span></div>' +
+      '<div class="quota-bar"><div class="quota-fill" style="' + fillStyle + '"></div></div></div>';
   }
 
   function renderQuota(q) {

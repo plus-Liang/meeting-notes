@@ -8,6 +8,7 @@ import org.mockito.Mock;
 import org.mockito.junit.jupiter.MockitoExtension;
 
 import static org.junit.jupiter.api.Assertions.assertEquals;
+import static org.junit.jupiter.api.Assertions.assertNull;
 import static org.junit.jupiter.api.Assertions.assertTrue;
 import static org.mockito.Mockito.when;
 
@@ -45,10 +46,10 @@ class SettingsControllerTest {
 
         assertEquals(65, resp.quota().usedMinutes());
         assertEquals(120, resp.quota().minutesLimit());
-        assertEquals(55, resp.quota().remainingMinutes());
+        assertEquals(55L, resp.quota().remainingMinutes());
         assertEquals(10, resp.quota().usedTasks());
         assertEquals(50, resp.quota().tasksLimit());
-        assertEquals(40, resp.quota().remainingTasks());
+        assertEquals(40L, resp.quota().remainingTasks());
         assertEquals("CLOUD", resp.aiTier().preferred());
         assertTrue(resp.aiTier().cloudConfigured());
     }
@@ -62,7 +63,26 @@ class SettingsControllerTest {
 
         SettingsController.SettingsResponse resp = new SettingsController(quotaService, router).settings();
 
-        assertEquals(0, resp.quota().remainingMinutes(), "超用不出负数（防御口径）");
-        assertEquals(0, resp.quota().remainingTasks());
+        assertEquals(0L, resp.quota().remainingMinutes(), "超用不出负数（防御口径）");
+        assertEquals(0L, resp.quota().remainingTasks());
+    }
+
+    /** T4.115 返工 B3：不限模式（QUOTA_*=0）→ limit 与 remaining 同为 null，unlimited=true；
+     *  否则设置页 `limit===null` 判不到不限，会拼出「剩 null」。 */
+    @Test
+    void unlimitedModeNullsOutLimitsAndRemaining() {
+        when(quotaService.currentUsage(1L)).thenReturn(new QuotaService.Usage(65, 10));
+        when(quotaService.unlimitedMinutes()).thenReturn(true);
+        when(quotaService.unlimitedTasks()).thenReturn(true);
+        when(router.tierView()).thenReturn(new AiStructuringRouter.TierView("CLOUD", true, false, false));
+
+        SettingsController.SettingsResponse resp = new SettingsController(quotaService, router).settings();
+
+        assertNull(resp.quota().minutesLimit());
+        assertNull(resp.quota().tasksLimit());
+        assertNull(resp.quota().remainingMinutes());
+        assertNull(resp.quota().remainingTasks());
+        assertTrue(resp.quota().unlimitedMinutes());
+        assertTrue(resp.quota().unlimitedTasks());
     }
 }

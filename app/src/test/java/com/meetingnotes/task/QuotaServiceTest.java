@@ -14,6 +14,8 @@ import java.sql.Date;
 import java.time.LocalDate;
 
 import static org.junit.jupiter.api.Assertions.assertEquals;
+import static org.junit.jupiter.api.Assertions.assertFalse;
+import static org.junit.jupiter.api.Assertions.assertTrue;
 import static org.mockito.ArgumentMatchers.any;
 import static org.mockito.ArgumentMatchers.contains;
 import static org.mockito.ArgumentMatchers.eq;
@@ -154,5 +156,80 @@ class QuotaServiceTest {
         service.consumeForTask(7L);
         verify(jdbc).query(contains("INSERT INTO quota"),
                 ArgumentMatchers.<ResultSetExtractor<Object>>any(), eq(1L), eq(2), eq(2), eq(120L), eq(50L));
+    }
+
+    /* ---- T4.115/C7：配额「不限」（配置 <=0；分钟/任务独立） ---- */
+
+    /** minutesPerDay=0 = 不限分钟：任意时长放行；SQL 守卫传 Long.MAX_VALUE（整数比较，不用 null）。 */
+    @Test
+    void unlimitedMinutesAllowsAnyDuration() throws Exception {
+        java.sql.ResultSet qrs = org.mockito.Mockito.mock(java.sql.ResultSet.class);
+        when(qrs.next()).thenReturn(true);
+        when(qrs.getLong(1)).thenReturn(999999L);
+        when(qrs.getLong(2)).thenReturn(1L);
+        when(jdbc.query(contains("INSERT INTO quota"),
+                ArgumentMatchers.<ResultSetExtractor<Object>>any(),
+                eq(1L), eq(600), eq(600), eq(Long.MAX_VALUE), eq(50L)))
+                .thenAnswer(inv -> ((ResultSetExtractor<Object>) inv.getArgument(1)).extractData(qrs));
+        QuotaService service = new QuotaService(jdbc, 0, 50, tx);
+
+        long[] used = service.consume(1L, 600); // 600 分钟远超任何限量；不限时放行
+
+        assertEquals(999999L, used[0]);
+        assertTrue(service.unlimitedMinutes());
+        assertFalse(service.unlimitedTasks());
+    }
+
+    /** tasksPerDay=0 = 不限任务数：分钟守卫仍按限量（120）生效，任务守卫传 Long.MAX_VALUE。 */
+    @Test
+    void unlimitedTasksAllowsAnyCount() throws Exception {
+        java.sql.ResultSet qrs = org.mockito.Mockito.mock(java.sql.ResultSet.class);
+        when(qrs.next()).thenReturn(true);
+        when(qrs.getLong(1)).thenReturn(5L);
+        when(qrs.getLong(2)).thenReturn(9999L);
+        when(jdbc.query(contains("INSERT INTO quota"),
+                ArgumentMatchers.<ResultSetExtractor<Object>>any(),
+                eq(1L), eq(2), eq(2), eq(120L), eq(Long.MAX_VALUE)))
+                .thenAnswer(inv -> ((ResultSetExtractor<Object>) inv.getArgument(1)).extractData(qrs));
+        QuotaService service = new QuotaService(jdbc, 120, 0, tx);
+
+        long[] used = service.consume(1L, 2);
+
+        assertEquals(9999L, used[1]);
+        assertFalse(service.unlimitedMinutes());
+        assertTrue(service.unlimitedTasks());
+    }
+
+    /** 两者都为 0：全放行，两个守卫位都是 MAX_VALUE。 */
+    @Test
+    void bothUnlimitedPassEverything() throws Exception {
+        java.sql.ResultSet qrs = org.mockito.Mockito.mock(java.sql.ResultSet.class);
+        when(qrs.next()).thenReturn(true);
+        when(qrs.getLong(1)).thenReturn(100000L);
+        when(qrs.getLong(2)).thenReturn(9999L);
+        when(jdbc.query(contains("INSERT INTO quota"),
+                ArgumentMatchers.<ResultSetExtractor<Object>>any(),
+                eq(1L), eq(240), eq(240), eq(Long.MAX_VALUE), eq(Long.MAX_VALUE)))
+                .thenAnswer(inv -> ((ResultSetExtractor<Object>) inv.getArgument(1)).extractData(qrs));
+        QuotaService service = new QuotaService(jdbc, 0, 0, tx);
+
+        long[] used = service.consume(1L, 240); // 4 小时长会议 + 任意次数
+
+        assertEquals(100000L, used[0]);
+        assertEquals(9999L, used[1]);
+        assertTrue(service.unlimitedMinutes() && service.unlimitedTasks());
+    }
+
+    /** 限量时行为不变：超分钟前置判断仍 429 QUOTA_EXCEEDED，且不碰 SQL（不假成功）。 */
+    @Test
+    void limitedQuotaStillBlocksAndNeverTouchesSql() {
+        QuotaService service = new QuotaService(jdbc, 10, 50, tx);
+
+        com.meetingnotes.common.ApiException e = org.junit.jupiter.api.Assertions.assertThrows(
+                com.meetingnotes.common.ApiException.class, () -> service.consume(1L, 11));
+
+        org.junit.jupiter.api.Assertions.assertEquals(429, e.getStatus());
+        org.junit.jupiter.api.Assertions.assertEquals("QUOTA_EXCEEDED", e.getCode());
+        org.mockito.Mockito.verifyNoInteractions(jdbc); // 前置判断拦截，不落库
     }
 }

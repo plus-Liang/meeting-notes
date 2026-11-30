@@ -23,8 +23,8 @@ import java.util.concurrent.Callable;
  * 到期由 RetryDueSweeper 入队），耗尽 → DEAD + dead_letter；兜底 catch 保证任务不永久卡 RUNNING。
  * <p>T4.79/P-02：取出即 ZADD「处理中」回执（processingKey，score=取出毫秒）、结束 ZREM——BLPOP 取走即消失，
  * 没有回执就没有「这条还在处理中」的持久记录；SIGKILL/OOM 后残留回执由 StalePendingSweeper 的可见性超时回收。
- * <p>管线：MinIO 拉文件 → ffmpeg 抽 16k 单声道 wav（D-010）→ AsrClient 一次调用拿 text + segments（T4.35a，
- * 容器内 http://asr:8000，D-034）→ 写 transcript+segments → 结构化（T3.3）→ AI 加标点（T4.18）→ 最后置 DONE（D-069）。
+ * <p>管线：MinIO 拉文件 → ffmpeg 抽 16k 单声道 wav → ASR 转写（T4.115 起长音频先静音切片）→ 写 transcript+segments
+ * → 结构化（T3.3）→ AI 加标点（T4.18）→ 最后置 DONE（D-069）。
  */
 @Component
 public class TranscriptionWorker implements SmartLifecycle {
@@ -49,13 +49,14 @@ public class TranscriptionWorker implements SmartLifecycle {
     private final String bucket; private final int maxRetries; private final RedisUnavailableReporter reporter;
     private final RetryBackoff retryBackoff; // T4.100/C4：失败退避计算（Java 侧算 next_retry_at）
 
-    private volatile boolean running;
-    private Thread workerThread;
+    private volatile boolean running; private Thread workerThread;
     @Value("${app.worker.drain-timeout-sec:60}")
     private long drainTimeoutSec = 60; // T4.74/P-19：排空上限；纯 new（测试）走 60 默认，Spring 经 @Value 注入 yml 值
     private volatile long inflightTaskId; // T4.74：在飞任务 id（0 = 空闲），stop() 依此排空
     @Value("${app.worker.processing-key:meetingnotes:worker-processing}")
     private String processingKey = "meetingnotes:worker-processing"; // T4.79/P-02：处理中回执 ZSET（取出 ZADD/结束 ZREM）
+    @Value("${app.asr.slice-sec:1800}") private int sliceSec = 1800; // T4.115：片长透传 TaskTranscriber（误配护栏在 AudioSlicer）
+    @Value("${app.asr.slice-snap-window-sec:60}") private int sliceSnapWindowSec = 60;
 
     public TranscriptionWorker(StringRedisTemplate redis, JdbcTemplate jdbc, S3Client s3,
             com.meetingnotes.asr.AsrClient asrClient, com.meetingnotes.ai.StructuringService structuringService,
@@ -154,8 +155,7 @@ public class TranscriptionWorker implements SmartLifecycle {
             log.warn("回执 ZREM 失败（任务 {}），留待可见性超时清扫兜底", taskId, e);
         }
     }
-    /** 认领结果（非 null = 成功，hb 已启动）；row 供管线读 source_uri/source_type/attempts。 */
-    private record Claimed(TaskHeartbeat.Session hb, Map<String, Object> row) {}
+    private record Claimed(TaskHeartbeat.Session hb, Map<String, Object> row) {} // 非 null = 认领成功；row 供管线读 source_uri/source_type/attempts
     /** T4.77/P-06：原子认领（SQL 语义不变）+ 在飞标记 + 心跳启动；返回 null = 已被其它实例认领（跳过）。 */
     private Claimed claim(long taskId) {
         Map<String, Object> row = jdbc.queryForMap(
@@ -205,8 +205,9 @@ public class TranscriptionWorker implements SmartLifecycle {
             wav = Files.createTempFile("mn-wav-", ".wav");
             monoWavExtractor.extract(input, wav);
             log.info("ffmpeg 抽音轨完成（16k 单声道 wav）");
-            // 3) ASR 转写（T4.99/C5：调 TaskTranscriber——语言透传 + ASR_ERROR 人话脱敏收敛到单点，cause 仍随异常上抛进日志）
-            TaskTranscriber.Result result = taskTranscriber.transcribe((String) row.get("language"), wav);
+            // 3) ASR 转写（T4.115：transcribeAll——静音处切片逐片转写，单片路径与旧 transcribe 逐字一致）
+            TaskTranscriber.Result result = taskTranscriber.transcribeAll((String) row.get("language"), wav, dir,
+                    sliceSec, sliceSnapWindowSec, (done, total) -> reportSliceProgress(taskId, done, total));
             String text = result.text();
             java.util.List<com.meetingnotes.asr.AsrResponseParser.Segment> segments = result.segments();
             log.info("ASR 转写完成（{} 字，{} 段）", text == null ? 0 : text.length(),
@@ -219,7 +220,13 @@ public class TranscriptionWorker implements SmartLifecycle {
         }
     }
 
-    /** 结果收口（F-1/T3.2，D-069）：transcript+segments → 结构化 → 标点 → **最后**置 DONE；segments 与 transcript 同一语句写入（T4.35a，无音频/PASTE 传 null）。T4.102：置 DONE 同时清 error_code（失败→重试→成功不留旧码）。 */
+    /** T4.115/C4：分段进度落库（只碰 RUNNING 行；失败只 WARN——进度是辅助信息，不进主流程状态机）。 */
+    private void reportSliceProgress(long taskId, int done, int total) {
+        try { jdbc.update("UPDATE task SET slice_done = ?, slice_total = ? WHERE id = ? AND status = 'RUNNING'", done, total, taskId); }
+        catch (RuntimeException e) { log.warn("任务 {} 分段进度写库失败（done={}/{}），不影响转写", taskId, done, total, e); }
+    }
+
+    /** 结果收口（F-1/T3.2，D-069）：transcript+segments → 结构化 → 标点 → 最后置 DONE；segments 与 transcript 同一语句写入（T4.35a，无音频/PASTE 传 null）；T4.102 置 DONE 同时清 error_code；T4.115 清分段进度。 */
     void finalizeResult(long taskId, String text,
                         java.util.List<com.meetingnotes.asr.AsrResponseParser.Segment> segments) {
         saveTranscript(taskId, text, segments);
@@ -227,7 +234,7 @@ public class TranscriptionWorker implements SmartLifecycle {
         if (structured) {
             runAiStep("标点", () -> punctuator.punctuateAndPersist(taskId, text));
         }
-        jdbc.update("UPDATE task SET status = 'DONE', error_code = NULL, updated_at = now() WHERE id = ?", taskId);
+        jdbc.update("UPDATE task SET status = 'DONE', error_code = NULL, slice_done = NULL, slice_total = NULL, updated_at = now() WHERE id = ?", taskId);
         log.info("任务已置 DONE（transcript/segments/摘要/待办均已收口）");
         webhookService.onTerminal(taskId, "DONE"); // T4.6：终态异步投递 Webhook（内部不抛、不阻塞）
     }
@@ -251,8 +258,7 @@ public class TranscriptionWorker implements SmartLifecycle {
         catch (Exception e) { log.warn("{}生成异常（不影响任务完成）", name, e); return false; }
     }
 
-    /** 失败兜底：不永久卡 RUNNING。T4.100/C4：重试未耗尽 → RETRYING + next_retry_at（Java 算，只写库不入队，
-     *  到期由 RetryDueSweeper 条件抢占入队）；耗尽 → DEAD + dead_letter（next_retry_at 由 DeadTaskRecorder 清）。 */
+    /** 失败兜底：不永久卡 RUNNING。重试未耗尽 → RETRYING + next_retry_at（到期 RetryDueSweeper 抢占入队）；耗尽 → DEAD + dead_letter。 */
     private void markFailure(long taskId, Exception cause) {
         String code = cause instanceof ProcessingException pe ? pe.code : "UNKNOWN_ERROR";
         /* T4.99/C6：reason 是用户可见文案——ProcessingException 已是脱敏人话；裸异常原文只进日志（:128 已带堆栈） */
@@ -260,6 +266,7 @@ public class TranscriptionWorker implements SmartLifecycle {
                 ? WorkerSupport.abbreviate(cause.getMessage())
                 : "处理过程发生异常，请重试或联系管理员（详见服务端日志）";
         try {
+            jdbc.update("UPDATE task SET slice_done = NULL, slice_total = NULL WHERE id = ? AND status IN ('RUNNING','RETRYING')", taskId); // T4.115/C4：失败收口清进度
             // T4.94/P-03：RETURNING（PG 专用）→ 可移植两步（自增 UPDATE + 单独 SELECT），SQL 首次可被 H2 真库覆盖
             taskAttempts.bump(taskId);
             Integer attempts = taskAttempts.read(taskId);
