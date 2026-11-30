@@ -27,13 +27,13 @@
     if (data.__httpStatus !== 200 || !data.quota) { quotaFail(); return; }
     var q = data.quota;
     fill('railQuotaBig', String(q.used_tasks));
-    var unTask = q.unlimited_tasks === true; /* T4.115/C7：不限 → 大数字仍显已用次数，单位“次 · 不限”，剩余“不限”，进度条 100% 中性色 */
+    var unTask = q.unlimited_tasks === true; /* T4.116/S11（K-293）：不限 → 进度条 0% 不填充；文案保持「次 · 不限 / 剩余 不限」 */
     fill('railQuotaSmall', unTask ? '次 · 不限' : '/ ' + q.tasks_limit + ' 次');
     fill('railQuotaLeft', unTask ? '不限' : Math.max(0, q.tasks_limit - q.used_tasks) + ' 次');
     var bar = document.getElementById('railQuotaBar');
     if (bar) {
-      bar.style.width = unTask ? '100%' : (q.tasks_limit > 0 ? Math.min(100, Math.round(q.used_tasks * 100 / q.tasks_limit)) : 0) + '%';
-      bar.style.opacity = unTask ? '.35' : '';
+      bar.style.width = unTask ? '0%' : (q.tasks_limit > 0 ? Math.min(100, Math.round(q.used_tasks * 100 / q.tasks_limit)) : 0) + '%';
+      bar.style.opacity = '';
     }
     var tier = data.ai_tier && data.ai_tier.preferred;
     fill('railTier', tier === 'CLOUD' ? '云端' : (tier === 'LOCAL' ? '本地' : (tier === 'EXTRACTIVE' ? '提取式' : '—')));

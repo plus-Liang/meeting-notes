@@ -126,11 +126,11 @@
   }
 
   function quotaItem(label, used, limit, remain) {
-    var unlimited = limit === null || limit === undefined; /* T4.115/C7：不限 → 已用 X · 不限，进度条 100% 中性色 */
-    var pct = unlimited ? 100 : (limit > 0 ? Math.min(100, Math.round(used * 100 / limit)) : 0);
+    var unlimited = limit === null || limit === undefined; /* T4.116/S11（K-293）：不限 → 进度条 0% 不填充，画满=用完了 */
+    var pct = unlimited ? 0 : (limit > 0 ? Math.min(100, Math.round(used * 100 / limit)) : 0);
     var right = unlimited ? '已用 ' + used + ' · 不限'
       : '<b>' + used + '</b> / ' + limit + '（剩 ' + remain + '）';
-    var fillStyle = 'width:' + pct + '%' + (unlimited ? ';opacity:.35' : '');
+    var fillStyle = 'width:' + pct + '%';
     return '<div class="quota-item">' +
       '<div class="quota-head"><span>' + label + '</span><span class="num">' + right + '</span></div>' +
       '<div class="quota-bar"><div class="quota-fill" style="' + fillStyle + '"></div></div></div>';
@@ -217,7 +217,9 @@
     var tierText = '—';
     if (s.tiers && Object.keys(s.tiers).length) {
       tierText = Object.keys(s.tiers).map(function (k) {
-        return badge(k, k === 'CLOUD' ? 'done' : (k === 'LOCAL' ? 'busy' : 'plain')) + ' ' + s.tiers[k];
+        /* T4.116/S9：契约键 "null"/空串 = DONE 但 AI 未参与结构化，不直出键名（后端 /stats 契约不动） */
+        var name = (k === 'null' || k === '') ? '未结构化' : k;
+        return badge(name, k === 'CLOUD' ? 'done' : (k === 'LOCAL' ? 'busy' : 'plain')) + ' ' + s.tiers[k];
       }).join(' ');
     }
     document.getElementById('usage').innerHTML =

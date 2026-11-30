@@ -130,8 +130,10 @@ public class LinkTaskService {
             // 3) 时长（T4.30b webm 兜底同一份探测实现；不可解析 → 400 INVALID_MEDIA 在探测内部抛）
             long durationSec = (long) Math.ceil(probe.durationSeconds(tmp));
             if (durationSec > maxDurationSec) {
+                long minutes = (maxDurationSec + 59) / 60; /* 向上取整（T4.116/S8：与 TaskService 同一措辞，不再缺后缀） */
                 throw new ApiException(400, "DURATION_EXCEEDED",
-                        "时长 " + durationSec + " 秒，超过上限 " + maxDurationSec + " 秒");
+                        "时长 " + durationSec + " 秒，超过上限 " + maxDurationSec + " 秒（当前上限 " + minutes
+                                + " 分钟，可用环境变量 TASK_MAX_DURATION_SEC 调整）");
             }
 
             // 4) 模板：按 URL 文件名推荐（与音频上传同口径），无文件名回退 meeting

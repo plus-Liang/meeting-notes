@@ -23,6 +23,7 @@ import java.nio.file.Files;
 import java.nio.file.Path;
 
 import static org.junit.jupiter.api.Assertions.assertEquals;
+import static org.junit.jupiter.api.Assertions.assertFalse;
 import static org.junit.jupiter.api.Assertions.assertThrows;
 import static org.junit.jupiter.api.Assertions.assertTrue;
 import static org.mockito.ArgumentMatchers.any;
@@ -221,6 +222,10 @@ class LinkTaskServiceTest {
         ApiException e = assertThrows(ApiException.class, () -> newService().createLink("http://example.com/a/x.wav", false));
         assertEquals(400, e.getStatus());
         assertEquals("DURATION_EXCEEDED", e.getCode());
+        /* T4.116/S8：与 TaskService 同一措辞（分钟数 (3600+59)/60=60），保证两处不漂 */
+        assertTrue(e.getMessage().contains("当前上限 " + ((3600L + 59) / 60) + " 分钟"), "实际：" + e.getMessage());
+        assertTrue(e.getMessage().contains("可用环境变量 TASK_MAX_DURATION_SEC 调整"), "实际：" + e.getMessage());
+        assertFalse(e.getMessage().contains("120" + " 分钟"), "旧文案必须消失，实际：" + e.getMessage());
         verify(quotaService, never()).consume(anyLong(), anyInt());
     }
 
