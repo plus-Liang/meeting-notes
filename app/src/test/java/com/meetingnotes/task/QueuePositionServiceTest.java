@@ -13,14 +13,17 @@ import java.util.List;
 
 import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.junit.jupiter.api.Assertions.assertNull;
+import static org.junit.jupiter.api.Assertions.assertTrue;
 import static org.mockito.Mockito.when;
 
 /**
  * T4.112/C6（真 H2 MODE=PostgreSQL + 真 SQL；Redis 用 mock）：
- * ①三个 PENDING 在队列中位置 0/1/2（est = ahead × avg）；②不在队列 → ahead=null；
+ * ①三个 PENDING 在队列中位置 0/1/2（est = ahead × est秒）；②不在队列 → ahead=null；
  * ③队列超过 200 → ahead 上限 200；④Redis 抛异常 → queueDepth=-1、ahead 全 null、不抛；
- * ⑤avgSeconds 在 Java 里算（60/120/180 → 平均 120）；⑥无 DONE 样本 → 90；
- * 另加：⑦回收站/他人任务排除（user_id + deleted_at 过滤真生效）；⑧均值夹取下限 30。
+ * ⑤estSeconds 在 Java 里算中位数（60/120/180 → 中位数 120）；⑥无 DONE 样本 → 90；
+ * 另加：⑦回收站/他人任务排除（user_id + deleted_at 过滤真生效）；⑧中位数夹取下限 30；
+ * T4.114：⑨离群值不影响中位数（卡面用例）；⑩偶数样本取中间两数平均；⑪上界夹取 3600；
+ * ⑫单样本直接用（仍被夹）；⑬ahead 与 LRANGE 顺序一致 = FIFO（先提交 ahead 更小）。
  * SQL 语义 mock 证不了方向（K-229/K-109 同源教训），必须真库执行。
  */
 class QueuePositionServiceTest {
@@ -61,7 +64,7 @@ class QueuePositionServiceTest {
         when(ops.range(QUEUE_KEY, 0, 199)).thenReturn(List.of(members));
     }
 
-    /** ①：三个 PENDING 依次在队头 → ahead 0/1/2；无 DONE 样本 avg=90 → est 0/90/180。 */
+    /** ①：三个 PENDING 依次在队头 → ahead 0/1/2；无 DONE 样本 est=90 → wait 0/90/180。 */
     @Test
     void pendingTasksGetQueueIndexAsAhead() {
         long first = insertTask(1, "PENDING", null, null);
@@ -131,15 +134,75 @@ class QueuePositionServiceTest {
         }
     }
 
-    /** ⑤：avgSeconds 用 Java 的 Duration 算（60/120/180 秒 → 平均 120），而非 SQL 时间函数。 */
+    /** ⑤：estSeconds 用 Java 的 Duration 取中位数（60/120/180 秒 → 中位数 120），而非 SQL 时间函数。 */
     @Test
-    void averageSecondsComputedFromDoneSamples() {
+    void medianSecondsComputedFromDoneSamples() {
         insertTask(1, "DONE", "2026-11-29 08:00:00+00:00", "2026-11-29 08:01:00+00:00");
         insertTask(1, "DONE", "2026-11-29 09:00:00+00:00", "2026-11-29 09:02:00+00:00");
         insertTask(1, "DONE", "2026-11-29 10:00:00+00:00", "2026-11-29 10:03:00+00:00");
         queueOf();
 
         assertEquals(120, service.snapshot(1).avgSeconds());
+    }
+
+    /** T4.114 ⑨（卡面用例）：离群值不影响中位数——[10,12,14,15,3600] 的中位数是 14（不是均值 732）；
+     *  14 < 夹取下限 30，端点输出 30；旧均值口径下会是 732 → 夹成 3600——离群样本不再把估值拖爆。 */
+    @Test
+    void medianIgnoresOutliers() {
+        insertTask(1, "DONE", "2026-11-29 08:00:00+00:00", "2026-11-29 08:00:10+00:00");
+        insertTask(1, "DONE", "2026-11-29 09:00:00+00:00", "2026-11-29 09:00:12+00:00");
+        insertTask(1, "DONE", "2026-11-29 10:00:00+00:00", "2026-11-29 10:00:14+00:00");
+        insertTask(1, "DONE", "2026-11-29 11:00:00+00:00", "2026-11-29 11:00:15+00:00");
+        insertTask(1, "DONE", "2026-11-29 12:00:00+00:00", "2026-11-29 13:00:00+00:00");
+        queueOf();
+
+        assertEquals(30, service.snapshot(1).avgSeconds());
+    }
+
+    /** T4.114 ⑨b：中位数落在夹取区间内时直接可见——[600,720,840,900,3600] 中位数 840（均值会是 1332）。 */
+    @Test
+    void medianAboveClampIsReturnedDirectly() {
+        insertTask(1, "DONE", "2026-11-29 08:00:00+00:00", "2026-11-29 08:10:00+00:00");
+        insertTask(1, "DONE", "2026-11-29 09:00:00+00:00", "2026-11-29 09:12:00+00:00");
+        insertTask(1, "DONE", "2026-11-29 10:00:00+00:00", "2026-11-29 10:14:00+00:00");
+        insertTask(1, "DONE", "2026-11-29 11:00:00+00:00", "2026-11-29 11:15:00+00:00");
+        insertTask(1, "DONE", "2026-11-29 12:00:00+00:00", "2026-11-29 13:00:00+00:00");
+        queueOf();
+
+        assertEquals(840, service.snapshot(1).avgSeconds());
+    }
+
+    /** T4.114 ⑩：偶数个样本取中间两数的平均——[10,120,180,2000] → (120+180)/2 = 150（均值会是 577）。 */
+    @Test
+    void medianWithEvenSampleCountUsesMeanOfMiddleTwo() {
+        insertTask(1, "DONE", "2026-11-29 08:00:00+00:00", "2026-11-29 08:00:10+00:00");
+        insertTask(1, "DONE", "2026-11-29 09:00:00+00:00", "2026-11-29 09:02:00+00:00");
+        insertTask(1, "DONE", "2026-11-29 10:00:00+00:00", "2026-11-29 10:03:00+00:00");
+        insertTask(1, "DONE", "2026-11-29 11:00:00+00:00", "2026-11-29 11:33:20+00:00");
+        queueOf();
+
+        assertEquals(150, service.snapshot(1).avgSeconds());
+    }
+
+    /** T4.114 ⑪：中位数超上限被夹到 3600（夹取仍生效，不是只换口径不夹）。
+     *  若夹上限成为唯一输出（恒 3600），K-277 判口径错——由真栈验证盯住。 */
+    @Test
+    void medianClampedToAtMost3600() {
+        insertTask(1, "DONE", "2026-11-29 08:00:00+00:00", "2026-11-29 09:00:00+00:00");
+        insertTask(1, "DONE", "2026-11-29 10:00:00+00:00", "2026-11-29 11:20:00+00:00");
+        insertTask(1, "DONE", "2026-11-29 12:00:00+00:00", "2026-11-29 13:30:00+00:00");
+        queueOf();
+
+        assertEquals(3600, service.snapshot(1).avgSeconds());
+    }
+
+    /** T4.114 ⑫：单样本直接用该值（仍受夹取约束）——1 个样本 20 秒 → 夹到 30。 */
+    @Test
+    void singleSampleUsesItStillClamped() {
+        insertTask(1, "DONE", "2026-11-29 08:00:00+00:00", "2026-11-29 08:00:20+00:00");
+        queueOf();
+
+        assertEquals(30, service.snapshot(1).avgSeconds());
     }
 
     /** ⑥：无 DONE 样本 → 默认 90 秒。 */
@@ -164,7 +227,7 @@ class QueuePositionServiceTest {
         assertEquals(0L, snap.items().get(0).ahead());
     }
 
-    /** ⑧：均值夹取下限——样本平均 20 秒被夹到 30 秒（上限 3600 同一夹取逻辑）。 */
+    /** ⑧：中位数夹取下限——样本中位数 20 秒被夹到 30 秒（上限 3600 同一夹取逻辑，见 ⑪）。 */
     @Test
     void averageClampedToAtLeast30() {
         insertTask(1, "DONE", "2026-11-29 08:00:00+00:00", "2026-11-29 08:00:10+00:00");
@@ -173,5 +236,22 @@ class QueuePositionServiceTest {
         queueOf();
 
         assertEquals(30, service.snapshot(1).avgSeconds());
+    }
+
+    /** T4.114 ⑬：ahead 与 LRANGE 顺序一致 = FIFO——先提交的 a 在队头（ahead=0），
+     *  后提交的 b 在其后（ahead=1），即「先提交 ahead 更小、先处理」（旧 LIFO 语义下 b 会插到 a 前面）。 */
+    @Test
+    void aheadFollowsEnqueueOrderFifo() {
+        long first = insertTask(1, "PENDING", null, null);
+        long second = insertTask(1, "PENDING", null, null);
+        queueOf(String.valueOf(first), String.valueOf(second)); /* LRANGE 顺序 = 入队顺序（尾插 FIFO） */
+
+        QueuePositionService.Snapshot snap = service.snapshot(1);
+        assertEquals(first, snap.items().get(0).taskId());
+        assertEquals(0L, snap.items().get(0).ahead());
+        assertEquals(second, snap.items().get(1).taskId());
+        assertEquals(1L, snap.items().get(1).ahead());
+        assertTrue(snap.items().get(0).ahead() < snap.items().get(1).ahead(),
+                "FIFO：先提交的任务 ahead 必须更小（先提交先处理）");
     }
 }

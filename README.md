@@ -285,7 +285,8 @@ docker compose logs app | grep '"taskId":"123"'
 - 提交任务时队列不可用会**明确失败**（HTTP `503` + `QUEUE_UNAVAILABLE`），不再"假成功"；任务行不会丢，按 5–30s 退避重试即可。
 - 已经建好、但停在 `PENDING` 的任务（提交瞬间 Redis 不可用留下的行），运行期每 **60 秒**自动清扫：把超过 **2 分钟**没动过的 `PENDING` 重新入队——**不需要重启 app，也不需要手动重传**。相关键：`APP_QUEUE_PENDING_SWEEP_ENABLED`（默认 `true`）、`APP_QUEUE_PENDING_SWEEP_INTERVAL_MS`（默认 `60000`）、`APP_QUEUE_PENDING_SWEEP_STALE_MINUTES`（默认 `2`）。
 - worker 转写失败的重试走**队尾**（不抢别的任务的队头位置），等于天然退避、不饿死其他任务；重试次数用尽才进 `DEAD`，可在「任务台账 → 失败」批量重试。
-- 批量提交后，台账行会显示『排队中 · 前面还有 N 个 · 约 X 分钟』，数字来自队列位置 × 历史平均处理时长，仅供估计（T4.112；Redis 不可用时只显示「排队中」，端点 `GET /api/v1/tasks/queue` 见接入指南）。
+- 批量提交后，台账行会显示『排队中 · 前面还有 N 个 · 约 X 分钟』，数字来自队列位置 × 历史耗时的**中位数**（`avg_seconds` 是中位数估计、不是平均数——均值会被离群样本放大，T4.114），仅供估计（T4.112；Redis 不可用时只显示「排队中」，端点 `GET /api/v1/tasks/queue` 见接入指南）。
+- **新建任务先提交先处理**（FIFO，T4.114）：新任务与失败重试都从队尾入队、worker 从队头取；升级重启时队列中已存在的任务保持原相对顺序。
 - 启动时若发现上次崩溃留下的 `RUNNING` 僵尸任务，会自动回收重入队（日志 `"recovered":N`）；`"requeuedPending":N` 表示启动时顺带重投的陈旧 `PENDING`。
 - 这些日志都在 `docker compose logs app` 里，可直接按 `swept` / `requeued` / `recovered` 检索。
 

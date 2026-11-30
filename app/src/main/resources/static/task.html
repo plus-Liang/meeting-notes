@@ -791,13 +791,16 @@
       + '后开始…（每 3 秒自动刷新）';
   }
   function runningHintText(data) {
-    var startedAt = data.created_at ? new Date(data.created_at).getTime() : NaN;
-    if (!queueInfo || typeof queueInfo.avg_seconds !== 'number' || isNaN(startedAt)) {
+    /* T4.114：库里无 started_at（卡面 C2-A 降级路径），elapsed 只能从 created_at 起算——
+       那包含排队等待，不许再冒充「已转写」，改为如实说「已等待（含排队）」；
+       「预计还需」需要 started_at，降级路径不显示（卡面：取不到起点则不显示该句）。 */
+    var submittedAt = data.created_at ? new Date(data.created_at).getTime() : NaN;
+    if (!queueInfo || typeof queueInfo.avg_seconds !== 'number' || isNaN(submittedAt)) {
       return '转写中，请稍候…（每 3 秒自动刷新）'; /* 拿不到 avg/提交时刻：退回原文案 */
     }
-    var usedMinutes = Math.max(0, Math.floor((Date.now() - startedAt) / 60000));
-    var avgMinutes = Math.max(1, Math.round(queueInfo.avg_seconds / 60));
-    return '转写中，已用 ' + usedMinutes + ' 分钟（同类任务平均约 ' + avgMinutes + ' 分钟）…（每 3 秒自动刷新）';
+    var usedMinutes = Math.max(0, Math.floor((Date.now() - submittedAt) / 60000));
+    var estMinutes = Math.max(1, Math.round(queueInfo.avg_seconds / 60));
+    return '转写中，已等待 ' + usedMinutes + ' 分钟（含排队），同类任务中位数约 ' + estMinutes + ' 分钟…（每 3 秒自动刷新）';
   }
 
   function render(data) {
