@@ -263,7 +263,11 @@
   var NO_SPEECH_TODOS = '这段音频未识别到语音，没有待办。';
 
   /* T4.23（D-121）：摘要依据——逐摘要句在原文里按连续 2–3 句窗口找依据（口径复用 mnGroundSummaryWindow）；
-     文案固定「在原文中匹配到的句子」，未命中写「未找到直接依据」，绝不声称是模型给出的依据 */
+     T4.120：三档文案抽常量——摘要常是跨句压缩改写，0 命中是正常现象，话术不再用待办那套「直接依据」措辞；
+     待办依据（todo-ground）句短常直接抄原文、口径不同，保持原样不动。绝不声称是模型给出的依据 */
+  var SUMMARY_GROUND_TITLE = '摘要依据 · 逐句对齐 '; /* 后接 'k/N' */
+  var SUMMARY_GROUND_MISS  = '改写表述，未逐句对上原文';
+  var SUMMARY_GROUND_ZERO  = '摘要经压缩改写，未逐句对上原文；可点右栏关键词核查原文。';
   function summaryGroundHtml(data) {
     if (!data.summary || transcript === '') return '';
     var grounds = mnGroundSummaryWindow(data.summary, transcript);
@@ -272,15 +276,19 @@
     var rows = grounds.map(function (g) {
       var n = g.sumIndex + 1;
       if (!g.hit) {
-        return '<li>第 ' + n + ' 句 · <span class="ground-miss">未找到直接依据</span></li>';
+        return '<li>第 ' + n + ' 句 · <span class="ground-miss">' + SUMMARY_GROUND_MISS + '</span></li>';
       }
       hitCount++;
       var frag = g.fragment.length > 60 ? g.fragment.slice(0, 60) + '…' : g.fragment;
       return '<li>第 ' + n + ' 句 ↔ 原文：<button type="button" class="ground-link" data-sent="' +
         g.sentIdx + '" title="定位到原文">「' + escapeHtml(frag) + '」</button></li>';
     }).join('');
-    return '<div class="summary-ground"><div class="summary-ground-title">摘要依据 · 找到 ' + hitCount + '/' +
-      grounds.length + ' 句（在原文中匹配到的句子，浏览器内重算）</div><ul>' + rows + '</ul></div>';
+    var title = '<div class="summary-ground-title">' + SUMMARY_GROUND_TITLE + hitCount + '/' +
+      grounds.length + '（在原文中匹配到的句子，浏览器内重算）</div>';
+    if (hitCount === 0) { /* 全未命中：不渲染逐句列表，只留标题 + 说明（K-297 话术诚实） */
+      return '<div class="summary-ground">' + title + '<p class="hint">' + SUMMARY_GROUND_ZERO + '</p></div>';
+    }
+    return '<div class="summary-ground">' + title + '<ul>' + rows + '</ul></div>';
   }
 
   /* T4.15⑧：关键词 chip 可定位（命中有依据句才可点，点它跳到逐字稿高亮；未命中保持不可点）。
@@ -333,7 +341,7 @@
     return html + '</div>';
   }
 
-  /* T4.15⑨：待办可勾选（PATCH）/ 可删除（DELETE）/ 依据定位⑧；D-104 口径：匹配不到写「未找到直接依据」 */
+  /* T4.15⑨：待办可勾选（PATCH）/ 可删除（DELETE）/ 依据定位⑧；D-104 口径：匹配不到就写未命中话术（待办措辞保持 T4.120 改动前原样，与摘要依据口径不同） */
   function todosHtml(data) {
     var html = '<div class="section"><div class="section-head"><h2>待办</h2>' +
       '<span class="hint" id="todoMsg" hidden></span></div><div id="todoList">';
