@@ -44,3 +44,6 @@ backups/
 
 # ---- ASR 模型（首次运行 download-model 下载，大文件不进 git）----
 models/
+
+# 演示视频（仓库内唯一允许提交的 mp4，见 docs/demo/）
+!docs/demo/*.mp4

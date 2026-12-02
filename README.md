@@ -13,6 +13,12 @@
 
 ![演示](docs/screenshots/demo.gif)
 
+**2 分钟完整演示**（2:12，1280×720，无配音）：覆盖上传 → 转写 → 摘要与「逐句原文依据」→ 待办带负责人/截止 → 换模板重新生成 → 只读分享 → 自托管状态。
+
+▶ [观看完整视频（mp4，11 MB）](docs/demo/meeting-notes-demo.mp4)
+
+![待办与原文依据](docs/screenshots/demo-todos.gif)
+
 ---
 
 ## 这是什么
