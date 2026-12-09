@@ -1,15 +1,11 @@
 package com.meetingnotes.ai;
-import com.fasterxml.jackson.databind.JsonNode;
-import com.fasterxml.jackson.databind.ObjectMapper;
+import com.fasterxml.jackson.databind.JsonNode; import com.fasterxml.jackson.databind.ObjectMapper;
 import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
-import org.springframework.ai.chat.metadata.Usage;
-import org.springframework.ai.chat.model.ChatModel;
-import org.springframework.ai.chat.model.ChatResponse;
-import org.springframework.ai.chat.prompt.Prompt;
+import org.springframework.ai.chat.metadata.Usage; import org.springframework.ai.chat.model.ChatModel;
+import org.springframework.ai.chat.model.ChatResponse; import org.springframework.ai.chat.prompt.Prompt;
 import org.springframework.ai.openai.api.OpenAiApi;
-import org.springframework.beans.factory.ObjectProvider;
-import org.springframework.beans.factory.annotation.Qualifier;
+import org.springframework.beans.factory.ObjectProvider; import org.springframework.beans.factory.annotation.Qualifier;
 import org.springframework.beans.factory.annotation.Value;
 import org.springframework.jdbc.core.JdbcTemplate;
 import org.springframework.stereotype.Service;
@@ -34,12 +30,9 @@ public class StructuringService {
     private static final int RAW_TRACE_CHARS = 200;
     /** T4.37a：异步链路按 taskId 解析归属（worker 线程无 UserContext ThreadLocal，卡面第 7 条）。 */
     private static final String RESOLVE_USER_SQL = "SELECT user_id FROM task WHERE id = ?";
-    private final ObjectProvider<ChatModel> cloudModel;
-    private final ObjectProvider<ChatModel> localModel;
-    private final AiStructuringRouter router;
-    private final TodoService todoService;
-    private final GlossaryTermSource termSource;
-    private final JdbcTemplate jdbc;
+    private final ObjectProvider<ChatModel> cloudModel; private final ObjectProvider<ChatModel> localModel;
+    private final AiStructuringRouter router; private final TodoService todoService;
+    private final GlossaryTermSource termSource; private final JdbcTemplate jdbc;
     private final boolean extractiveEnabled;
     private final long longTranscriptChars; // T4.115/C8：分段摘要阈值（<=0 = 关闭，行为与本卡之前一致）
     private final ObjectMapper mapper = new ObjectMapper();
@@ -138,11 +131,14 @@ public class StructuringService {
     /** 单次「模型调用 + 既有 parse」；finish=length/空 content/解析失败都返回 null 由上层降档。
      *  EXTRACTIVE 无模型：分段不走兜底档，交给 structureLong 的全段失败分支统一处理。 */
     private StructuringResult tryOnce(AiTier tier, String instruction, String content, boolean part) {
+        String promptText = instruction + "\n\n<内容>\n" + content + "\n</内容>"; boolean callReturned = false;
         try {
             ChatModel model = tier == AiTier.CLOUD ? cloudModel.getIfAvailable()
                     : tier == AiTier.LOCAL ? localModel.getIfAvailable() : null;
             if (model == null) { return null; }
-            ChatResponse response = model.call(new Prompt(instruction + "\n\n<内容>\n" + content + "\n</内容>"));
+            ChatResponse response = model.call(new Prompt(promptText));
+            callReturned = true;
+            com.meetingnotes.usage.UsageMeter.recordLlm(promptText, response); // P1-C2：真实 usage 落计量（无 usage 时自动估算）
             log.info("长稿分段/合并 LLM 调用：tier={}（验收 F 场景按此行计数 = 段数+1）", tier);
             String text = contentOf(response);
             if ("length".equalsIgnoreCase(finishReasonOf(response)) || text == null || text.isBlank()) {
@@ -150,7 +146,7 @@ public class StructuringService {
                 return null;
             }
             return parse(text, tier, !part);
-        } catch (RuntimeException e) { log.warn("{} 档分段/合并异常（任务仍 DONE）：{}", tier, e.toString()); return null; }
+        } catch (RuntimeException e) { if (!callReturned) { com.meetingnotes.usage.UsageMeter.recordLlmEstimated(promptText, null); } log.warn("{} 档分段/合并异常（任务仍 DONE）：{}", tier, e.toString()); return null; }
     }
     /** 各段摘要序列化为 JSON 数组喂给合并调用（mapper 失败降级为换行拼接，仍可读）。 */
     private String joinSummaries(List<String> summaries) {
@@ -184,7 +180,11 @@ public class StructuringService {
             log.warn("{} 档没有可用的 ChatModel（未配置该档），跳过", tier);
             return null;
         }
-        ChatResponse response = model.call(new Prompt(StructuringPrompt.build(transcript, glossaryText, template)));
+        String promptText = StructuringPrompt.build(transcript, glossaryText, template);
+        ChatResponse response;
+        try { response = model.call(new Prompt(promptText)); }
+        catch (RuntimeException e) { com.meetingnotes.usage.UsageMeter.recordLlmEstimated(promptText, null); throw e; } // P1-C2：401/超时也计一次估算
+        com.meetingnotes.usage.UsageMeter.recordLlm(promptText, response); // P1-C2：真实 usage 落计量（无 usage 时自动估算）
         String finishReason = finishReasonOf(response);
         String content = contentOf(response);
         if ("length".equalsIgnoreCase(finishReason)) { // ⑦ 体积预算被 reasoning 吃光：必然残缺 → 直接降档

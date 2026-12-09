@@ -64,15 +64,18 @@ public class TranscriptPunctuator {
             return false;
         }
         long start = System.currentTimeMillis();
+        String promptText = buildPrompt(transcript);
         String punctuated;
         try {
-            ChatResponse response = model.call(new Prompt(buildPrompt(transcript)));
+            ChatResponse response = model.call(new Prompt(promptText));
+            com.meetingnotes.usage.UsageMeter.recordLlm(promptText, response); // P1-C2：真实 usage 落计量（无 usage 时自动估算）
             if ("length".equalsIgnoreCase(finishReasonOf(response))) {
                 log.warn("标点输出被 max_tokens 截断（usage={}），放弃标点", usageOf(response));
                 return false;
             }
             punctuated = contentOf(response);
         } catch (RuntimeException e) {
+            com.meetingnotes.usage.UsageMeter.recordLlmEstimated(promptText, null); // P1-C2：401/超时取不到 usage → 按字符估算
             log.warn("标点调用失败（不影响任务完成）：{}", e.toString());
             return false;
         }
