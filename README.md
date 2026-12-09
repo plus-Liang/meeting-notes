@@ -102,7 +102,11 @@ docker compose -f docker-compose.yml -f docker-compose.ghcr.yml up -d
 - **Web 界面**：<http://localhost:8080>
 - 浏览器打开 `/setup` 走安装向导（安装码在终端输出）：五项自检 → 创建管理员 → 完成；向导只在实例未初始化时可用
 - 首次进入会引导你**创建管理员账号**；也可直接用 `.env` 里的 `API_TOKEN` 走 API
-- API 文档：<http://localhost:8080/swagger-ui.html>
+- API 文档：<http://localhost:8080/swagger-ui.html>（运行时 Swagger UI，随控制器自动更新）
+- **机器可读契约**：[`docs/api/openapi.json`](docs/api/openapi.json)（SpringDoc 3.1.0 导出，48 路径 / 55 操作；改接口后
+  `curl.exe -s http://localhost:8080/v3/api-docs -o docs/api/openapi.json` 一条命令再生成）
+- **接入方看**：[接入指南](docs/项目/录音纪要平台/接入指南.md)——接口总表（55 条）、错误码全表（32 个）、
+  配额/限流/幂等语义与 curl / PowerShell 示例
 
 **不填任何 API key 也能完整跑通**：默认走本地 ASR + 抽取式摘要（模型需联网下载一次，之后可离线运行）。想要好一点的摘要再配云 LLM（见"三档 AI"）。
 
