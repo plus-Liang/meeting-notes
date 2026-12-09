@@ -424,8 +424,41 @@ powershell -NoProfile -ExecutionPolicy Bypass -File tools\check-maintainability.
 ```
 
 - 给 AI/协作者的入口是仓库根 **`AGENT.md`**（一次只做一张任务卡、必须给证据）；
-- 需求/决策/验收记录在 `docs/项目/录音纪要平台/`（含 **70+ 份验收报告**，每份都有可复现命令）；
+- 需求/决策/验收记录在 `docs/项目/录音纪要平台/`；`docs/协作/review/` 共 **164 份**评审文档，
+  其中文件名含「验收」的 **145 份**，每份都带可复现命令与退出码；
+- 单测 **856 个全绿**（2026-12-09 实测：`Tests run: 856, Failures: 0, Errors: 0, Skipped: 0`，BUILD SUCCESS）；
+- 接口契约 [`docs/api/openapi.json`](docs/api/openapi.json) · SQL 实测 [`docs/sql-optimization.md`](docs/sql-optimization.md) · 压测 [`docs/perf-report.md`](docs/perf-report.md)；
 - Issue/PR 模板在 `.github/`；提交信息前缀 `feat/fix/docs/test/chore`。
+
+### AI 编程工作流（谁写、谁验、门禁怎么拦）
+
+这个项目的代码**主要由 AI 编程工具写**，但作者与验收者不是同一个：AI 写实现，人定验收标准并做真机复验。
+这不是口号，是仓库里能查到的流程：
+
+| 环节 | 谁做 | 落地物 | 怎么判定"没糊弄" |
+|---|---|---|---|
+| 定义任务 | 人（Lead） | 任务卡：目标 / 验收标准 / 不做什么 / 允许改的路径 | 卡里必须写**可执行**的验收命令，不写"优化一下性能" |
+| 写代码 | AI 编程工具（Claude Code / Codex 为主） | 代码 + 自测结果 | 只许改卡里声明的路径；改动必须过单测 |
+| 独立验收 | **人**，且不是写代码的那一方（作者 ≠ 验收者） | `docs/协作/review/*.md`（145 份验收报告） | 报告里要有：实际跑的命令、真实输出、退出码、**没验证的部分** |
+| 门禁 | CI / 本地脚本 | `scripts/test.ps1`、CI、`tools/check-maintainability.ps1` | 红就是红：`exit != 0` 直接阻断，不看"看起来对" |
+
+**怎么拦住 AI 的"看起来对"**（可当场演示，30 秒）：
+
+```powershell
+# 1) 先取证：当前是绿的
+powershell -NoProfile -ExecutionPolicy Bypass -File scripts\test.ps1 -UnitOnly   # 期望：Tests run: 856, Failures: 0 → exit 0
+# 2) 故意改坏一条断言（把某个 assertEquals 的期望值改错）→ 3) 再跑：必须红
+powershell -NoProfile -ExecutionPolicy Bypass -File scripts\test.ps1 -UnitOnly   # 期望：Failures ≥ 1 → exit 1
+# 4) 复原（git checkout -- <改动的测试文件>），再跑回绿
+```
+
+被这套门禁真拦下过的例子（都是做完才发现，不是设计时预想的）：
+- CI 在 **Linux** 上跑出 Windows 本地绿灯的用例其实依赖 `ls` 的报错文案 → 改成"写临时脚本 + 断言真实 stderr"才过（K-96）；
+- 模型下载脚本"打印已存在就跳过"导致 461 MB 模型只下了一半也报成功 → 加"文件长度 > 0 的全量校验"（K-100）；
+- 前端内联渲染时注释里的 `<>` 被当标签吞掉 → 渲染后读回 DOM 断言，而不是只看源码（K-93）。
+
+**边界（别把 AI 工作流当免检）**：AI 能写实现和自测，但**验收标准、边界条件、真机复验必须由人负责**；
+本项目所有"陌生人 30 分钟跑通""故障注入演练""发布后演练"都是人工按步骤跑的，不是 AI 自评。
 
 ## 限制与已知问题
 
