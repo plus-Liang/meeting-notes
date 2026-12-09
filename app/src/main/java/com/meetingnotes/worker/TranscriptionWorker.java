@@ -48,7 +48,8 @@ public class TranscriptionWorker implements SmartLifecycle {
     private final Duration pollTimeout;
     private final String bucket; private final int maxRetries; private final RedisUnavailableReporter reporter;
     private final RetryBackoff retryBackoff; // T4.100/C4：失败退避计算（Java 侧算 next_retry_at）
-
+    @org.springframework.beans.factory.annotation.Autowired(required = false)
+    private com.meetingnotes.usage.UsageRecorder usageRecorder; // P1-C2：测试直接 new 时为 null → 不计量
     private volatile boolean running; private Thread workerThread;
     @Value("${app.worker.drain-timeout-sec:60}")
     private long drainTimeoutSec = 60; // T4.74/P-19：排空上限；纯 new（测试）走 60 默认，Spring 经 @Value 注入 yml 值
@@ -57,7 +58,6 @@ public class TranscriptionWorker implements SmartLifecycle {
     private String processingKey = "meetingnotes:worker-processing"; // T4.79/P-02：处理中回执 ZSET（取出 ZADD/结束 ZREM）
     @Value("${app.asr.slice-sec:1800}") private int sliceSec = 1800; // T4.115：片长透传 TaskTranscriber（误配护栏在 AudioSlicer）
     @Value("${app.asr.slice-snap-window-sec:60}") private int sliceSnapWindowSec = 60;
-
     public TranscriptionWorker(StringRedisTemplate redis, JdbcTemplate jdbc, S3Client s3,
             com.meetingnotes.asr.AsrClient asrClient, com.meetingnotes.ai.StructuringService structuringService,
             com.meetingnotes.ai.TranscriptPunctuator punctuator, com.meetingnotes.webhook.WebhookDeliveryService webhookService,
@@ -75,7 +75,6 @@ public class TranscriptionWorker implements SmartLifecycle {
         this.taskHeartbeat = taskHeartbeat; this.queueKey = queueKey; this.pollTimeout = Duration.ofSeconds(pollTimeoutSec); this.bucket = bucket; this.maxRetries = maxRetries; this.reporter = reporter; this.taskAttempts = taskAttempts;
         this.retryBackoff = retryBackoff;
     }
-
     @Override
     public void start() {
         running = true;
@@ -83,7 +82,6 @@ public class TranscriptionWorker implements SmartLifecycle {
         workerThread.setDaemon(true); workerThread.start();
         log.info("worker 已启动：queue={}（BLPOP 阻塞取，超时 {}s 仅用于优雅停机）", queueKey, pollTimeout.getSeconds());
     }
-
     /** T4.74/P-19 三段式：空闲立即中断；在跑排空（上限 drainTimeoutSec）；到点中断交启动恢复。50ms 轮询而非 join（interrupt 时 join 提前返回语义不清）。 */
     @Override
     public void stop() {
@@ -100,10 +98,8 @@ public class TranscriptionWorker implements SmartLifecycle {
             log.warn("优雅停机：任务 {} 超过 {}s 未完成，中断并交启动恢复", inflightTaskId, drainTimeoutSec); if (workerThread != null) workerThread.interrupt();
         }
     }
-
     @Override
     public boolean isRunning() { return running; }
-
     private void loop() {
         while (running) {
             String taskId;
@@ -120,7 +116,6 @@ public class TranscriptionWorker implements SmartLifecycle {
         }
         log.info("worker 已停止");
     }
-
     /** 取一条 → 认领 → 处理（包级可见供 T4.77-fix/T4.79 测试驱动）。认领纳入保护伞：行不存在/DB 瞬时故障只 error 后跳过该条
      *  （不 markFailure——行不存在时认领 SELECT 会抛 EmptyResultDataAccessException），worker 绝不停摆；已认领后 process 异常仍走 log.error + markFailure。 */
     void handleOne(String taskId) {
@@ -137,6 +132,7 @@ public class TranscriptionWorker implements SmartLifecycle {
             removeProcessingQuietly(taskId); // T4.79/P-02：无论成败/认领与否都清回执（僵尸回执会堆积）
             TaskLogContext.close(); // T4.86/P-26：清 taskId + requestId 两键（不用 clear()，不误伤其它 MDC 键）
             inflightTaskId = 0; // T4.74：成功/失败/异常退出都要把「在跑」标记归零
+            com.meetingnotes.usage.UsageMeter.clear(); // P1-C2：异常/跳过路径不把计量上下文留在线程上
         }
     }
     /** T4.79/P-02：取出即 ZADD 回执（score=取出毫秒）。ZADD 失败必须退回队尾——绝不允许「既没回执又不在队列」；退回也失败时 DB 行仍是 PENDING（未认领），由清扫兜底。包级可见供测试。 */
@@ -146,7 +142,6 @@ public class TranscriptionWorker implements SmartLifecycle {
             log.error("回执 ZADD 失败（Redis 抖动），任务 {} 退回队尾", taskId, e); if (!queuePublisher.tryPublishToTail(Long.parseLong(taskId.trim()))) { log.error("任务 {} 退回队尾也失败（Redis 不可用），行仍在 PENDING 待清扫兜底", taskId); } return false;
         }
     }
-
     /** T4.79/P-02：处理结束清回执（成功/失败/异常/认领失败全路径）；清理失败只 WARN，残留由可见性超时清扫兜底。 */
     private void removeProcessingQuietly(String taskId) {
         try {
@@ -160,7 +155,7 @@ public class TranscriptionWorker implements SmartLifecycle {
     private Claimed claim(long taskId) {
         Map<String, Object> row = jdbc.queryForMap(
                 "SELECT status, attempts, source_type, COALESCE(source_uri, '') AS source_uri, COALESCE(request_id, '') AS request_id, "
-                + "COALESCE(language, '') AS language FROM task WHERE id = ?", taskId); /* T4.99/C7：任务级语言带出 */
+                + "COALESCE(language, '') AS language, COALESCE(duration_sec, 0) AS duration_sec FROM task WHERE id = ?", taskId); /* T4.99/C7：任务级语言带出；P1-C2：音频秒数回退值 */
         int claimed = jdbc.update("UPDATE task SET status = 'RUNNING', updated_at = now() WHERE id = ? "
                 + "AND status IN ('PENDING','RETRYING')", taskId);
         if (claimed == 0) { return null; }
@@ -169,8 +164,8 @@ public class TranscriptionWorker implements SmartLifecycle {
         log.info("开始转写（第 {} 次尝试）", ((Number) row.get("attempts")).intValue() + 1);
         return new Claimed(taskHeartbeat.start(taskId), row);
     }
-
     private void process(Map<String, Object> row, long taskId) throws Exception {
+        com.meetingnotes.usage.UsageMeter.begin(taskId); // P1-C2：任务级计量上下文（收口 finish，异常由 handleOne 清）
         String sourceUri = (String) row.get("source_uri");
         if (!sourceUri.startsWith("s3://" + bucket + "/")) {
             throw new ProcessingException("STORAGE_ERROR", "任务内容地址无效，请重新上传文件", null); /* T4.99/C6 脱敏 */
@@ -208,6 +203,7 @@ public class TranscriptionWorker implements SmartLifecycle {
             // 3) ASR 转写（T4.115：transcribeAll——静音处切片逐片转写，单片路径与旧 transcribe 逐字一致）
             TaskTranscriber.Result result = taskTranscriber.transcribeAll((String) row.get("language"), wav, dir,
                     sliceSec, sliceSnapWindowSec, (done, total) -> reportSliceProgress(taskId, done, total));
+            com.meetingnotes.usage.UsageMeter.asrAudioSeconds(com.meetingnotes.usage.WavDuration.seconds(wav).orElse(((Number) row.get("duration_sec")).doubleValue())); // P1-C2：ASR 音频秒数（wav 实测，回退 task.duration_sec）
             String text = result.text();
             java.util.List<com.meetingnotes.asr.AsrResponseParser.Segment> segments = result.segments();
             log.info("ASR 转写完成（{} 字，{} 段）", text == null ? 0 : text.length(),
@@ -236,7 +232,13 @@ public class TranscriptionWorker implements SmartLifecycle {
         }
         jdbc.update("UPDATE task SET status = 'DONE', error_code = NULL, slice_done = NULL, slice_total = NULL, updated_at = now() WHERE id = ?", taskId);
         log.info("任务已置 DONE（transcript/segments/摘要/待办均已收口）");
+        recordUsage(taskId, text, com.meetingnotes.usage.UsageMeter.finish()); // P1-C2：AI 步骤全部结束后取快照并写计量（旁路，失败只 WARN）
         webhookService.onTerminal(taskId, "DONE"); // T4.6：终态异步投递 Webhook（内部不抛、不阻塞）
+    }
+
+    private void recordUsage(long taskId, String text, com.meetingnotes.usage.UsageSnapshot usage) {
+        try { if (usageRecorder != null && usage != null) usageRecorder.record(taskId, text, usage); }
+        catch (RuntimeException e) { log.warn("usage_record 写入失败（不影响任务完成）", e); }
     }
 
     /** D-048：null/空白归一化为空串落 task_result（不算失败不重试）；segments（jsonb）与 transcript 同一 upsert 写入，null 不建索引。 */
@@ -289,12 +291,10 @@ public class TranscriptionWorker implements SmartLifecycle {
             log.error("任务 {} 写回失败状态时出错（可能卡在 RUNNING，待 T2.3 恢复）", taskId, e);
         }
     }
-
     private static void deleteRecursively(Path dir) {
         try (var walk = Files.walk(dir)) {
             walk.sorted(java.util.Comparator.reverseOrder()).forEach(p -> { try { Files.deleteIfExists(p); } catch (java.io.IOException ignored) { /* 清理失败无害 */ } });
         } catch (java.io.IOException ignored) { // 临时目录清理失败无害，留给 OS tmp 清理
         }
     }
-
 }
