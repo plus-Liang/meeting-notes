@@ -50,4 +50,26 @@ class TaskStatusAssemblerCostTest {
         assertFalse(cost.estimated());
         assertEquals(0, new BigDecimal("0.5").compareTo(cost.cny()));
     }
+
+    /* ---- P2-C3：降级解释键（只增不改费用口径） ---- */
+
+    @Test
+    void fallbackModelIsReportedWhenActualDiffersFromSelection() {
+        assertEquals("deepseek-flash",
+                TaskStatusAssembler.fallbackLlmModel("deepseek/deepseek-v4-pro", "deepseek-flash"),
+                "选 pro 实际用 flash → 给出实际模型");
+        assertEquals("extractive",
+                TaskStatusAssembler.fallbackLlmModel("deepseek/deepseek-v4-pro", "extractive"),
+                "云档链路全失败 → 实际是抽取式兜底，也应可解释");
+    }
+
+    @Test
+    void fallbackModelIsNullWhenNoFallbackOrOffline() {
+        assertNull(TaskStatusAssembler.fallbackLlmModel("deepseek/deepseek-v4-pro", "deepseek-v4-pro"),
+                "实际模型 = 任务选型 → 未降级");
+        assertNull(TaskStatusAssembler.fallbackLlmModel(null, "extractive"),
+                "纯离线（llm_model=NULL）不报降级");
+        assertNull(TaskStatusAssembler.fallbackLlmModel("deepseek/deepseek-v4-pro", null),
+                "还没有 usage 行 → 无实际模型可报");
+    }
 }

@@ -35,7 +35,9 @@ public class TaskStatusAssembler {
                        t.attempts, t.slice_done, t.slice_total,
                        (SELECT COUNT(*) FROM usage_record u WHERE u.task_id = t.id) AS usage_rows,
                        (SELECT COALESCE(SUM(u.amount_cny), 0) FROM usage_record u WHERE u.task_id = t.id) AS usage_cny,
-                       (SELECT COALESCE(BOOL_OR(u.estimated), FALSE) FROM usage_record u WHERE u.task_id = t.id) AS usage_estimated
+                       (SELECT COALESCE(BOOL_OR(u.estimated), FALSE) FROM usage_record u WHERE u.task_id = t.id) AS usage_estimated,
+                       (SELECT u.model FROM usage_record u WHERE u.task_id = t.id AND u.kind = 'llm'
+                          ORDER BY u.id DESC LIMIT 1) AS llm_usage_model
                 FROM task t
                 LEFT JOIN task_result r ON r.task_id = t.id
                 WHERE t.id = ? AND t.user_id = ? AND t.deleted_at IS NULL
@@ -125,6 +127,10 @@ public class TaskStatusAssembler {
                     // P2-C2：模型三列 + 快照摘要 + 用量汇总（金额只读 usage_record 写入时快照）
                     Cost cost = costOf(rs.getBigDecimal("usage_cny"), rs.getInt("usage_rows"),
                             rs.getBoolean("usage_estimated"), rowStatus);
+                    String asrModel = rs.getString("asr_model");
+                    String llmModel = rs.getString("llm_model");
+                    // P2-C3：选 pro 实际用 flash（或零调用记 extractive）时给前端一个可解释键；只增不改旧键
+                    String llmFallbackModel = fallbackLlmModel(llmModel, rs.getString("llm_usage_model"));
                     return new TaskStatusResponse(rs.getLong("id"), rowStatus,
                             duration, size,
                             rs.getObject("created_at", OffsetDateTime.class), rs.getString("transcript"),
@@ -137,7 +143,7 @@ public class TaskStatusAssembler {
                             sliceVisible ? sliceTotalRaw : null,
                             rs.getString("asr_model"), rs.getString("llm_model"),
                             parseModelSelection(rs.getString("model_selection_snapshot")),
-                            cost.cny(), cost.state(), cost.estimated());
+                            cost.cny(), cost.state(), cost.estimated(), llmFallbackModel);
                 },
                 id, userId);
         if (resp == null) {
@@ -160,6 +166,27 @@ public class TaskStatusAssembler {
 
     /** 金额 + 状态 + 是否估算（响应三键的装配中间值）。 */
     record Cost(BigDecimal cny, String state, Boolean estimated) {
+    }
+
+    /**
+     * P2-C3 降级解释键：任务选了 LLM（{@code llm_model} 非空）且 usage 里实际模型与所选不一致时，
+     * 返回实际使用的模型名（含 {@code extractive} = 零调用兜底）；未降级/纯离线/无 task 选型 → null。
+     * 只做展示解释，不改费用口径（费用仍来自 usage_record 求和）。
+     */
+    static String fallbackLlmModel(String selected, String actual) {
+        String selectedBare = bareModel(selected);
+        if (selectedBare == null || actual == null || actual.isBlank()) {
+            return null;
+        }
+        return selectedBare.equals(actual) ? null : actual;
+    }
+
+    private static String bareModel(String selector) {
+        if (selector == null || selector.isBlank()) {
+            return null;
+        }
+        int slash = selector.lastIndexOf('/');
+        return slash >= 0 && slash < selector.length() - 1 ? selector.substring(slash + 1) : selector;
     }
 
     /** 库里快照 JSONB 原文 → 只读摘要；旧任务（null）/坏 JSON/非对象 一律 null，不炸详情。 */

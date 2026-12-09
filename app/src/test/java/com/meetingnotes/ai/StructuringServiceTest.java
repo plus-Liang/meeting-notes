@@ -2,6 +2,9 @@ package com.meetingnotes.ai;
 
 import com.fasterxml.jackson.databind.JsonNode;
 import com.fasterxml.jackson.databind.ObjectMapper;
+import com.meetingnotes.model.TaskRuntimeModels;
+import com.meetingnotes.usage.UsageMeter;
+import com.meetingnotes.usage.UsageSnapshot;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.api.extension.ExtendWith;
 import org.mockito.ArgumentCaptor;
@@ -16,8 +19,10 @@ import org.springframework.ai.chat.model.ChatModel;
 import org.springframework.ai.chat.model.ChatResponse;
 import org.springframework.ai.chat.model.Generation;
 import org.springframework.ai.chat.prompt.Prompt;
+import org.springframework.ai.openai.OpenAiChatOptions;
 import org.springframework.beans.factory.ObjectProvider;
 import org.springframework.jdbc.core.JdbcTemplate;
+import org.springframework.jdbc.core.ResultSetExtractor;
 import org.springframework.jdbc.core.RowMapper;
 
 import java.util.List;
@@ -227,6 +232,7 @@ class StructuringServiceTest {
                 ArgumentMatchers.<RowMapper<String>>any(), eq(15L));
         verify(jdbc, times(1)).query(contains("SELECT user_id FROM task WHERE id = ?"),
                 ArgumentMatchers.<RowMapper<Long>>any(), eq(15L));
+        verify(jdbc, times(1)).queryForList(TaskRuntimeModels.SELECT_TASK_MODELS, 15L);
         verifyNoMoreInteractions(jdbc);
     }
 
@@ -795,5 +801,112 @@ class StructuringServiceTest {
                 eq("CLOUD"), eq("meeting"), eq(27L));
         assertTrue(todosJson.getValue().contains("整理材料"), "action 有原文依据 → 保留");
         assertTrue(todosJson.getValue().contains("\"deadline\":\"下周三\""), "deadline 有原文依据 → 保留");
+    }
+
+    /* ===== P2-C3：执行侧按任务模型 + 单向下调 + usage 实际模型 ===== */
+
+    /** 任务行存在且选了 pro：每次请求的 ChatOptions.model 必须是任务模型（不是全局 LLM_MODEL）。 */
+    @Test
+    void taskSelectionInjectsModelIntoRequest() {
+        stubTaskModels(80L, "deepseek/deepseek-v4-pro");
+        when(cloudProvider.getIfAvailable()).thenReturn(cloudModel);
+        when(cloudModel.call(any(Prompt.class))).thenReturn(response(VALID_JSON, "stop"));
+
+        assertTrue(newService(true).structure(80L, TRANSCRIPT));
+
+        ArgumentCaptor<Prompt> captor = ArgumentCaptor.forClass(Prompt.class);
+        verify(cloudModel).call(captor.capture());
+        OpenAiChatOptions options = (OpenAiChatOptions) captor.getValue().getOptions();
+        assertEquals("deepseek-v4-pro", options.getModel(), "任务选 pro → 本次请求 model=deepseek-v4-pro");
+    }
+
+    /** pro 失败 → 只允许 flash，绝不升档；usage 快照记录实际 flash（账单按实际模型）。 */
+    @Test
+    void proFailureFallsDownToFlashOnly() {
+        stubTaskModels(81L, "deepseek/deepseek-v4-pro");
+        when(cloudProvider.getIfAvailable()).thenReturn(cloudModel);
+        when(cloudModel.call(any(Prompt.class))).thenAnswer(invocation -> {
+            Prompt prompt = invocation.getArgument(0);
+            String model = ((OpenAiChatOptions) prompt.getOptions()).getModel();
+            if ("deepseek-v4-pro".equals(model)) {
+                throw new RuntimeException("500 pro down");
+            }
+            return response(VALID_JSON, "stop");
+        });
+
+        UsageMeter.begin(81L);
+        UsageSnapshot usage;
+        try {
+            assertTrue(newService(true).structure(81L, TRANSCRIPT));
+            usage = UsageMeter.finish();
+        } finally {
+            UsageMeter.clear();
+        }
+
+        ArgumentCaptor<Prompt> captor = ArgumentCaptor.forClass(Prompt.class);
+        verify(cloudModel, times(2)).call(captor.capture());
+        assertEquals("deepseek-v4-pro", ((OpenAiChatOptions) captor.getAllValues().get(0).getOptions()).getModel());
+        assertEquals("deepseek-flash", ((OpenAiChatOptions) captor.getAllValues().get(1).getOptions()).getModel(),
+                "pro 失败只下调到 flash，不升档");
+        verify(jdbc).update(contains("UPDATE task_result"), anyString(), anyString(), anyString(), any(),
+                eq("CLOUD"), eq("meeting"), eq(81L));
+        assertEquals("deepseek-flash", usage.llmModel(), "usage 记录实际产出的 flash");
+        assertEquals(2, usage.llmCalls());
+    }
+
+    /** flash 失败 → 直接 EXTRACTIVE，不再调 pro（任何路径不得升档）。 */
+    @Test
+    void flashFailureFallsToExtractiveWithoutUpgrade() {
+        stubTaskModels(82L, "deepseek/deepseek-flash");
+        when(cloudProvider.getIfAvailable()).thenReturn(cloudModel);
+        when(cloudModel.call(any(Prompt.class))).thenThrow(new RuntimeException("flash down"));
+
+        assertTrue(newService(true).structure(82L, TRANSCRIPT));
+
+        ArgumentCaptor<Prompt> captor = ArgumentCaptor.forClass(Prompt.class);
+        verify(cloudModel, times(1)).call(captor.capture());
+        assertEquals("deepseek-flash", ((OpenAiChatOptions) captor.getValue().getOptions()).getModel());
+        verify(jdbc).update(contains("UPDATE task_result"), anyString(), anyString(), anyString(),
+                isNull(), eq("EXTRACTIVE"), eq("meeting"), eq(82L));
+    }
+
+    /** 纯离线（task.llm_model=NULL）：即使云档可用也不发起任何 LLM 调用，直接抽取式。 */
+    @Test
+    void offlineTaskNeverCallsLlmEvenWhenCloudAvailable() {
+        stubTaskModels(83L, null);
+
+        assertTrue(newService(true).structure(83L, TRANSCRIPT));
+
+        verifyNoInteractions(cloudModel, localModel);
+        verify(jdbc).update(contains("UPDATE task_result"), anyString(), anyString(), anyString(),
+                isNull(), eq("EXTRACTIVE"), eq("meeting"), eq(83L));
+    }
+
+    /** 任务选 pro 且成功：usage 快照的 llmModel = pro（正常路径账单按 pro 价）。 */
+    @Test
+    void successfulProCallRecordsActualModelInUsage() {
+        stubTaskModels(84L, "deepseek/deepseek-v4-pro");
+        when(cloudProvider.getIfAvailable()).thenReturn(cloudModel);
+        when(cloudModel.call(any(Prompt.class))).thenReturn(response(VALID_JSON, "stop"));
+
+        UsageMeter.begin(84L);
+        UsageSnapshot usage;
+        try {
+            assertTrue(newService(true).structure(84L, TRANSCRIPT));
+            usage = UsageMeter.finish();
+        } finally {
+            UsageMeter.clear();
+        }
+
+        assertEquals("deepseek-v4-pro", usage.llmModel());
+        assertEquals(1, usage.llmCalls());
+    }
+
+    /** stub 任务模型两列（P2-C3 执行计划来源）；llmModel=null 表示纯离线。 */
+    private void stubTaskModels(long taskId, String llmModel) {
+        java.util.Map<String, Object> row = new java.util.HashMap<>();
+        row.put("asr_model", "local/faster-whisper-small");
+        row.put("llm_model", llmModel);
+        when(jdbc.queryForList(TaskRuntimeModels.SELECT_TASK_MODELS, taskId)).thenReturn(List.of(row));
     }
 }

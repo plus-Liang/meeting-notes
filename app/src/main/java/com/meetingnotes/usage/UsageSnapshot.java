@@ -6,9 +6,18 @@ package com.meetingnotes.usage;
  * @param asrSeconds      ASR 音频秒数（PASTE/纯文本任务为 0）
  * @param promptTokens    所有 LLM 调用的 prompt tokens 之和
  * @param completionTokens 所有 LLM 调用的 completion tokens 之和
- * @param llmCalls        实际发生的 LLM 调用次数（0 = 一次都没调，如 EXTRACTIVE 兜底/空 Key）
+ * @param llmCalls        实际发生的 LLM 调用次数（0 = 一次都没调，如纯离线/无 Key）
  * @param estimated       true = 至少一段用量是估算的（不精确）
+ * @param llmModel        P2-C3：实际产出响应的模型名（如 deepseek-v4-pro / deepseek-flash）；
+ *                        调用全部失败时退化为最后一次尝试的模型名；一次没调为 null。
+ *                        账单按这个值取 catalog 单价（降级后按 flash 计价，不按任务快照）。
  */
 public record UsageSnapshot(double asrSeconds, long promptTokens, long completionTokens,
-                            int llmCalls, boolean estimated) {
+                            int llmCalls, boolean estimated, String llmModel) {
+
+    /** P1-C2 旧口径兼容构造（未记录实际模型 → UsageRecorder 回退配置值）。 */
+    public UsageSnapshot(double asrSeconds, long promptTokens, long completionTokens,
+                         int llmCalls, boolean estimated) {
+        this(asrSeconds, promptTokens, completionTokens, llmCalls, estimated, null);
+    }
 }
