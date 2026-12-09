@@ -3,6 +3,7 @@ package com.meetingnotes.task;
 import com.fasterxml.jackson.annotation.JsonInclude;
 import com.meetingnotes.common.ApiException;
 import com.meetingnotes.common.TaskCreatedResponse;
+import com.meetingnotes.model.TaskModelSelection;
 import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
 import org.springframework.beans.factory.annotation.Value;
@@ -78,6 +79,11 @@ public class BatchTaskService {
     }
 
     public BatchResult createBatch(List<MultipartFile> files, String template) {
+        return createBatch(files, template, null);
+    }
+
+    /** P2-C2：整批共用同一份模型选型（每个文件仍走各自创建路径）。 */
+    public BatchResult createBatch(List<MultipartFile> files, String template, TaskModelSelection selection) {
         if (files == null || files.isEmpty()) {
             throw new ApiException(400, "INVALID_PARAM", "multipart 字段 files 缺失或为空");
         }
@@ -93,7 +99,7 @@ public class BatchTaskService {
         for (MultipartFile file : files) {
             String name = displayName(file);
             try {
-                TaskCreatedResponse r = submitOne(file, template);
+                TaskCreatedResponse r = submitOne(file, template, selection);
                 items.add(new BatchItem(name, r.taskId(), r.status(), r.reused(), null, null));
                 if (r.reused()) {
                     reused++;
@@ -122,13 +128,18 @@ public class BatchTaskService {
     }
 
     /** 与单文件端点同一分派：字幕后缀先于魔数闸（纯文本过不了 MediaMagic），其余走音频路径。 */
-    private TaskCreatedResponse submitOne(MultipartFile file, String template) throws java.io.IOException {
+    private TaskCreatedResponse submitOne(MultipartFile file, String template, TaskModelSelection selection)
+            throws java.io.IOException {
         String name = file.getOriginalFilename() == null ? ""
                 : file.getOriginalFilename().toLowerCase(Locale.ROOT);
         if (name.endsWith(".srt") || name.endsWith(".ass")) {
-            return textTaskService.createSubtitle(file, template);
+            return selection == null
+                    ? textTaskService.createSubtitle(file, template)
+                    : textTaskService.createSubtitle(file, template, selection);
         }
-        return taskService.createUpload(file, template);
+        return selection == null
+                ? taskService.createUpload(file, template)
+                : taskService.createUpload(file, template, null, selection);
     }
 
     private static String displayName(MultipartFile file) {

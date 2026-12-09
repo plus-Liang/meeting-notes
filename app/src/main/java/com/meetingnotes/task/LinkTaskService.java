@@ -1,6 +1,7 @@
 package com.meetingnotes.task;
 
 import com.meetingnotes.common.ApiException;
+import com.meetingnotes.model.TaskModelSelection;
 import com.meetingnotes.storage.StorageGuard;
 import com.meetingnotes.common.UserContext;
 import com.meetingnotes.common.TaskCreatedResponse;
@@ -96,6 +97,12 @@ public class LinkTaskService {
 
     /** T4.99/C2：可选 language（校验与上传共用 TaskService.normalizeLanguage；null=部署级）。 */
     public TaskCreatedResponse createLink(String url, boolean useByof, String language) {
+        return createLink(url, useByof, language, null);
+    }
+
+    /** P2-C2：链接导入也接受可选模型选型（与上传/粘贴同一套解析与写入）。 */
+    public TaskCreatedResponse createLink(String url, boolean useByof, String language,
+                                          TaskModelSelection selection) {
         String lang = TaskService.normalizeLanguage(language);
         if (url == null || url.isBlank()) {
             throw new ApiException(400, "INVALID_PARAM", "url 不能为空");
@@ -159,6 +166,8 @@ public class LinkTaskService {
                 }
                 jdbc.update("INSERT INTO task_result (task_id, template) VALUES (?, ?)",
                         newId, resolution.template());
+                // P2-C2：模型选型/快照与任务行同一事务（目录匹配不到时 no-op）
+                TaskModelSelection.apply(jdbc, newId, selection);
                 int minutes = (int) Math.max(1, Math.ceil(durationSec / 60.0));
                 quotaService.consume(UserContext.current(), minutes);
                 String key = "tasks/" + newId + "/" + filename;
