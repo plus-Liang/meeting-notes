@@ -1,16 +1,20 @@
 package com.meetingnotes.ai;
-import com.fasterxml.jackson.databind.JsonNode; import com.fasterxml.jackson.databind.ObjectMapper;
+
+import com.fasterxml.jackson.databind.JsonNode;
+import com.fasterxml.jackson.databind.ObjectMapper;
 import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
-import org.springframework.ai.chat.metadata.Usage; import org.springframework.ai.chat.model.ChatModel;
-import org.springframework.ai.chat.model.ChatResponse; import org.springframework.ai.chat.prompt.Prompt;
-import org.springframework.ai.openai.api.OpenAiApi;
-import org.springframework.beans.factory.ObjectProvider; import org.springframework.beans.factory.annotation.Qualifier;
+import org.springframework.ai.chat.model.ChatModel;
+import org.springframework.ai.chat.model.ChatResponse;
+import org.springframework.beans.factory.ObjectProvider;
+import org.springframework.beans.factory.annotation.Qualifier;
 import org.springframework.beans.factory.annotation.Value;
 import org.springframework.jdbc.core.JdbcTemplate;
 import org.springframework.stereotype.Service;
+
 import java.util.ArrayList;
 import java.util.List;
+
 /**
  * 结构化编排（T3.3）：摘要 + 关键词 + 待办 + 要点（T4.17）**一次 LLM 调用**（F-7），三档**级联降级**（D-075）：
  * 首选档由 {@link AiStructuringRouter} 判定 → 异常/空 content/length/解析失败降一档再试（CLOUD → LOCAL → EXTRACTIVE）；
@@ -21,6 +25,12 @@ import java.util.List;
  * T4.115/C8：超长稿（> {@code app.ai.long-transcript-chars}，≤0 关闭）走分段摘要：逐段（沿同一套档位降级）
  * 只取 summary/keywords → 合并一次产最终三件；段失败跳过、全段失败走既有 extractive 兜底、合并失败退化为
  * 拼接截断——任何分支不让任务失败。术语注入/模板提示词只服务单次全篇路径（分段提示词自带口径）。
+ *
+ * <p><b>P2-C3 执行侧按任务模型</b>：任务行存在时以 {@code task.llm_model} 为准——纯离线（NULL）不发起任何
+ * LLM 调用、直接 EXTRACTIVE；否则把模型名作为**本次请求**的 {@code ChatOptions.model(...)} 传给云档，
+ * 失败只按写死的单向下调链 {@code deepseek-v4-pro → deepseek-flash → EXTRACTIVE} 降级（flash 起点则直接
+ * EXTRACTIVE），**任何路径都不升档**。模型调用/链式降级收口在 {@link StructuredModelRunner}；
+ * 查不到任务行（旧调用方/单测直调）仍保持 P2-C3 之前的三档全局行为。
  */
 @Service
 public class StructuringService {
@@ -33,6 +43,7 @@ public class StructuringService {
     private final ObjectProvider<ChatModel> cloudModel; private final ObjectProvider<ChatModel> localModel;
     private final AiStructuringRouter router; private final TodoService todoService;
     private final GlossaryTermSource termSource; private final JdbcTemplate jdbc;
+    private final StructuredModelRunner runner;
     private final boolean extractiveEnabled;
     private final long longTranscriptChars; // T4.115/C8：分段摘要阈值（<=0 = 关闭，行为与本卡之前一致）
     private final ObjectMapper mapper = new ObjectMapper();
@@ -45,6 +56,8 @@ public class StructuringService {
         this.cloudModel = cloudModel; this.localModel = localModel; this.router = router;
         this.todoService = todoService; this.termSource = termSource; this.jdbc = jdbc;
         this.extractiveEnabled = extractiveEnabled; this.longTranscriptChars = longTranscriptChars;
+        this.runner = new StructuredModelRunner(cloudModel, localModel, router, this::parse,
+                StructuringService::withGroundedTodos);
     }
     /** @return true = 结果已写入 task_result；false = 空 transcript 跳过或降级链耗尽（字段一起留空，任务仍 DONE） */
     public boolean structure(long taskId, String transcript) { return structure(taskId, transcript, null); }
@@ -63,13 +76,27 @@ public class StructuringService {
         GlossaryTermSource.GlossaryInjection injection = userId == null ? empty : termSource.inject(userId);
         injection = injection == null || injection.termCount() <= 0 ? empty : injection;
         log.info("术语注入：{} 条（≤20）/ 长度 {} 字（userId={}）", injection.termCount(), injection.text().length(), userId);
+        StructuredModelRunner.Plan plan = runner.plan(jdbc, taskId);
+        log.info("结构化执行计划：{}", plan.describe());
+        if (plan.offline()) {
+            // P2-C3 纯离线：即便平台 Key 可用也不发起任何 LLM 调用，直接抽取式兜底
+            log.info("任务 {} 选型为纯离线（task.llm_model=NULL），不发起 LLM 调用，直接走抽取式", taskId);
+            return persistExtractive(taskId, transcript, userId, template);
+        }
+        if (longTranscriptChars > 0 && transcript.length() > longTranscriptChars) {
+            return structureLong(taskId, transcript, userId, plan); // T4.115/C8：超长稿分段
+        }
+        if (plan.legacy()) {
+            return structureByTiers(taskId, transcript, injection.text(), template, userId);
+        }
+        return structureByTaskModels(taskId, transcript, injection.text(), template, userId, plan);
+    }
+    /** P1-C2 旧路径（查不到任务行）：三档 CLOUD → LOCAL → EXTRACTIVE，行为逐字不变。 */
+    private boolean structureByTiers(long taskId, String transcript, String glossaryText, String template, Long userId) {
         AiTier tier = router.preferredTier();
         log.info("结构化首选档：{}", tier);
-        if (longTranscriptChars > 0 && transcript.length() > longTranscriptChars) {
-            return structureLong(taskId, transcript, userId, tier); // T4.115/C8：超长稿分段
-        }
         while (tier != null) {
-            StructuringResult result = attempt(tier, transcript, injection.text(), template, userId);
+            StructuringResult result = attempt(tier, transcript, glossaryText, template, userId);
             if (result != null) {
                 persist(taskId, result, template);
                 return true;
@@ -83,16 +110,37 @@ public class StructuringService {
         log.warn("降级链耗尽（transcript 非空），summary/keywords/todos/ai_tier 一起留空，任务仍 DONE");
         return false;
     }
+    /** P2-C3 任务模型路径：沿写死的单向链逐档尝试（pro → flash），全失败才 EXTRACTIVE；不升档。 */
+    private boolean structureByTaskModels(long taskId, String transcript, String glossaryText, String template,
+                                          Long userId, StructuredModelRunner.Plan plan) {
+        StructuringResult result = runner.attemptModels(plan, transcript, glossaryText, template);
+        if (result != null) {
+            persist(taskId, result, template);
+            return true;
+        }
+        log.warn("任务模型降级链耗尽（{}），降级到 EXTRACTIVE", plan.models());
+        return persistExtractive(taskId, transcript, userId, template);
+    }
+    /** 抽取式兜底并落库；关闭/无产出时返回 false（任务仍 DONE）。 */
+    private boolean persistExtractive(long taskId, String transcript, Long userId, String template) {
+        StructuringResult fallback = extractive(transcript, userId);
+        if (fallback == null) {
+            log.warn("抽取式兜底不可用（关闭/无产出），summary/keywords/todos 留空，任务仍 DONE");
+            return false;
+        }
+        persist(taskId, fallback, template);
+        return true;
+    }
     /** T4.115/C8：分段摘要——逐段沿档位降级（段失败跳过 + WARN）只取 summary/keywords → 合并一次。
      *  全段失败 → 既有 extractive 兜底；合并失败 → 拼接截 200 字 + 关键词前 10 去重。任务永不因此失败。 */
-    private boolean structureLong(long taskId, String transcript, Long userId, AiTier firstTier) {
+    private boolean structureLong(long taskId, String transcript, Long userId, StructuredModelRunner.Plan plan) {
         LongTranscriptSplitter.Split split = LongTranscriptSplitter.splitWithFlag(transcript, (int) longTranscriptChars);
         if (split.truncated()) { log.warn("长稿分段超过 {} 段上限，余下内容已并入最后一段", LongTranscriptSplitter.MAX_PARTS); }
         log.info("长稿分段摘要：{} 字 → {} 段（每段调用 1 次 + 合并 1 次）", transcript.length(), split.parts().size());
         List<String> summaries = new ArrayList<>();
         List<String> keywords = new ArrayList<>();
         for (int i = 0; i < split.parts().size(); i++) {
-            StructuringResult part = attemptWithTiers(firstTier,
+            StructuringResult part = runner.attemptWithPlan(plan,
                     LongTranscriptSplitter.partInstruction(i + 1, split.parts().size()), split.parts().get(i), true);
             if (part == null) { log.warn("第 {}/{} 段摘要失败，跳过（任务仍 DONE）", i + 1, split.parts().size()); continue; }
             summaries.add(part.summary());
@@ -109,59 +157,32 @@ public class StructuringService {
             persist(taskId, fallback, templateOf(taskId));
             return true;
         }
-        StructuringResult merged = attemptWithTiers(firstTier,
+        StructuringResult merged = runner.attemptWithPlan(plan,
                 LongTranscriptSplitter.mergeInstruction(summaries.size()), joinSummaries(summaries), false);
         if (merged == null) { // 合并失败：退化为拼接截断 + 关键词去重前 10（todos 无法可靠重建，置空）
             log.warn("合并调用未产出可用结果，退化为分段摘要拼接截断，任务仍 DONE");
-            merged = new StructuringResult(truncateSummary(String.join("\n", summaries)), keywords, List.of(), null, firstTier);
+            AiTier fallbackTier = plan.legacy() ? router.preferredTier() : AiTier.CLOUD;
+            merged = new StructuringResult(truncateSummary(String.join("\n", summaries)), keywords, List.of(), null, fallbackTier);
         }
         persist(taskId, withGroundedTodos(merged, transcript), templateOf(taskId)); /* 返工 B2：合并与主路径同过 D-076 */
         return true;
-    }
-    /** 沿档位链降级（段/合并共用，与主路径同一套 router 语义）；part=true 走宽松解析（段无 todos）。 */
-    private StructuringResult attemptWithTiers(AiTier firstTier, String instruction, String content, boolean part) {
-        for (AiTier tier = firstTier; tier != null; tier = router.nextTier(tier)) {
-            StructuringResult r = tryOnce(tier, instruction, content, part);
-            if (r != null) {
-                return r;
-            }
-        }
-        return null;
-    }
-    /** 单次「模型调用 + 既有 parse」；finish=length/空 content/解析失败都返回 null 由上层降档。
-     *  EXTRACTIVE 无模型：分段不走兜底档，交给 structureLong 的全段失败分支统一处理。 */
-    private StructuringResult tryOnce(AiTier tier, String instruction, String content, boolean part) {
-        String promptText = instruction + "\n\n<内容>\n" + content + "\n</内容>"; boolean callReturned = false;
-        try {
-            ChatModel model = tier == AiTier.CLOUD ? cloudModel.getIfAvailable()
-                    : tier == AiTier.LOCAL ? localModel.getIfAvailable() : null;
-            if (model == null) { return null; }
-            ChatResponse response = model.call(new Prompt(promptText));
-            callReturned = true;
-            com.meetingnotes.usage.UsageMeter.recordLlm(promptText, response); // P1-C2：真实 usage 落计量（无 usage 时自动估算）
-            log.info("长稿分段/合并 LLM 调用：tier={}（验收 F 场景按此行计数 = 段数+1）", tier);
-            String text = contentOf(response);
-            if ("length".equalsIgnoreCase(finishReasonOf(response)) || text == null || text.isBlank()) {
-                log.warn("{} 档分段/合并调用未产出可用输出（finish_reason={}），降档", tier, finishReasonOf(response));
-                return null;
-            }
-            return parse(text, tier, !part);
-        } catch (RuntimeException e) { if (!callReturned) { com.meetingnotes.usage.UsageMeter.recordLlmEstimated(promptText, null); } log.warn("{} 档分段/合并异常（任务仍 DONE）：{}", tier, e.toString()); return null; }
     }
     /** 各段摘要序列化为 JSON 数组喂给合并调用（mapper 失败降级为换行拼接，仍可读）。 */
     private String joinSummaries(List<String> summaries) {
         try { return mapper.writeValueAsString(summaries); } catch (Exception e) { return String.join("\n", summaries); }
     }
-    /** 单档尝试：任何失败都返回 null（由上层降级），异常不外抛。EXTRACTIVE 不做模板分化（F-18，只落 template）。 */
+    /** 单档尝试（旧三档路径）：EXTRACTIVE 走本地抽取式；CLOUD/LOCAL 交给执行器（异常只 WARN，返回 null）。 */
     private StructuringResult attempt(AiTier tier, String transcript, String glossaryText,
                                       String template, Long userId) {
-        try {
-            return switch (tier) {
-                case CLOUD -> fromModel(cloudModel, AiTier.CLOUD, transcript, glossaryText, template);
-                case LOCAL -> fromModel(localModel, AiTier.LOCAL, transcript, glossaryText, template);
-                case EXTRACTIVE -> extractive(transcript, userId);
-            };
-        } catch (RuntimeException e) { log.warn("{} 档结构化异常（任务仍 DONE）：{}", tier, e.toString()); return null; }
+        if (tier == AiTier.EXTRACTIVE) {
+            try {
+                return extractive(transcript, userId);
+            } catch (RuntimeException e) {
+                log.warn("{} 档结构化异常（任务仍 DONE）：{}", tier, e.toString());
+                return null;
+            }
+        }
+        return runner.attemptTier(tier, transcript, glossaryText, template);
     }
     private StructuringResult extractive(String transcript, Long userId) {
         if (!extractiveEnabled) {
@@ -172,41 +193,9 @@ public class StructuringService {
         StructuringResult result = withGroundedTodos(ExtractiveStructurer.extract(transcript), transcript);
         return ExtractiveGlossaryApplier.apply(result, userId == null ? List.of() : termSource.terms(userId));
     }
-    /** 云档/本地档：一次调用 → 诊断 → 解析 → 依据校验。 */
-    private StructuringResult fromModel(ObjectProvider<ChatModel> provider, AiTier tier,
-                                        String transcript, String glossaryText, String template) {
-        ChatModel model = provider.getIfAvailable();
-        if (model == null) {
-            log.warn("{} 档没有可用的 ChatModel（未配置该档），跳过", tier);
-            return null;
-        }
-        String promptText = StructuringPrompt.build(transcript, glossaryText, template);
-        ChatResponse response;
-        try { response = model.call(new Prompt(promptText)); }
-        catch (RuntimeException e) { com.meetingnotes.usage.UsageMeter.recordLlmEstimated(promptText, null); throw e; } // P1-C2：401/超时也计一次估算
-        com.meetingnotes.usage.UsageMeter.recordLlm(promptText, response); // P1-C2：真实 usage 落计量（无 usage 时自动估算）
-        String finishReason = finishReasonOf(response);
-        String content = contentOf(response);
-        if ("length".equalsIgnoreCase(finishReason)) { // ⑦ 体积预算被 reasoning 吃光：必然残缺 → 直接降档
-            log.warn("{} 档输出被 max_tokens 截断（finish_reason=length, usage={}），该档不可用，降级", tier, usageOf(response));
-            return null;
-        }
-        if (content == null || content.isBlank()) {
-            log.warn("{} 档返回空 content（finish_reason={}, usage={}），降级", tier, finishReason, usageOf(response));
-            return null;
-        }
-        try {
-            return withGroundedTodos(parse(content, tier), transcript);
-        } catch (RuntimeException e) {
-            log.warn("{} 档输出不是合法结构化 JSON（{}），三字段一起留空并降级；原始输出截 200 字：{}", tier, e.getMessage(), abbreviate(content));
-            return null;
-        }
-    }
     /** 合并 JSON 解析（同一个 DTO，三档同构）：summary 必填，keywords/todos 容错但形状必须合法；
      *  keypoints 容错且**不参与降级**（T4.17/D-109：缺失或形状不合法 → null，其余照常落库）；
      *  T3.4 ④：先经 {@link JsonExtractor} 抽取（散文包裹 / ```json 围栏），抽不到才按解析失败处理。 */
-    StructuringResult parse(String raw, AiTier tier) { return parse(raw, tier, true); }
-    /** requireTodos=false 供段摘要（卡面 C8：段不产 todos，宽松只取 summary/keywords，keypoints 置 null）。 */
     StructuringResult parse(String raw, AiTier tier, boolean requireTodos) {
         JsonNode root;
         try {
@@ -259,31 +248,8 @@ public class StructuringService {
     private String toJson(Object value) {
         try { return mapper.writeValueAsString(value); } catch (Exception e) { return "[]"; }
     }
-    private static String contentOf(ChatResponse response) {
-        if (response == null || response.getResult() == null || response.getResult().getOutput() == null) { return null; }
-        return response.getResult().getOutput().getText();
-    }
-    private static String finishReasonOf(ChatResponse response) {
-        if (response == null || response.getResult() == null || response.getResult().getMetadata() == null) { return "unknown"; }
-        return response.getResult().getMetadata().getFinishReason();
-    }
-    /** 诊断用 usage（⑥）：prompt/completion/reasoning tokens——reasoning 吃光 max_tokens 时一眼能看出来（K-29）。 */
-    static String usageOf(ChatResponse response) {
-        try {
-            Usage usage = response.getMetadata() == null ? null : response.getMetadata().getUsage();
-            if (usage == null) { return "usage=null"; }
-            return "prompt=" + usage.getPromptTokens() + ", completion=" + usage.getCompletionTokens()
-                    + ", reasoning=" + reasoningTokens(usage);
-        } catch (RuntimeException e) { return "usage=unavailable"; }
-    }
-    private static Integer reasoningTokens(Usage usage) {
-        return usage.getNativeUsage() instanceof OpenAiApi.Usage nativeUsage && nativeUsage.completionTokenDetails() != null
-                ? nativeUsage.completionTokenDetails().reasoningTokens() : null;
-    }
-    private static String abbreviate(String text) {
-        if (text == null) { return "null"; }
-        return text.length() <= RAW_TRACE_CHARS ? text : text.substring(0, RAW_TRACE_CHARS);
-    }
+    /** 诊断用 usage（⑥）：实现搬到 {@link StructuredModelRunner}（单测仍按旧入口断言）。 */
+    static String usageOf(ChatResponse response) { return StructuredModelRunner.usageOf(response); }
     /** 摘要句边界截断（T4.16b/D-107）：≤200 原样；超长在 [0,200) 内找最后一个句末标点截到它含标点（治末句腰斩）；找不到退回 200 硬截。 */
     static String truncateSummary(String text) {
         if (text == null || text.length() <= MAX_SUMMARY_CHARS) { return text; }

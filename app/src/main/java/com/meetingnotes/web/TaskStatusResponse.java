@@ -44,6 +44,10 @@ import java.util.Map;
  * {@code cost_state}：{@code "pending"}=任务未 DONE 或没有任何用量行，{@code "settled"}=DONE 且有用量行；
  * {@code cost_estimated}：settled 时 = 任一行 estimated（true 表示含估算行），pending 时 null。
  * 费用口径直接来自 usage_record 的**写入时快照**，不按当前价格重算。
+ *
+ * <p><b>P2-C3（末尾只增 1 键 = 28 键）</b>：{@code llm_fallback_model} 为降级解释键——任务选的 LLM 与
+ * usage_record 实际模型不一致时给出实际模型名（{@code deepseek-flash}；零调用兜底为 {@code extractive}），
+ * 未降级/纯离线为 null。费用仍只按 usage_record 求和，该键仅用于前端解释"选 pro 实际用 flash"。
  */
 public record TaskStatusResponse(
         long taskId,
@@ -72,7 +76,8 @@ public record TaskStatusResponse(
         ModelSelectionView modelSelection,
         @JsonSerialize(using = MoneySerializer.class) BigDecimal costCny,
         String costState,
-        Boolean costEstimated) {
+        Boolean costEstimated,
+        String llmFallbackModel) {
 
     /** 句子级时间戳元素（T4.35a）：start/end 秒（double），text 去首尾空白后的句子文本。 */
     public record SegmentView(double start, double end, String text) {

@@ -1,11 +1,13 @@
 package com.meetingnotes.ai;
 
+import com.meetingnotes.model.TaskRuntimeModels;
 import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
 import org.springframework.ai.chat.metadata.Usage;
 import org.springframework.ai.chat.model.ChatModel;
 import org.springframework.ai.chat.model.ChatResponse;
 import org.springframework.ai.chat.prompt.Prompt;
+import org.springframework.ai.openai.OpenAiChatOptions;
 import org.springframework.beans.factory.ObjectProvider;
 import org.springframework.beans.factory.annotation.Qualifier;
 import org.springframework.beans.factory.annotation.Value;
@@ -20,6 +22,10 @@ import org.springframework.stereotype.Service;
  * {@code finish_reason=length} / **长度异常**（去标点后长度差异 > {@value #LENGTH_TOLERANCE_PERCENT}%）
  * → 返回 false，{@code task_result.transcript_punctuated} 留 null，**任务仍 DONE、ai_tier 不动**。
  * 日志只记耗时/字数/成功与否，不打印全文（隐私口径同 T3.6）。
+ *
+ * <p><b>P2-C3 任务模型</b>：任务行存在时用 {@code task.llm_model} 作为本次请求的 model；纯离线
+ * （{@code llm_model=NULL}）直接跳过，不发起任何 LLM 调用。标点不做多档降级（失败只是留空），
+ * 因此不存在升档路径。
  */
 @Service
 public class TranscriptPunctuator {
@@ -58,6 +64,12 @@ public class TranscriptPunctuator {
             log.info("transcript {} 字超过标点上限 {} 字，跳过", transcript.length(), maxChars);
             return false;
         }
+        TaskRuntimeModels models = taskModels(taskId);
+        if (models != null && models.llmOffline()) {
+            log.info("任务 {} 选型为纯离线（task.llm_model=NULL），跳过标点，不发起 LLM 调用", taskId);
+            return false;
+        }
+        String modelName = models == null ? null : models.llmModelName();
         ChatModel model = cloudModel.getIfAvailable();
         if (model == null) {
             log.info("CLOUD 档不可用，跳过标点");
@@ -67,15 +79,16 @@ public class TranscriptPunctuator {
         String promptText = buildPrompt(transcript);
         String punctuated;
         try {
-            ChatResponse response = model.call(new Prompt(promptText));
-            com.meetingnotes.usage.UsageMeter.recordLlm(promptText, response); // P1-C2：真实 usage 落计量（无 usage 时自动估算）
+            ChatResponse response = model.call(prompt(promptText, modelName));
+            com.meetingnotes.usage.UsageMeter.recordLlm(promptText, response, modelName); // P1-C2：真实 usage 落计量；P2-C3：记实际模型
             if ("length".equalsIgnoreCase(finishReasonOf(response))) {
-                log.warn("标点输出被 max_tokens 截断（usage={}），放弃标点", usageOf(response));
+                log.warn("标点输出被 max_tokens 截断（usage={}, model={}），放弃标点",
+                        usageOf(response), modelName == null ? "配置默认" : modelName);
                 return false;
             }
             punctuated = contentOf(response);
         } catch (RuntimeException e) {
-            com.meetingnotes.usage.UsageMeter.recordLlmEstimated(promptText, null); // P1-C2：401/超时取不到 usage → 按字符估算
+            com.meetingnotes.usage.UsageMeter.recordLlmEstimated(promptText, null, modelName); // P1-C2：401/超时取不到 usage → 按字符估算
             log.warn("标点调用失败（不影响任务完成）：{}", e.toString());
             return false;
         }
@@ -90,9 +103,27 @@ public class TranscriptPunctuator {
             return false;
         }
         jdbc.update("UPDATE task_result SET transcript_punctuated = ? WHERE task_id = ?", trimmed, taskId);
-        log.info("标点完成并落库：{} 字 → {} 字，耗时 {}ms",
-                transcript.length(), trimmed.length(), System.currentTimeMillis() - start);
+        log.info("标点完成并落库：{} 字 → {} 字，model={}，耗时 {}ms",
+                transcript.length(), trimmed.length(), modelName == null ? "配置默认" : modelName,
+                System.currentTimeMillis() - start);
         return true;
+    }
+
+    /** 读任务级 LLM 选型：查不到任务行 → null（旧行为，用配置默认模型）。 */
+    private TaskRuntimeModels taskModels(long taskId) {
+        try {
+            return TaskRuntimeModels.load(jdbc, taskId);
+        } catch (RuntimeException e) {
+            log.warn("读取任务 {} 模型选型失败，按配置默认模型继续标点：{}", taskId, e.toString());
+            return null;
+        }
+    }
+
+    /** 任务选型时用 per-request ChatOptions 覆盖 model；未选型保持原请求形状。 */
+    private static Prompt prompt(String promptText, String modelName) {
+        return modelName == null || modelName.isBlank()
+                ? new Prompt(promptText)
+                : new Prompt(promptText, OpenAiChatOptions.builder().model(modelName).build());
     }
 
     static String buildPrompt(String transcript) {

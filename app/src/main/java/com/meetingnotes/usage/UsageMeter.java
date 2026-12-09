@@ -12,6 +12,11 @@ import org.springframework.ai.chat.model.ChatResponse;
  * <p>失败/降级路径也记：调用抛异常时 {@link #recordLlmEstimated} 按字符估算 prompt；
  * 返回 length/空 content 的调用虽然是失败分支，但 token 已被真实消耗，按真实 usage 记。
  * 一次任务多次 LLM 调用合并为一条行（P1 允许），estimated = 任一段是估算即为 true。
+ *
+ * <p><b>P2-C3 实际模型</b>：每次调用带上本次请求的 model（任务选型 / 降级后的 flash）。
+ * 快照里的 {@code llmModel} 取「最后一次拿到响应的模型」（发生过 HTTP 200 的那个），
+ * 全部失败时才退化为「最后一次尝试的模型」——保证 pro 500 → flash 成功（随后标点再试 pro 仍 500）
+ * 的场景账单落在 flash，而不是被最后一次失败尝试覆盖成 pro。
  */
 public final class UsageMeter {
 
@@ -38,8 +43,13 @@ public final class UsageMeter {
         }
     }
 
-    /** 记录一次 LLM 调用：优先用响应里的真实 usage；缺失时按字符估算并标 estimated。 */
+    /** 记录一次 LLM 调用（未带模型名：P1-C2 旧路径/未按任务选型的调用方）。 */
     public static void recordLlm(String promptText, ChatResponse response) {
+        recordLlm(promptText, response, null);
+    }
+
+    /** 记录一次 LLM 调用：优先用响应里的真实 usage；缺失时按字符估算并标 estimated。 */
+    public static void recordLlm(String promptText, ChatResponse response, String model) {
         if (CURRENT.get() == null) {
             return;
         }
@@ -56,15 +66,20 @@ public final class UsageMeter {
         } catch (RuntimeException ignored) {
             // 某些实现会在无 usage 时抛异常；按“取不到真实 usage”处理，走估算分支
         }
-        record(promptText, completionText, promptTokens, completionTokens);
+        record(promptText, completionText, promptTokens, completionTokens, model, true);
     }
 
     /** 记录一次没拿到响应的 LLM 调用（401/超时/连接失败）：按字符估算 prompt，completion 记 0。 */
     public static void recordLlmEstimated(String promptText, String completionText) {
+        recordLlmEstimated(promptText, completionText, null);
+    }
+
+    /** P2-C3：失败调用也带本次请求的 model（账单回退到实际尝试的模型）。 */
+    public static void recordLlmEstimated(String promptText, String completionText, String model) {
         if (CURRENT.get() == null) {
             return;
         }
-        record(promptText, completionText, null, null);
+        record(promptText, completionText, null, null, model, false);
     }
 
     /** 取快照并清空；没有 begin 时返回 null（worker 据此跳过写库）。 */
@@ -80,6 +95,15 @@ public final class UsageMeter {
     }
 
     static void record(String promptText, String completionText, Integer promptTokens, Integer completionTokens) {
+        record(promptText, completionText, promptTokens, completionTokens, null, true);
+    }
+
+    /**
+     * @param responded true = 这次调用拿到了 HTTP 响应（哪怕 finish_reason=length/空 content）；
+     *                  false = 连接失败/超时/5xx 抛出，没有响应
+     */
+    static void record(String promptText, String completionText, Integer promptTokens, Integer completionTokens,
+                       String model, boolean responded) {
         Session session = CURRENT.get();
         if (session == null) {
             return;
@@ -93,6 +117,12 @@ public final class UsageMeter {
         session.llmCalls++;
         if (!real) {
             session.estimated = true;
+        }
+        if (model != null && !model.isBlank()) {
+            session.lastAttemptedModel = model;
+            if (responded) {
+                session.lastRespondedModel = model;
+            }
         }
     }
 
@@ -110,13 +140,16 @@ public final class UsageMeter {
         private long completionTokens;
         private int llmCalls;
         private boolean estimated;
+        private String lastRespondedModel;
+        private String lastAttemptedModel;
 
         private Session(long taskId) {
             this.taskId = taskId;
         }
 
         private UsageSnapshot snapshot() {
-            return new UsageSnapshot(asrSeconds, promptTokens, completionTokens, llmCalls, estimated);
+            String actualModel = lastRespondedModel != null ? lastRespondedModel : lastAttemptedModel;
+            return new UsageSnapshot(asrSeconds, promptTokens, completionTokens, llmCalls, estimated, actualModel);
         }
     }
 }

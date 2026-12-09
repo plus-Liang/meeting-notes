@@ -1,8 +1,10 @@
 package com.meetingnotes.ai;
 
+import com.meetingnotes.model.TaskRuntimeModels;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.api.extension.ExtendWith;
 import org.mockito.ArgumentCaptor;
+import org.mockito.ArgumentMatchers;
 import org.mockito.Mock;
 import org.mockito.junit.jupiter.MockitoExtension;
 import org.springframework.ai.chat.messages.AssistantMessage;
@@ -11,8 +13,10 @@ import org.springframework.ai.chat.model.ChatModel;
 import org.springframework.ai.chat.model.ChatResponse;
 import org.springframework.ai.chat.model.Generation;
 import org.springframework.ai.chat.prompt.Prompt;
+import org.springframework.ai.openai.OpenAiChatOptions;
 import org.springframework.beans.factory.ObjectProvider;
 import org.springframework.jdbc.core.JdbcTemplate;
+import org.springframework.jdbc.core.ResultSetExtractor;
 
 import java.util.List;
 
@@ -106,7 +110,8 @@ class TranscriptPunctuatorTest {
         when(cloudProvider.getIfAvailable()).thenReturn(null);
 
         assertFalse(newPunctuator(6000).punctuateAndPersist(11L, TRANSCRIPT), "CLOUD 档不可用跳过");
-        verifyNoInteractions(cloudModel, jdbc);
+        verifyNoInteractions(cloudModel);
+        verify(jdbc, never()).update(anyString(), any(), any());
     }
 
     @Test
@@ -115,7 +120,7 @@ class TranscriptPunctuatorTest {
         when(cloudModel.call(any(Prompt.class))).thenReturn(response(PUNCTUATED, "length"));
 
         assertFalse(newPunctuator(6000).punctuateAndPersist(12L, TRANSCRIPT), "截断输出不可信");
-        verifyNoInteractions(jdbc);
+        verify(jdbc, never()).update(anyString(), any(), any());
     }
 
     @Test
@@ -124,7 +129,7 @@ class TranscriptPunctuatorTest {
         when(cloudModel.call(any(Prompt.class))).thenThrow(new RuntimeException("LLM 超时"));
 
         assertFalse(newPunctuator(6000).punctuateAndPersist(13L, TRANSCRIPT), "异常 → false，任务仍 DONE");
-        verifyNoInteractions(jdbc);
+        verify(jdbc, never()).update(anyString(), any(), any());
     }
 
     @Test
@@ -133,7 +138,7 @@ class TranscriptPunctuatorTest {
         when(cloudModel.call(any(Prompt.class))).thenReturn(response("  ", "stop"));
 
         assertFalse(newPunctuator(6000).punctuateAndPersist(14L, TRANSCRIPT));
-        verifyNoInteractions(jdbc);
+        verify(jdbc, never()).update(anyString(), any(), any());
     }
 
     @Test
@@ -144,7 +149,7 @@ class TranscriptPunctuatorTest {
         when(cloudModel.call(any(Prompt.class))).thenReturn(response(shortened, "stop"));
 
         assertFalse(newPunctuator(6000).punctuateAndPersist(15L, TRANSCRIPT), "删句式输出必须被长度检查拦下");
-        verifyNoInteractions(jdbc);
+        verify(jdbc, never()).update(anyString(), any(), any());
     }
 
     @Test
@@ -167,5 +172,38 @@ class TranscriptPunctuatorTest {
     void strippedLengthCountsOnlyLettersDigitsAndCjk() {
         assertEquals(8, TranscriptPunctuator.strippedLength("张三，说：ok 123。"), "汉字+字母+数字计数，标点/空格不计");
         assertEquals(0, TranscriptPunctuator.strippedLength("，。！？ "));
+    }
+
+    /* ===== P2-C3：标点也按任务模型；纯离线不发起任何 LLM 调用 ===== */
+
+    @Test
+    void taskSelectionInjectsModelIntoPunctuationRequest() {
+        stubTaskModels(30L, "deepseek/deepseek-v4-pro");
+        when(cloudProvider.getIfAvailable()).thenReturn(cloudModel);
+        when(cloudModel.call(any(Prompt.class))).thenReturn(response(PUNCTUATED, "stop"));
+
+        assertTrue(newPunctuator(6000).punctuateAndPersist(30L, TRANSCRIPT));
+
+        ArgumentCaptor<Prompt> captor = ArgumentCaptor.forClass(Prompt.class);
+        verify(cloudModel).call(captor.capture());
+        assertEquals("deepseek-v4-pro",
+                ((OpenAiChatOptions) captor.getValue().getOptions()).getModel(), "标点请求也要带任务模型");
+    }
+
+    @Test
+    void offlineTaskSkipsPunctuationWithoutLlmCall() {
+        stubTaskModels(31L, null);
+
+        assertFalse(newPunctuator(6000).punctuateAndPersist(31L, TRANSCRIPT), "纯离线任务跳过标点");
+
+        verifyNoInteractions(cloudModel);
+        verify(jdbc, never()).update(anyString(), any(), any());
+    }
+
+    private void stubTaskModels(long taskId, String llmModel) {
+        java.util.Map<String, Object> row = new java.util.HashMap<>();
+        row.put("asr_model", "local/faster-whisper-small");
+        row.put("llm_model", llmModel);
+        when(jdbc.queryForList(TaskRuntimeModels.SELECT_TASK_MODELS, taskId)).thenReturn(List.of(row));
     }
 }

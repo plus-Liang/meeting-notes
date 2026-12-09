@@ -155,7 +155,8 @@ public class TranscriptionWorker implements SmartLifecycle {
     private Claimed claim(long taskId) {
         Map<String, Object> row = jdbc.queryForMap(
                 "SELECT status, attempts, source_type, COALESCE(source_uri, '') AS source_uri, COALESCE(request_id, '') AS request_id, "
-                + "COALESCE(language, '') AS language, COALESCE(duration_sec, 0) AS duration_sec FROM task WHERE id = ?", taskId); /* T4.99/C7：任务级语言带出；P1-C2：音频秒数回退值 */
+                + "COALESCE(language, '') AS language, COALESCE(duration_sec, 0) AS duration_sec, "
+                + "COALESCE(asr_model, '') AS asr_model FROM task WHERE id = ?", taskId); /* T4.99/C7：任务级语言带出；P1-C2：音频秒数回退值；P2-C3：任务级 ASR 选型 */
         int claimed = jdbc.update("UPDATE task SET status = 'RUNNING', updated_at = now() WHERE id = ? "
                 + "AND status IN ('PENDING','RETRYING')", taskId);
         if (claimed == 0) { return null; }
@@ -183,6 +184,10 @@ public class TranscriptionWorker implements SmartLifecycle {
             finalizeResult(taskId, text, null); // PASTE 无音频，segments 恒 null（不是 []）
             return;
         }
+        // P2-C3：ASR 按任务选型——非空且指向云 ASR（P2 未配置）时任务失败 MODEL_UNAVAILABLE，绝不静默回退本地。
+        // 空（旧任务/未选）沿用部署配置默认，行为不变。守卫逻辑收口在 TaskRuntimeModels。
+        String asrBlocked = com.meetingnotes.model.TaskRuntimeModels.asrUnavailableReason((String) row.get("asr_model"));
+        if (asrBlocked != null) { throw new ProcessingException("MODEL_UNAVAILABLE", asrBlocked, null); }
         Path dir = null;
         Path wav = null;
         try {
@@ -232,13 +237,8 @@ public class TranscriptionWorker implements SmartLifecycle {
         }
         jdbc.update("UPDATE task SET status = 'DONE', error_code = NULL, slice_done = NULL, slice_total = NULL, updated_at = now() WHERE id = ?", taskId);
         log.info("任务已置 DONE（transcript/segments/摘要/待办均已收口）");
-        recordUsage(taskId, text, com.meetingnotes.usage.UsageMeter.finish()); // P1-C2：AI 步骤全部结束后取快照并写计量（旁路，失败只 WARN）
+        com.meetingnotes.usage.UsageRecorder.recordQuietly(usageRecorder, taskId, text, com.meetingnotes.usage.UsageMeter.finish()); // P1-C2：旁路计量，失败只 WARN
         webhookService.onTerminal(taskId, "DONE"); // T4.6：终态异步投递 Webhook（内部不抛、不阻塞）
-    }
-
-    private void recordUsage(long taskId, String text, com.meetingnotes.usage.UsageSnapshot usage) {
-        try { if (usageRecorder != null && usage != null) usageRecorder.record(taskId, text, usage); }
-        catch (RuntimeException e) { log.warn("usage_record 写入失败（不影响任务完成）", e); }
     }
 
     /** D-048：null/空白归一化为空串落 task_result（不算失败不重试）；segments（jsonb）与 transcript 同一 upsert 写入，null 不建索引。 */

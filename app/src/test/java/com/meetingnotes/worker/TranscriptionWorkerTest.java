@@ -531,4 +531,25 @@ class TranscriptionWorkerTest {
         verify(jdbc).update(contains("'DONE'"), eq(1L));
         verify(zSetOps).remove("meetingnotes:worker-processing", "1");
     }
+
+    /* ---- P2-C3：ASR 按任务选型——指向云 ASR（未配置）必须失败 MODEL_UNAVAILABLE，不静默回退本地 ---- */
+
+    @Test
+    void cloudAsrSelectionFailsTaskWithModelUnavailable() throws Exception {
+        TranscriptionWorker worker = newWorker();
+        when(redis.opsForZSet()).thenReturn(zSetOps);
+        when(jdbc.queryForMap(contains("FROM task WHERE id = ?"), eq(30L))).thenReturn(java.util.Map.of(
+                "status", "PENDING", "attempts", 0, "source_type", "UPLOAD",
+                "source_uri", "s3://meetingnotes/tasks/30/a.wav", "asr_model", "deepseek/asr"));
+        when(jdbc.update(contains("AND status IN ('PENDING','RETRYING')"), eq(30L))).thenReturn(1);
+        TaskHeartbeat.Session session = org.mockito.Mockito.mock(TaskHeartbeat.Session.class);
+        when(taskHeartbeat.start(30L)).thenReturn(session);
+        when(taskAttempts.read(30L)).thenReturn(1);
+
+        worker.handleOne("30");
+
+        verify(jdbc).update(contains("'RETRYING'"), eq("MODEL_UNAVAILABLE"), ArgumentMatchers.any(), eq(30L));
+        verify(asrClient, never()).transcribe(ArgumentMatchers.any(), ArgumentMatchers.any());
+        verify(monoWavExtractor, never()).extract(ArgumentMatchers.any(), ArgumentMatchers.any());
+    }
 }
