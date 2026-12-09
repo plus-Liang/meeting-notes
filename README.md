@@ -37,7 +37,7 @@
 **适合**
 - 手里攒着大量本地录音/录屏，懒得一个个过剪映转码的人；
 - **数据不能出门**（公司会议、客户访谈、内部培训），不能用飞书妙记/通义听悟这类云服务的人；
-- 想把它**接进自己系统**：有 REST API、Webhook 签名、OpenAPI，不用打开浏览器也能提交和取结果；
+- 想把它**接进自己系统**：有 REST API、Webhook 签名、运行时 OpenAPI（Swagger UI），不用打开浏览器也能提交和取结果；
 - 想**不花钱**长期用：本地 ASR + 本地/抽取式摘要，零 API 费用。
 
 **不适合**
@@ -102,11 +102,7 @@ docker compose -f docker-compose.yml -f docker-compose.ghcr.yml up -d
 - **Web 界面**：<http://localhost:8080>
 - 浏览器打开 `/setup` 走安装向导（安装码在终端输出）：五项自检 → 创建管理员 → 完成；向导只在实例未初始化时可用
 - 首次进入会引导你**创建管理员账号**；也可直接用 `.env` 里的 `API_TOKEN` 走 API
-- API 文档：<http://localhost:8080/swagger-ui.html>（运行时 Swagger UI，随控制器自动更新）
-- **机器可读契约**：[`docs/api/openapi.json`](docs/api/openapi.json)（SpringDoc 3.1.0 导出，48 路径 / 55 操作；改接口后
-  `curl.exe -s http://localhost:8080/v3/api-docs -o docs/api/openapi.json` 一条命令再生成）
-- **接入方看**：[接入指南](docs/项目/录音纪要平台/接入指南.md)——接口总表（55 条）、错误码全表（32 个）、
-  配额/限流/幂等语义与 curl / PowerShell 示例
+- API 文档：<http://localhost:8080/swagger-ui.html>（运行时 Swagger UI，随控制器自动更新；不再单独维护静态契约文档，见 D-272）
 
 **不填任何 API key 也能完整跑通**：默认走本地 ASR + 抽取式摘要（模型需联网下载一次，之后可离线运行）。想要好一点的摘要再配云 LLM（见"三档 AI"）。
 
@@ -124,7 +120,7 @@ docker compose -f docker-compose.yml -f docker-compose.ghcr.yml up -d
 > **想录电脑里播放的声音**（网页 / 会议 / 播放器），两条路：
 > ① 首页「**录制标签页声音**」按钮——Chrome / Edge，弹窗里选「标签页」并勾选「分享标签页音频」；受版权保护的内容（DRM）录不到；
 > ② **系统工具**录好再用「文件」入口上传——Audacity（WASAPI 环回）/ 立体声混音 / VB-Cable / OBS / `ffmpeg -vn` 抽音轨。
-> 前提、步骤与限制详见 [接入指南：想录电脑里播放的声音怎么办](docs/项目/录音纪要平台/接入指南.md)。
+> 前提、步骤与限制见上文与浏览器弹窗提示。
 
 ## 功能清单
 
@@ -208,7 +204,7 @@ docker compose -f docker-compose.yml -f docker-compose.ghcr.yml up -d
 
 一句话版：文件在手上 → 上传；文件在别处 → 直链；声音在本页 → 麦克风录音；声音在浏览器标签页 → 录制标签页声音；声音在其它软件 → 系统录音后上传。
 
-操作细节与错误码见 `docs/项目/录音纪要平台/接入指南.md` 的 **3.9b / 3.9c**。
+操作细节与错误码见运行时 Swagger UI（接入指南已于 2026-12-09 下架，D-272）。
 
 ### 什么时候该用直链、怎么拿到它
 
@@ -223,7 +219,7 @@ docker compose -f docker-compose.yml -f docker-compose.ghcr.yml up -d
 
 **别用直链**：平台页面链接（B 站/YouTube/抖音/小宇宙，除非你配了 `FETCHER_CMD`）、需要登录的资源（拉取是匿名 GET）、内网/`localhost` 地址（SSRF 防护直接拦）、会过期的签名链接、部署机不能出网、超过 400 MB 或 4 小时。
 
-操作细节、错误码对照与 curl / PowerShell 集成示例见 [`docs/项目/录音纪要平台/接入指南.md`](docs/项目/录音纪要平台/接入指南.md) 的 **3.9b / 3.9c**。
+操作细节、错误码对照与 curl / PowerShell 集成示例见运行时 Swagger UI（接入指南已于 2026-12-09 下架，D-272）。
 
 ## 任务完成通知（可选）
 
@@ -297,7 +293,7 @@ docker compose logs app | grep '"taskId":"123"'
 - 提交任务时队列不可用会**明确失败**（HTTP `503` + `QUEUE_UNAVAILABLE`），不再"假成功"；任务行不会丢，按 5–30s 退避重试即可。
 - 已经建好、但停在 `PENDING` 的任务（提交瞬间 Redis 不可用留下的行），运行期每 **60 秒**自动清扫：把超过 **2 分钟**没动过的 `PENDING` 重新入队——**不需要重启 app，也不需要手动重传**。相关键：`APP_QUEUE_PENDING_SWEEP_ENABLED`（默认 `true`）、`APP_QUEUE_PENDING_SWEEP_INTERVAL_MS`（默认 `60000`）、`APP_QUEUE_PENDING_SWEEP_STALE_MINUTES`（默认 `2`）。
 - worker 转写失败的重试走**队尾**（不抢别的任务的队头位置），等于天然退避、不饿死其他任务；重试次数用尽才进 `DEAD`，可在「任务台账 → 失败」批量重试。
-- 批量提交后，台账行会显示『排队中 · 前面还有 N 个 · 约 X 分钟』，数字来自队列位置 × 历史耗时的**中位数**（`avg_seconds` 是中位数估计、不是平均数——均值会被离群样本放大，T4.114），仅供估计（T4.112；Redis 不可用时只显示「排队中」，端点 `GET /api/v1/tasks/queue` 见接入指南）。
+- 批量提交后，台账行会显示『排队中 · 前面还有 N 个 · 约 X 分钟』，数字来自队列位置 × 历史耗时的**中位数**（`avg_seconds` 是中位数估计、不是平均数——均值会被离群样本放大，T4.114），仅供估计（T4.112；Redis 不可用时只显示「排队中」，端点 `GET /api/v1/tasks/queue` 见 Swagger）。
 - **新建任务先提交先处理**（FIFO，T4.114）：新任务与失败重试都从队尾入队、worker 从队头取；升级重启时队列中已存在的任务保持原相对顺序。
 - 启动时若发现上次崩溃留下的 `RUNNING` 僵尸任务，会自动回收重入队（日志 `"recovered":N`）；`"requeuedPending":N` 表示启动时顺带重投的陈旧 `PENDING`。
 - 这些日志都在 `docker compose logs app` 里，可直接按 `swept` / `requeued` / `recovered` 检索。
@@ -427,7 +423,7 @@ powershell -NoProfile -ExecutionPolicy Bypass -File tools\check-maintainability.
 - 需求/决策/验收记录在 `docs/项目/录音纪要平台/`；`docs/协作/review/` 共 **165 份**评审文档（截至 2026-12-09），
   其中文件名含「验收」的 **146 份**，每份都带可复现命令与退出码；
 - 单测 **856 个全绿**（2026-12-09 实测：`Tests run: 856, Failures: 0, Errors: 0, Skipped: 0`，BUILD SUCCESS）；
-- 接口契约 [`docs/api/openapi.json`](docs/api/openapi.json) · SQL 实测 [`docs/sql-optimization.md`](docs/sql-optimization.md) · 压测 [`docs/perf-report.md`](docs/perf-report.md)；
+- SQL 实测 [`docs/sql-optimization.md`](docs/sql-optimization.md) · 压测 [`docs/perf-report.md`](docs/perf-report.md)；
 - Issue/PR 模板在 `.github/`；提交信息前缀 `feat/fix/docs/test/chore`。
 
 ### AI 编程工作流（谁写、谁验、门禁怎么拦）
