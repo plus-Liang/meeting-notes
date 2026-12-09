@@ -424,8 +424,8 @@ powershell -NoProfile -ExecutionPolicy Bypass -File tools\check-maintainability.
 ```
 
 - 给 AI/协作者的入口是仓库根 **`AGENT.md`**（一次只做一张任务卡、必须给证据）；
-- 需求/决策/验收记录在 `docs/项目/录音纪要平台/`；`docs/协作/review/` 共 **164 份**评审文档，
-  其中文件名含「验收」的 **145 份**，每份都带可复现命令与退出码；
+- 需求/决策/验收记录在 `docs/项目/录音纪要平台/`；`docs/协作/review/` 共 **165 份**评审文档（截至 2026-12-09），
+  其中文件名含「验收」的 **146 份**，每份都带可复现命令与退出码；
 - 单测 **856 个全绿**（2026-12-09 实测：`Tests run: 856, Failures: 0, Errors: 0, Skipped: 0`，BUILD SUCCESS）；
 - 接口契约 [`docs/api/openapi.json`](docs/api/openapi.json) · SQL 实测 [`docs/sql-optimization.md`](docs/sql-optimization.md) · 压测 [`docs/perf-report.md`](docs/perf-report.md)；
 - Issue/PR 模板在 `.github/`；提交信息前缀 `feat/fix/docs/test/chore`。
@@ -439,7 +439,7 @@ powershell -NoProfile -ExecutionPolicy Bypass -File tools\check-maintainability.
 |---|---|---|---|
 | 定义任务 | 人（Lead） | 任务卡：目标 / 验收标准 / 不做什么 / 允许改的路径 | 卡里必须写**可执行**的验收命令，不写"优化一下性能" |
 | 写代码 | AI 编程工具（Claude Code / Codex 为主） | 代码 + 自测结果 | 只许改卡里声明的路径；改动必须过单测 |
-| 独立验收 | **人**，且不是写代码的那一方（作者 ≠ 验收者） | `docs/协作/review/*.md`（145 份验收报告） | 报告里要有：实际跑的命令、真实输出、退出码、**没验证的部分** |
+| 独立验收 | **人**，且不是写代码的那一方（作者 ≠ 验收者） | `docs/协作/review/*.md`（146 份验收报告） | 报告里要有：实际跑的命令、真实输出、退出码、**没验证的部分** |
 | 门禁 | CI / 本地脚本 | `scripts/test.ps1`、CI、`tools/check-maintainability.ps1` | 红就是红：`exit != 0` 直接阻断，不看"看起来对" |
 
 **怎么拦住 AI 的"看起来对"**（可当场演示，30 秒）：
