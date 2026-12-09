@@ -3,6 +3,7 @@ package com.meetingnotes.task;
 import com.meetingnotes.common.ApiException;
 import com.meetingnotes.common.UserContext;
 import com.meetingnotes.common.TaskCreatedResponse;
+import com.meetingnotes.model.TaskModelSelection;
 import com.meetingnotes.upload.SubtitleParser;
 import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
@@ -76,7 +77,13 @@ public class TextTaskService {
 
     /** PASTE 入口（T3.9 template；T4.99 可选 language，校验与上传共用）。 */
     public TaskCreatedResponse createPaste(String text, String template, String language) {
-        return createTextTask(text, template, language);
+        return createPaste(text, template, language, null);
+    }
+
+    /** P2-C2：PASTE 也接受可选模型选型（字幕/PASTE 共用同一条写入路径）。 */
+    public TaskCreatedResponse createPaste(String text, String template, String language,
+                                           TaskModelSelection selection) {
+        return createTextTask(text, template, language, selection);
     }
 
     /** 字幕入口：413 大小闸 → 解码 → 解析 → 得到最终文本后与 PASTE 同路（解析为空 → 400）。 */
@@ -86,6 +93,12 @@ public class TextTaskService {
 
     /** 字幕入口（T3.9 起带可选 template；字幕同样**不做**文件名自动推荐：显式值否则 meeting）。 */
     public TaskCreatedResponse createSubtitle(MultipartFile file, String template) {
+        return createSubtitle(file, template, null);
+    }
+
+    /** P2-C2：字幕入口也接受可选模型选型（与 PASTE 同路）。 */
+    public TaskCreatedResponse createSubtitle(MultipartFile file, String template,
+                                              TaskModelSelection selection) {
         if (file == null || file.isEmpty()) {
             throw new ApiException(400, "INVALID_MEDIA", "multipart 字段 file 缺失或为空文件");
         }
@@ -102,7 +115,7 @@ public class TextTaskService {
         if (text.isBlank()) {
             throw new ApiException(400, "INVALID_PARAM", "字幕文件没有可识别文本");
         }
-        return createTextTask(text, template);
+        return createTextTask(text, template, null, selection);
     }
 
     private byte[] getBytes(MultipartFile file) {
@@ -114,11 +127,12 @@ public class TextTaskService {
     }
 
     private TaskCreatedResponse createTextTask(String rawText, String explicitTemplate) {
-        return createTextTask(rawText, explicitTemplate, null);
+        return createTextTask(rawText, explicitTemplate, null, null);
     }
 
     /** T4.99/C2：language 可选（校验与上传共用 TaskService.normalizeLanguage；null=部署级）。 */
-    private TaskCreatedResponse createTextTask(String rawText, String explicitTemplate, String language) {
+    private TaskCreatedResponse createTextTask(String rawText, String explicitTemplate, String language,
+                                               TaskModelSelection selection) {
         String lang = TaskService.normalizeLanguage(language);
         String text = rawText == null ? "" : rawText.trim();
         if (text.isEmpty()) {
@@ -149,6 +163,8 @@ public class TextTaskService {
             // 幂等命中路径（newId == null）不写——旧任务保留自己的模板（F-17：幂等键不含 template）。
             jdbc.update("INSERT INTO task_result (task_id, template) VALUES (?, ?)",
                     newId, resolution.template());
+            // P2-C2：模型选型/快照与任务行同一事务（目录匹配不到时 no-op）
+            TaskModelSelection.apply(jdbc, newId, selection);
             quotaService.consume(UserContext.current(), 0);
             try {
                 s3.putObject(PutObjectRequest.builder().bucket(bucket).key(objectKey(newId)).build(),

@@ -35,6 +35,23 @@
     </dl>
   </section>
 
+  <!-- P2-C2：任务级模型选型（本页文件/直链/录音/粘贴四种提交共用；数据来自 GET /api/v1/models） -->
+  <section class="model-bar" id="modelBar" aria-label="模型选择" hidden>
+    <div class="model-bar-head">
+      <span class="step">模型</span>
+      <p class="hint">对文件、直链、录音、粘贴四种提交都生效；任务创建后模型即锁定，要换请新建任务。</p>
+    </div>
+    <div class="model-picks">
+      <label for="asrModelSelect">转写模型</label>
+      <select id="asrModelSelect" aria-label="转写模型"></select>
+      <label for="llmModelSelect">纪要 / Agent 模型</label>
+      <select id="llmModelSelect" aria-label="纪要或 Agent 模型"></select>
+    </div>
+    <div class="preset-row" id="presetRow" role="group" aria-label="模型预设"></div>
+    <p class="model-estimate" id="modelEstimate">预估费用（估算）：—</p>
+    <p class="hint" id="modelNote" hidden></p>
+  </section>
+
   <section class="inlets" aria-label="提交方式">
     <div class="inlet">
       <span class="step">文件</span>

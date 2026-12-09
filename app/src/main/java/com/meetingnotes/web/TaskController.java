@@ -3,6 +3,8 @@ package com.meetingnotes.web;
 import com.meetingnotes.common.ApiException;
 import com.meetingnotes.common.UserContext;
 import com.meetingnotes.common.TaskCreatedResponse;
+import com.meetingnotes.model.TaskModelSelection;
+import com.meetingnotes.model.TaskModelSelectionService;
 import com.meetingnotes.task.BatchTaskService;
 import com.meetingnotes.task.GlossaryRepository;
 import com.meetingnotes.task.TaskMutationService;
@@ -10,6 +12,7 @@ import com.meetingnotes.task.TaskQueryService;
 import com.meetingnotes.task.TaskRetryService;
 import com.meetingnotes.task.TaskService;
 import com.meetingnotes.task.TextTaskService;
+import com.fasterxml.jackson.databind.JsonNode;
 import org.springframework.http.HttpStatus;
 import org.springframework.http.MediaType;
 import org.springframework.http.ResponseEntity;
@@ -20,6 +23,7 @@ import org.springframework.web.bind.annotation.PathVariable;
 import org.springframework.web.bind.annotation.PostMapping;
 import org.springframework.web.bind.annotation.RequestBody;
 import org.springframework.web.bind.annotation.RequestMapping;
+import org.springframework.web.bind.annotation.RequestParam;
 import org.springframework.web.bind.annotation.RequestPart;
 import org.springframework.web.bind.annotation.RestController;
 import org.springframework.web.multipart.MultipartFile;
@@ -55,6 +59,8 @@ public class TaskController {
     private final GlossaryRepository glossaryRepository;
     /** T4.101：status 的「查询 + 装配」拆到 {@link TaskStatusAssembler}（纯搬家，零行为变化）。 */
     private final TaskStatusAssembler statusAssembler;
+    /** P2-C2：模型选型解析（preset / 显式 / 默认三选一），四个创建入口共用。 */
+    private final TaskModelSelectionService modelSelectionService;
 
     public TaskController(TaskService taskService,
                           BatchTaskService batchTaskService,
@@ -63,7 +69,8 @@ public class TaskController {
                           TextTaskService textTaskService,
                           TaskRetryService taskRetryService,
                           GlossaryRepository glossaryRepository,
-                          TaskStatusAssembler statusAssembler) {
+                          TaskStatusAssembler statusAssembler,
+                          TaskModelSelectionService modelSelectionService) {
         this.taskService = taskService;
         this.batchTaskService = batchTaskService;
         this.taskQueryService = taskQueryService;
@@ -72,21 +79,30 @@ public class TaskController {
         this.taskRetryService = taskRetryService;
         this.glossaryRepository = glossaryRepository;
         this.statusAssembler = statusAssembler;
+        this.modelSelectionService = modelSelectionService;
     }
 
     @PostMapping(value = "/tasks", consumes = MediaType.MULTIPART_FORM_DATA_VALUE)
     public ResponseEntity<TaskCreatedResponse> upload(@RequestPart("file") MultipartFile file,
                                                       @RequestPart(value = "template", required = false) String template,
-                                                      @RequestPart(value = "language", required = false) String language) throws IOException {
+                                                      @RequestPart(value = "language", required = false) String language,
+                                                      @RequestParam(value = "asr_model", required = false) String asrModel,
+                                                      @RequestParam(value = "llm_model", required = false) String llmModel,
+                                                      @RequestParam(value = "preset", required = false) String preset) throws IOException {
+        // P2-C2：multipart 里字段出现即视为显式选择（llm_model 显式空串 = 纯离线）；preset 与显式模型互斥。
+        // 三个模型字段用 @RequestParam 读表单字段：空值会保留为 ""；@RequestPart 对空体会解析成 null，
+        // 无法区分「缺省」与「显式空串=纯离线」。
+        TaskModelSelection selection = modelSelectionService.select(
+                asrModel, asrModel != null, llmModel, llmModel != null, preset);
         // T3.7：字幕（.srt/.ass，按文件名后缀大小写不敏感）先于魔数闸分派——纯文本过不了
         // MediaMagic.detect，必须在这里转成文本任务；其余后缀仍走原音频路径（逐字节不动）。
         // T3.9：template 为可选表单字段（显式/文件名自动推荐/默认的解析在各 service 内做）。
         String name = file.getOriginalFilename() == null ? ""
                 : file.getOriginalFilename().toLowerCase(Locale.ROOT);
         if (name.endsWith(".srt") || name.endsWith(".ass")) {
-            return ResponseEntity.status(HttpStatus.CREATED).body(textTaskService.createSubtitle(file, template));
+            return ResponseEntity.status(HttpStatus.CREATED).body(textTaskService.createSubtitle(file, template, selection));
         }
-        TaskCreatedResponse resp = taskService.createUpload(file, template, language); /* T4.99：可选 language */
+        TaskCreatedResponse resp = taskService.createUpload(file, template, language, selection); /* T4.99：可选 language */
         return ResponseEntity.status(HttpStatus.CREATED).body(resp);
     }
 
@@ -99,16 +115,30 @@ public class TaskController {
     @PostMapping(value = "/tasks/batch", consumes = MediaType.MULTIPART_FORM_DATA_VALUE)
     public ResponseEntity<BatchTaskService.BatchResult> uploadBatch(
             @RequestPart(value = "files", required = false) List<MultipartFile> files,
-            @RequestPart(value = "template", required = false) String template) {
-        return ResponseEntity.ok(batchTaskService.createBatch(files, template));
+            @RequestPart(value = "template", required = false) String template,
+            @RequestParam(value = "asr_model", required = false) String asrModel,
+            @RequestParam(value = "llm_model", required = false) String llmModel,
+            @RequestParam(value = "preset", required = false) String preset) {
+        TaskModelSelection selection = modelSelectionService.select(
+                asrModel, asrModel != null, llmModel, llmModel != null, preset);
+        return ResponseEntity.ok(batchTaskService.createBatch(files, template, selection));
     }
 
     /** PASTE 入口（T3.7 / US-2）：贴文本直接建任务，跳过 ASR（worker 按 source_type=PASTE 走无音频分支）。 */
     @PostMapping(value = "/tasks", consumes = MediaType.APPLICATION_JSON_VALUE)
     public ResponseEntity<TaskCreatedResponse> paste(@RequestBody PasteRequest body) {
+        PasteRequest req = body == null ? new PasteRequest(null, null, null, null, null, null) : body;
+        // P2-C2：JSON null/空串 llm_model = 纯离线；字段缺省 = 用当前配置（source=default）
+        TaskModelSelection selection = modelSelectionService.select(
+                req.asrModel(), req.asrModel() != null, textOrNull(req.llmModel()), req.llmModel() != null,
+                req.preset());
         return ResponseEntity.status(HttpStatus.CREATED)
-                .body(textTaskService.createPaste(body == null ? null : body.text(),
-                        body == null ? null : body.template(), body == null ? null : body.language())); /* T4.99 */
+                .body(textTaskService.createPaste(req.text(), req.template(), req.language(), selection)); /* T4.99 */
+    }
+
+    /** JSONB 友好的可选文本：缺省（Java null）与显式 JSON null 都返回 null，非 null 节点取文本。 */
+    private static String textOrNull(JsonNode node) {
+        return node == null || node.isNull() ? null : node.asText();
     }
 
     /** 批量重试（T4.1）：只处理 DEAD（复活口径与重传复活 D-049 逐字一致，不消费配额）；非 DEAD/不存在/非本人 → 逐条 skipped（NOT_DEAD / NOT_FOUND），不整体失败。 */

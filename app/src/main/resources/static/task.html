@@ -319,6 +319,48 @@
       '</dl></div>';
   }
 
+  /* P2-C2：本任务模型与费用（模型创建后锁定；费用只读 usage_record 的写入时快照，不按现价重算） */
+  function modelCostHtml(data) {
+    var hasSelection = !!data.model_selection;
+    var asrText = data.asr_model || '未记录';
+    var llmText = data.llm_model
+      ? data.llm_model
+      : ((data.asr_model || hasSelection) ? '纯离线（抽取式，不调用 LLM）' : '未记录');
+    var sourceText = '旧任务未记录（模型选型上线前创建）';
+    var priceText = null;
+    if (hasSelection) {
+      var sourceMap = { user: '用户选择', preset: '预设', default: '默认配置' };
+      var sel = data.model_selection;
+      sourceText = (sourceMap[sel.source] || sel.source || '未记录') +
+        (sel.preset_id ? '（' + sel.preset_id + '）' : '');
+      var parts = [];
+      if (sel.price_per_audio_hour !== null && sel.price_per_audio_hour !== undefined) {
+        parts.push('转写 ¥' + sel.price_per_audio_hour + '/音频小时');
+      }
+      if (sel.price_in_per_m !== null && sel.price_in_per_m !== undefined) {
+        parts.push('纪要入 ¥' + sel.price_in_per_m + '/百万 token');
+      }
+      if (sel.price_out_per_m !== null && sel.price_out_per_m !== undefined) {
+        parts.push('出 ¥' + sel.price_out_per_m + '/百万 token');
+      }
+      if (parts.length) priceText = parts.join('；');
+    }
+    var costText;
+    if (data.cost_state === 'settled' && data.cost_cny !== null && data.cost_cny !== undefined) {
+      costText = '≈ ¥' + Number(data.cost_cny).toFixed(4) +
+        (data.cost_estimated ? '（估算：含按公式折算的用量行）' : '（实际：按写入时单价快照）');
+    } else {
+      costText = '计费中（任务未完成或尚无用量记录）';
+    }
+    return '<div class="section" id="modelCostBox"><h2>本任务模型与费用</h2><dl class="facts">' +
+      '<dt>转写模型</dt><dd>' + escapeHtml(asrText) + '</dd>' +
+      '<dt>纪要模型</dt><dd>' + escapeHtml(llmText) + '</dd>' +
+      '<dt>选型来源</dt><dd>' + escapeHtml(sourceText) + '</dd>' +
+      (priceText ? '<dt>单价快照</dt><dd>' + escapeHtml(priceText) + '</dd>' : '') +
+      '<dt>费用合计</dt><dd>' + escapeHtml(costText) + '</dd>' +
+      '</dl><p class="hint" style="margin:8px 0 0">任务已锁定本次模型与价格快照；要改模型请新建任务。</p></div>';
+  }
+
   function summaryHtml(data) {
     if (!data.summary) {
       return '<div class="section"><h2>摘要</h2>' +
@@ -867,7 +909,7 @@
     } else {
       body = '<p class="hint">未知状态：' + escapeHtml(status) + '</p>';
     }
-    card.innerHTML = head + body;
+    card.innerHTML = head + modelCostHtml(data) + body;
     if (status === 'PENDING' || status === 'RUNNING') {
       /* T4.112：数字晚一拍到位——本轮渲染用上一轮缓存，拉到新快照后就地刷新提示行（拿不到保持原文案） */
       fetchQueueInfo().then(function () {

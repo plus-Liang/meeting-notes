@@ -1,17 +1,19 @@
 package com.meetingnotes.web;
 
 import com.meetingnotes.common.ApiException;
+import com.meetingnotes.model.Money;
 import com.fasterxml.jackson.core.type.TypeReference;
 import com.fasterxml.jackson.databind.JsonNode;
 import com.fasterxml.jackson.databind.ObjectMapper;
 import org.springframework.jdbc.core.JdbcTemplate;
 import org.springframework.stereotype.Component;
+import java.math.BigDecimal;
 import java.time.OffsetDateTime;
 import java.util.ArrayList;
 import java.util.List;
 import java.util.Map;
 
-/** T4.101：{@link TaskController#status} 的「查询 + 装配」段原样搬出（纯搬家，零行为变化：SQL / JSONB 降级 / 19 键响应语义逐字不变；D-040 查询带 user_id，不存在或回收站 → 404 TASK_NOT_FOUND）。 */
+/** T4.101：{@link TaskController#status} 的「查询 + 装配」段原样搬出（纯搬家，零行为变化：SQL / JSONB 降级 / 19 键响应语义逐字不变；D-040 查询带 user_id，不存在或回收站 → 404 TASK_NOT_FOUND）。P2-C2 只在末尾追加模型三列/费用三键。 */
 @Component
 public class TaskStatusAssembler {
     private final JdbcTemplate jdbc;
@@ -28,8 +30,12 @@ public class TaskStatusAssembler {
                        CASE WHEN t.status = 'DONE' THEN r.segments::text END AS segments,
                        r.speaker_map::text AS speaker_map,
                        t.display_name,
+                       t.asr_model, t.llm_model, t.model_selection_snapshot::text AS model_selection_snapshot,
                        COALESCE((SELECT d.reason FROM dead_letter d WHERE d.task_id = t.id ORDER BY d.id DESC LIMIT 1), NULL) AS error_message,
-                       t.attempts, t.slice_done, t.slice_total
+                       t.attempts, t.slice_done, t.slice_total,
+                       (SELECT COUNT(*) FROM usage_record u WHERE u.task_id = t.id) AS usage_rows,
+                       (SELECT COALESCE(SUM(u.amount_cny), 0) FROM usage_record u WHERE u.task_id = t.id) AS usage_cny,
+                       (SELECT COALESCE(BOOL_OR(u.estimated), FALSE) FROM usage_record u WHERE u.task_id = t.id) AS usage_estimated
                 FROM task t
                 LEFT JOIN task_result r ON r.task_id = t.id
                 WHERE t.id = ? AND t.user_id = ? AND t.deleted_at IS NULL
@@ -116,6 +122,9 @@ public class TaskStatusAssembler {
                     String rowStatus = rs.getString("status");
                     int sliceTotalRaw = rs.getInt("slice_total");
                     boolean sliceVisible = "RUNNING".equals(rowStatus) && !rs.wasNull() && sliceTotalRaw >= 2;
+                    // P2-C2：模型三列 + 快照摘要 + 用量汇总（金额只读 usage_record 写入时快照）
+                    Cost cost = costOf(rs.getBigDecimal("usage_cny"), rs.getInt("usage_rows"),
+                            rs.getBoolean("usage_estimated"), rowStatus);
                     return new TaskStatusResponse(rs.getLong("id"), rowStatus,
                             duration, size,
                             rs.getObject("created_at", OffsetDateTime.class), rs.getString("transcript"),
@@ -125,12 +134,79 @@ public class TaskStatusAssembler {
                             speakerMap, rs.getString("display_name"),
                             rs.getString("error_message"), (Integer) rs.getObject("attempts"),
                             sliceVisible ? rs.getInt("slice_done") : null,
-                            sliceVisible ? sliceTotalRaw : null);
+                            sliceVisible ? sliceTotalRaw : null,
+                            rs.getString("asr_model"), rs.getString("llm_model"),
+                            parseModelSelection(rs.getString("model_selection_snapshot")),
+                            cost.cny(), cost.state(), cost.estimated());
                 },
                 id, userId);
         if (resp == null) {
             throw new ApiException(404, "TASK_NOT_FOUND", "任务 " + id + " 不存在");
         }
         return resp;
+    }
+
+    /**
+     * P2-C2 费用口径（写死，避免验收争议）：任务未 DONE 或没有任何 usage_record 行 → 金额 null +
+     * state=pending（含"纯离线/纯文本任务零计量"，与"无 usage"同语义）；DONE 且有用量行 →
+     * amount_cny 求和（8 位小数）+ state=settled + estimated=任一行 estimated。
+     */
+    static Cost costOf(BigDecimal total, int rows, boolean anyEstimated, String status) {
+        if (!"DONE".equals(status) || rows <= 0) {
+            return new Cost(null, "pending", null);
+        }
+        return new Cost(Money.round(total == null ? BigDecimal.ZERO : total), "settled", anyEstimated);
+    }
+
+    /** 金额 + 状态 + 是否估算（响应三键的装配中间值）。 */
+    record Cost(BigDecimal cny, String state, Boolean estimated) {
+    }
+
+    /** 库里快照 JSONB 原文 → 只读摘要；旧任务（null）/坏 JSON/非对象 一律 null，不炸详情。 */
+    private TaskStatusResponse.ModelSelectionView parseModelSelection(String raw) {
+        if (raw == null || raw.isBlank()) {
+            return null;
+        }
+        try {
+            JsonNode node = mapper.readTree(raw);
+            if (!node.isObject()) {
+                return null;
+            }
+            return new TaskStatusResponse.ModelSelectionView(
+                    text(node, "source"), text(node, "preset_id"), time(node, "selected_at"),
+                    decimal(node, "price_per_audio_hour"), decimal(node, "price_in_per_m"),
+                    decimal(node, "price_out_per_m"));
+        } catch (Exception e) {
+            return null;
+        }
+    }
+
+    private static String text(JsonNode node, String field) {
+        JsonNode value = node.get(field);
+        return value == null || value.isNull() ? null : value.asText();
+    }
+
+    private static BigDecimal decimal(JsonNode node, String field) {
+        String value = text(node, field);
+        if (value == null) {
+            return null;
+        }
+        try {
+            return new BigDecimal(value);
+        } catch (NumberFormatException e) {
+            return null;
+        }
+    }
+
+    private static OffsetDateTime time(JsonNode node, String field) {
+        String value = text(node, field);
+        if (value == null) {
+            return null;
+        }
+        try {
+            return OffsetDateTime.parse(value);
+        } catch (RuntimeException e) {
+            return null;
+        }
     }
 }

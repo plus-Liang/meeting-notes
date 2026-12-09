@@ -1014,3 +1014,36 @@ details.example[open] summary { margin-bottom: 12px; }
   background: transparent; resize: vertical; min-height: 96px;
 }
 .paste-actions { display: flex; align-items: center; gap: 12px; flex-wrap: wrap; margin-top: 8px; }
+
+/* ===== P2-C2：首页模型栏（文件/直链/录音/粘贴共用；不可用项 disabled + title 原因） ===== */
+.model-bar {
+  border-bottom: 1px solid var(--rule-ink);
+  padding: 16px 30px 14px;
+  display: flex; flex-wrap: wrap; align-items: center; gap: 10px 22px;
+}
+.model-bar[hidden] { display: none; }
+.model-bar-head { display: flex; align-items: baseline; gap: 12px; flex-wrap: wrap; }
+.model-bar-head .step { font: 500 var(--fs-label)/1 var(--mono); letter-spacing: .16em; color: var(--seal); }
+.model-bar-head .hint { margin: 0; }
+.model-picks { display: flex; align-items: center; gap: 8px; flex-wrap: wrap; }
+.model-picks label { font: 400 var(--fs-sm)/1.4 var(--sans); color: var(--ink-2); }
+.model-picks select {
+  height: 38px; padding: 0 10px; border: 1px solid var(--rule); border-radius: var(--r-field);
+  background: var(--leaf); color: var(--ink); font: 400 13px/1 var(--sans); min-width: 180px; cursor: pointer;
+}
+.model-picks select:disabled { opacity: .55; cursor: not-allowed; }
+.preset-row { display: flex; gap: 6px; flex-wrap: wrap; }
+.preset-btn {
+  border: 1px solid var(--rule); background: transparent; color: var(--ink-2);
+  border-radius: 999px; padding: 5px 12px; font: 400 var(--fs-label)/1.2 var(--sans); cursor: pointer;
+}
+.preset-btn:hover:not(:disabled) { border-color: var(--ink); color: var(--ink); }
+.preset-btn.on { border-color: var(--seal); color: var(--seal); }
+.preset-btn:disabled { opacity: .45; cursor: not-allowed; text-decoration: line-through; }
+.model-estimate { margin: 0; font: 400 var(--fs-sm)/1.4 var(--mono); color: var(--ink-2); }
+.model-estimate::before { content: "◷ "; color: var(--seal); }
+@media (max-width: 720px) {
+  .model-bar { padding: 14px 12px; }
+  .model-picks select { min-width: 0; width: 100%; }
+  .model-picks { width: 100%; }
+}

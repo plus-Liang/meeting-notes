@@ -1,5 +1,9 @@
 package com.meetingnotes.web;
 
+import com.fasterxml.jackson.databind.annotation.JsonSerialize;
+import com.meetingnotes.model.MoneySerializer;
+
+import java.math.BigDecimal;
 import java.time.OffsetDateTime;
 import java.util.List;
 import java.util.Map;
@@ -32,6 +36,14 @@ import java.util.Map;
  * （T4.95/C3 第 19 键，task.attempts 原值，非负整数、失败/崩溃每次 +1）；
  * {@code slice_done}/{@code slice_total} 为分段转写进度（T4.115 第 20/21 键）：仅 RUNNING 且
  * slice_total >= 2 时有值（单片段不显示进度），其余状态恒 null（V18 迁移终态清列）。
+ *
+ * <p><b>P2-C2（末尾只增 6 键）</b>：{@code asr_model}/{@code llm_model} 为任务创建时锁定的模型
+ * （{@code provider/model} 标识；{@code llm_model=null} = 纯离线）；{@code model_selection} 为
+ * 选型快照摘要（source=user/preset/default、preset_id、selected_at、三项单价）——旧任务无快照为 null；
+ * {@code cost_cny} 为本任务 {@code usage_record.amount_cny} 之和（8 位小数，null=尚无费用）；
+ * {@code cost_state}：{@code "pending"}=任务未 DONE 或没有任何用量行，{@code "settled"}=DONE 且有用量行；
+ * {@code cost_estimated}：settled 时 = 任一行 estimated（true 表示含估算行），pending 时 null。
+ * 费用口径直接来自 usage_record 的**写入时快照**，不按当前价格重算。
  */
 public record TaskStatusResponse(
         long taskId,
@@ -54,9 +66,28 @@ public record TaskStatusResponse(
         String errorMessage,
         Integer attempts,
         Integer sliceDone,
-        Integer sliceTotal) {
+        Integer sliceTotal,
+        String asrModel,
+        String llmModel,
+        ModelSelectionView modelSelection,
+        @JsonSerialize(using = MoneySerializer.class) BigDecimal costCny,
+        String costState,
+        Boolean costEstimated) {
 
     /** 句子级时间戳元素（T4.35a）：start/end 秒（double），text 去首尾空白后的句子文本。 */
     public record SegmentView(double start, double end, String text) {
+    }
+
+    /**
+     * P2-C2：选型快照的只读摘要（原文在 {@code task.model_selection_snapshot}，一次写入永不更新）。
+     * 单价来自快照当时的 model_catalog 值，不随改价变化；纯离线时 llm 三项为 null。
+     */
+    public record ModelSelectionView(
+            String source,
+            String presetId,
+            OffsetDateTime selectedAt,
+            BigDecimal pricePerAudioHour,
+            BigDecimal priceInPerM,
+            BigDecimal priceOutPerM) {
     }
 }

@@ -3,6 +3,7 @@ package com.meetingnotes.task;
 import com.meetingnotes.upload.AudioDurationProbe;
 import com.meetingnotes.upload.MediaMagic;
 import com.meetingnotes.common.ApiException;
+import com.meetingnotes.model.TaskModelSelection;
 import com.meetingnotes.storage.StorageGuard;
 import com.meetingnotes.common.UserContext;
 import com.meetingnotes.common.TaskCreatedResponse;
@@ -103,6 +104,11 @@ public class TaskService {
 
     /** 音频上传（T3.9 起带可选 template；T4.99 起带可选 language：null=部署级，校验见 normalizeLanguage）。 */
     public TaskCreatedResponse createUpload(MultipartFile file, String template, String language) throws IOException {
+        return createUpload(file, template, language, null);
+    }
+
+    /** P2-C2：可选模型选型（null=旧调用方，行为一字不变）；三列与任务行同一事务写入。 */
+    public TaskCreatedResponse createUpload(MultipartFile file, String template, String language, TaskModelSelection selection) throws IOException {
         String lang = normalizeLanguage(language);
         if (file == null || file.isEmpty()) {
             throw new ApiException(400, "INVALID_MEDIA", "multipart 字段 file 缺失或为空文件");
@@ -168,6 +174,8 @@ public class TaskService {
                 // （newId == null）不写——旧任务保留自己的模板。
                 jdbc.update("INSERT INTO task_result (task_id, template) VALUES (?, ?)",
                         newId, resolution.template());
+                // P2-C2：本任务模型选型/快照（与任务行同一事务；目录匹配不到时 apply 为 no-op）
+                TaskModelSelection.apply(jdbc, newId, selection);
                 // 5) 配额（N8）：只在"本请求确实新建了任务"时消费；429 抛出 → 事务回滚
                 int minutes = (int) Math.max(1, Math.ceil(durationSec / 60.0));
                 quotaService.consume(UserContext.current(), minutes);
