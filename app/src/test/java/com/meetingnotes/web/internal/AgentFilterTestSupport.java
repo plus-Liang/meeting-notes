@@ -9,6 +9,7 @@ import com.meetingnotes.config.AgentInternalProperties;
 import org.junit.jupiter.api.AfterEach;
 import org.junit.jupiter.api.BeforeEach;
 import org.mockito.Mockito;
+import org.springframework.http.MediaType;
 import org.springframework.test.web.servlet.MockMvc;
 import org.springframework.test.web.servlet.request.MockHttpServletRequestBuilder;
 import org.springframework.test.web.servlet.request.RequestPostProcessor;
@@ -18,6 +19,7 @@ import java.time.OffsetDateTime;
 import java.util.List;
 
 import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.get;
+import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.post;
 
 /**
  * P5-C1 过滤器单测的公共夹具：standalone MockMvc（不拉全上下文、不碰 DB）+ 固定的 token/网段/用户。
@@ -36,6 +38,7 @@ abstract class AgentFilterTestSupport {
 
     AgentInternalProperties properties;
     AgentInternalController controller;
+    AgentLlmController llmController;
     ObjectMapper mapper;
     MockMvc mvc;
 
@@ -45,15 +48,16 @@ abstract class AgentFilterTestSupport {
         properties.setToken(TOKEN);
         properties.setAllowedCidrs(List.of("10.0.0.0/8", "172.16.0.0/12", "127.0.0.1"));
         controller = Mockito.mock(AgentInternalController.class);
+        llmController = Mockito.mock(AgentLlmController.class);
         mapper = snakyMapper();
         mvc = MockMvcBuilders.standaloneSetup()
-                .addFilters(new AgentAuthFilter(properties, controller, mapper))
+                .addFilters(new AgentAuthFilter(properties, controller, llmController, mapper))
                 .build();
     }
 
     @AfterEach
     void tearDownBase() {
-        Mockito.reset(controller);
+        Mockito.reset(controller, llmController);
     }
 
     static ObjectMapper snakyMapper() {
@@ -73,6 +77,19 @@ abstract class AgentFilterTestSupport {
 
     static MockHttpServletRequestBuilder authedGet(String uri) {
         return get(uri).header("X-Agent-Token", TOKEN).header("X-User-Id", String.valueOf(USER_ID));
+    }
+
+    static MockHttpServletRequestBuilder authedChat(String body) {
+        return post("/api/v1/internal/agent/chat")
+                .header("X-Agent-Token", TOKEN)
+                .header("X-User-Id", String.valueOf(USER_ID))
+                .contentType(MediaType.APPLICATION_JSON)
+                .content(body);
+    }
+
+    static String chatBody(long userId, long taskId) {
+        return "{\"user_id\":" + userId + ",\"task_id\":" + taskId + ",\"messages\":[{\"role\":\"user\","
+                + "\"content\":\"你好\"}],\"max_tokens\":128,\"temperature\":0.2}";
     }
 
     static OffsetDateTime time() {
