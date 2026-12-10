@@ -3,6 +3,8 @@ package com.meetingnotes.task;
 import com.fasterxml.jackson.databind.JsonNode;
 import com.fasterxml.jackson.databind.ObjectMapper;
 import com.meetingnotes.common.ApiException;
+import com.meetingnotes.key.ByokUnavailableException;
+import com.meetingnotes.key.UserKeyModelProvider;
 import com.meetingnotes.usage.CatalogRow;
 import com.meetingnotes.usage.ModelCatalogRepository;
 import com.meetingnotes.usage.Pricing;
@@ -68,10 +70,18 @@ class QuizServiceTest {
     @Mock
     private ChatModel chatModel;
     @Mock
+    private ChatModel userModel;
+    @Mock
+    private com.meetingnotes.key.UserKeyModelProvider byok;
+    @Mock
     private ModelCatalogRepository catalog;
 
     private QuizService service(boolean offlineMode) {
-        return new QuizService(jdbc, provider, catalog, offlineMode);
+        return new QuizService(jdbc, provider, catalog, offlineMode, null);
+    }
+
+    private QuizService service(boolean offlineMode, com.meetingnotes.key.UserKeyModelProvider byokProvider) {
+        return new QuizService(jdbc, provider, catalog, offlineMode, byokProvider);
     }
 
     private void stubTask(String status, String llmModel) {
@@ -223,6 +233,67 @@ class QuizServiceTest {
         assertEquals(503, e.getStatus());
         assertEquals(QuizService.BAD_OUTPUT_MESSAGE, e.getMessage());
         verify(jdbc, never()).update(contains("UPDATE task_result SET quiz"), any(), any());
+    }
+
+    /** 用户 Key 生成自测题：只调用户 Key 模型、usage(source='quiz') 记 user、Scope 请求内关闭。 */
+    @Test
+    void userKeyIsUsedForQuizAndUsageIsUserFunded() {
+        stubTask("DONE", MODEL_SELECTOR);
+        java.util.List<UserKeyModelProvider.Scope> scopes = new java.util.ArrayList<>();
+        when(byok.openForTask(TASK_ID)).thenAnswer(invocation -> {
+            UserKeyModelProvider.Scope scope = new UserKeyModelProvider.Scope(userModel);
+            scopes.add(scope);
+            return scope;
+        });
+        when(userModel.call(any(Prompt.class))).thenReturn(response(THREE_QUESTIONS, 120, 60));
+        when(catalog.load("llm")).thenReturn(List.of(PRO));
+
+        QuizService.QuizResponse response = service(false, byok).generate(USER_ID, TASK_ID);
+
+        assertEquals(3, response.questions().size());
+        verify(userModel).call(any(Prompt.class));
+        verify(provider, never()).getIfAvailable(); // 有 Key 仍调平台模型是反例
+        BigDecimal unitsIn = BigDecimal.valueOf(120);
+        BigDecimal unitsOut = BigDecimal.valueOf(60);
+        BigDecimal priceIn = Pricing.llmUnitPrice(PRO.priceInPerM());
+        BigDecimal priceOut = Pricing.llmUnitPrice(PRO.priceOutPerM());
+        verify(jdbc).update(contains("INSERT INTO usage_record"),
+                eq(TASK_ID), eq(USER_ID), eq("deepseek"), eq("deepseek-v4-pro"), eq("llm"),
+                eq(unitsIn), eq(unitsOut), eq(priceIn), eq(priceOut),
+                eq(Pricing.amount(unitsIn, priceIn, unitsOut, priceOut)),
+                eq("user"), eq(false), eq("quiz"));
+        assertThrows(IllegalStateException.class, scopes.get(0)::model, "Scope 必须在请求内关闭");
+    }
+
+    /** 用户 Key 调用失败 → 503 BYOK_UNAVAILABLE（固定码），不回退平台 Key、不记账、不覆盖 quiz。 */
+    @Test
+    void userKeyFailureReturns503ByokUnavailableWithoutPlatformFallback() {
+        stubTask("DONE", MODEL_SELECTOR);
+        when(byok.openForTask(TASK_ID))
+                .thenAnswer(invocation -> new UserKeyModelProvider.Scope(userModel));
+        when(userModel.call(any(Prompt.class))).thenThrow(new RuntimeException("401 Unauthorized"));
+
+        ByokUnavailableException e = assertThrows(ByokUnavailableException.class,
+                () -> service(false, byok).generate(USER_ID, TASK_ID));
+
+        assertEquals(503, e.getStatus(), "同步入口由 ApiExceptionHandler 出 503（不是 500）");
+        assertEquals(ByokUnavailableException.CODE, e.getCode());
+        verify(provider, never()).getIfAvailable();
+        verify(jdbc, never()).update(contains("INSERT INTO usage_record"), any(), any(), any(), any(), any(),
+                any(), any(), any(), any(), any(), any(), any(), any());
+        verify(jdbc, never()).update(contains("UPDATE task_result SET quiz"), any(), any());
+    }
+
+    /** 解密失败（provider 抛固定异常）→ 503 BYOK_UNAVAILABLE，不冒泡 500。 */
+    @Test
+    void decryptFailureReturns503ByokUnavailable() {
+        stubTask("DONE", MODEL_SELECTOR);
+        when(byok.openForTask(TASK_ID)).thenThrow(new ByokUnavailableException());
+
+        ApiException e = assertThrows(ApiException.class, () -> service(false, byok).generate(USER_ID, TASK_ID));
+
+        assertEquals(503, e.getStatus());
+        assertEquals("BYOK_UNAVAILABLE", e.getCode());
     }
 
     @Test

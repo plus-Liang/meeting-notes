@@ -86,7 +86,7 @@ class StructuringServiceSceneTest {
     private StructuringService newService() {
         AiStructuringRouter router = new AiStructuringRouter(true, false, false, "", probe);
         return new StructuringService(cloudProvider, localProvider, router, new TodoService(), termSource, jdbc,
-                true, 8000);
+                true, 8000, null);
     }
 
     private void stubContext(String scene, String template) {

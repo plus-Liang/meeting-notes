@@ -56,12 +56,13 @@ public class StructuringService {
                               AiStructuringRouter router, TodoService todoService, GlossaryTermSource termSource,
                               JdbcTemplate jdbc,
                               @Value("${app.llm.fallback-extractive:true}") boolean extractiveEnabled,
-                              @Value("${app.ai.long-transcript-chars:8000}") long longTranscriptChars) {
+                              @Value("${app.ai.long-transcript-chars:8000}") long longTranscriptChars,
+                              com.meetingnotes.key.UserKeyModelProvider byok) {
         this.cloudModel = cloudModel; this.localModel = localModel; this.router = router;
         this.todoService = todoService; this.termSource = termSource; this.jdbc = jdbc;
         this.extractiveEnabled = extractiveEnabled; this.longTranscriptChars = longTranscriptChars;
         this.runner = new StructuredModelRunner(cloudModel, localModel, router, this::parse,
-                StructuringService::withGroundedTodos);
+                StructuringService::withGroundedTodos, byok);
         this.sceneRouter = new SceneTemplateRouter(jdbc, mapper);
     }
     /** @return true = 结果已写入 task_result；false = 空 transcript 跳过或降级链耗尽（字段一起留空，任务仍 DONE） */

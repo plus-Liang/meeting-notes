@@ -1,11 +1,15 @@
 package com.meetingnotes.scene;
 
+import com.meetingnotes.key.ByokUnavailableException;
+import com.meetingnotes.key.UserKeyModelProvider;
 import com.meetingnotes.usage.CatalogRow;
 import com.meetingnotes.usage.ModelCatalogRepository;
 import com.meetingnotes.usage.Pricing;
 import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
 import org.springframework.ai.chat.model.ChatModel;
+import org.springframework.ai.chat.model.ChatResponse;
+import org.springframework.ai.chat.prompt.Prompt;
 import org.springframework.beans.factory.ObjectProvider;
 import org.springframework.beans.factory.annotation.Qualifier;
 import org.springframework.beans.factory.annotation.Value;
@@ -21,12 +25,18 @@ import java.util.List;
  * <p>门禁（写死）：
  * <ul>
  *   <li>规则分 ≥ 0.8：直接定场景，**不调 LLM、不记账**；</li>
- *   <li>否则只有「任务选了 LLM（task.llm_model 非空）+ 非离线模式 + 云模型 Bean 存在」才调一次分类；
- *       空 Key / OFFLINE_MODE=true / task.llm_model=NULL 一律不调，规则分不足直接 generic（confidence 取规则分）；</li>
+ *   <li>否则只有「任务选了 LLM（task.llm_model 非空）+ 非离线模式 + 云模型 Bean 存在（或 BYOK 路由可用）」
+ *       才调一次分类；空 Key / OFFLINE_MODE=true / task.llm_model=NULL 一律不调，规则分不足直接 generic
+ *       （confidence 取规则分）；</li>
  *   <li>调了 LLM 就记一条 {@code usage_record(kind='llm', source='scene')}，单价/金额走 P1 的
  *       {@link Pricing} 口径与 model_catalog 快照——**不写进** worker 的任务计量行，避免重复计费；</li>
  *   <li>任何异常只 WARN 并返回 false：任务照常完成，scene 留 NULL（前端兜底「通用」）。</li>
  * </ul>
+ *
+ * <p><b>P4-C3b BYOK</b>：分类前按 task 归属查用户是否对 deepseek 有 active Key——有就**只**用用户 Key 分类
+ * （模型名仍是 task.llm_model 的 bare 名），该行 {@code funded_by='user'}；用户 Key 调用失败/解密失败 →
+ * 抛 {@link ByokUnavailableException}（任务按 {@code BYOK_UNAVAILABLE} 失败），**绝不静默回退平台 Key**，
+ * 也不把异常吞成 generic。没有 active Key 时保持平台 Key + {@code funded_by='platform'}（原行为）。
  *
  * <p>为什么不复用 {@code UsageMeter}：它是 worker 任务级累加器，会把分类 token 合并进
  * {@code source='task'} 的结构化行，导致「场景分类费用」在对账时不可见，也破坏 D-269 的独立记账口径。
@@ -53,15 +63,18 @@ public class SceneRecognitionService {
     private final ModelCatalogRepository catalog;
     private final SceneLlmClassifier classifier;
     private final boolean offlineMode;
+    private final UserKeyModelProvider byok; // null = 单测直调，恒平台路径
 
     public SceneRecognitionService(JdbcTemplate jdbc,
                                    @Qualifier("openAiChatModel") ObjectProvider<ChatModel> cloudModel,
                                    ModelCatalogRepository catalog,
-                                   @Value("${app.offline-mode:true}") boolean offlineMode) {
+                                   @Value("${app.offline-mode:true}") boolean offlineMode,
+                                   UserKeyModelProvider byok) {
         this.jdbc = jdbc;
         this.cloudModel = cloudModel;
         this.catalog = catalog;
         this.offlineMode = offlineMode;
+        this.byok = byok;
         this.classifier = new SceneLlmClassifier(cloudModel);
     }
 
@@ -69,6 +82,7 @@ public class SceneRecognitionService {
      * 识别并落库。返回 false = 未写（任务行不存在/异常），调用方不得据此让任务失败。
      *
      * @param transcript 转写全文（PASTE 任务同样适用）
+     * @throws ByokUnavailableException 用户 Key 分类失败/解密失败（任务按 BYOK_UNAVAILABLE 失败，不吞）
      */
     public boolean recognize(long taskId, String transcript) {
         try {
@@ -81,11 +95,9 @@ public class SceneRecognitionService {
             boolean llmCalled = false;
             SceneDecision llmDecision = null;
             if (rules.confidence() < SceneDecision.DIRECT_THRESHOLD && canCallLlm(task)) {
-                SceneLlmClassifier.Outcome outcome = classifier.classify(
-                        task.llmModel(), transcript, task.durationSec());
+                SceneLlmClassifier.Outcome outcome = classifyAndRecord(taskId, task, transcript);
                 if (outcome != null) {
                     llmCalled = true;
-                    recordUsage(taskId, task, task.llmModel(), outcome);
                     llmDecision = outcome.decision();
                 }
             }
@@ -94,15 +106,47 @@ public class SceneRecognitionService {
             log.info("场景识别：task={} → {}（{}%，来源：{}，依据：{}）", taskId, decision.scene().code(),
                     decision.confidence(), llmCalled ? "规则+LLM" : "规则", decision.reason());
             return true;
+        } catch (ByokUnavailableException e) {
+            throw e; // P4-C3b：用户 Key 硬失败，任务按 BYOK_UNAVAILABLE 失败（不降级、不回退平台）
         } catch (RuntimeException e) {
             log.warn("场景识别失败（不影响任务完成）：task={}，{}", taskId, e.toString());
             return false;
         }
     }
 
-    /** 离线/空 Key/纯离线任务一律不发起分类调用（规则分不足 → generic）。 */
+    /**
+     * 一次分类调用 + 记账：有 active 用户 Key 时只走用户 Key（Scope 用完即关，不跨请求）；
+     * 用户 Key 调用异常 → BYOK_UNAVAILABLE；无 Key → 平台 Key + funded_by=platform。
+     */
+    private SceneLlmClassifier.Outcome classifyAndRecord(long taskId, TaskSceneRow task, String transcript) {
+        try (UserKeyModelProvider.Scope user = byok == null ? null : byok.openForTask(taskId)) {
+            ChatModel userModel = user == null ? null : user.model();
+            if (userModel != null) {
+                // 分类器内部会吞异常（旁路语义），用捕获包装区分「Call 失败」与「输出不可用」
+                FailureCapturingModel capture = new FailureCapturingModel(userModel);
+                SceneLlmClassifier.Outcome outcome = new SceneLlmClassifier(new SingleModelProvider(capture))
+                        .classify(task.llmModel(), transcript, task.durationSec());
+                if (capture.failure() != null) {
+                    log.warn("用户 Key 场景分类调用失败（不回退平台 Key，任务按 BYOK_UNAVAILABLE 失败）：task={}，{}",
+                            taskId, capture.failure().getClass().getSimpleName());
+                    throw new ByokUnavailableException();
+                }
+                if (outcome != null) {
+                    recordUsage(taskId, task, task.llmModel(), outcome, true);
+                }
+                return outcome;
+            }
+            SceneLlmClassifier.Outcome outcome = classifier.classify(task.llmModel(), transcript, task.durationSec());
+            if (outcome != null) {
+                recordUsage(taskId, task, task.llmModel(), outcome, false);
+            }
+            return outcome;
+        }
+    }
+
+    /** 离线/空 Key/纯离线任务一律不发起分类调用（规则分不足 → generic）；BYOK 可用时不依赖平台 Bean。 */
     private boolean canCallLlm(TaskSceneRow task) {
-        return !offlineMode && task.llmModel() != null && cloudModel.getIfAvailable() != null;
+        return !offlineMode && task.llmModel() != null && (byok != null || cloudModel.getIfAvailable() != null);
     }
 
     private TaskSceneRow loadTask(long taskId) {
@@ -116,7 +160,7 @@ public class SceneRecognitionService {
 
     /** 记一条 source='scene' 的分类用量；目录缺行/写库失败只 WARN（记账是旁路）。 */
     private void recordUsage(long taskId, TaskSceneRow task, String modelSelector,
-                             SceneLlmClassifier.Outcome outcome) {
+                             SceneLlmClassifier.Outcome outcome, boolean userFunded) {
         CatalogRow row = findLlmRow(modelSelector);
         if (row == null || !row.hasLlmPrice()) {
             log.warn("场景分类用量未记账：model_catalog 找不到 llm 行或缺少单价（selector={}，task 用户 {}）",
@@ -131,9 +175,11 @@ public class SceneRecognitionService {
         try {
             jdbc.update(INSERT_SCENE_USAGE,
                     taskId, task.userId(), row.provider(), row.model(), "llm",
-                    unitsIn, unitsOut, priceIn, priceOut, amount, "platform", outcome.estimated(), "scene");
-            log.info("场景分类用量已记账：provider/model={}/{}，{}+{} tok，{} 元（estimated={}）",
-                    row.provider(), row.model(), unitsIn, unitsOut, amount, outcome.estimated());
+                    unitsIn, unitsOut, priceIn, priceOut, amount, userFunded ? "user" : "platform",
+                    outcome.estimated(), "scene");
+            log.info("场景分类用量已记账：provider/model={}/{}，{}+{} tok，{} 元（funded_by={}，estimated={}）",
+                    row.provider(), row.model(), unitsIn, unitsOut, amount,
+                    userFunded ? "user" : "platform", outcome.estimated());
         } catch (RuntimeException e) {
             log.warn("场景分类 usage_record 写入失败（不影响任务）：{}", e.toString());
         }
@@ -162,5 +208,43 @@ public class SceneRecognitionService {
         }
         String trimmed = value.trim();
         return trimmed.isEmpty() ? null : trimmed;
+    }
+
+    /** 单个模型的 ObjectProvider 适配（{@link SceneLlmClassifier} 的构造契约）；不缓存、不跨请求。 */
+    private record SingleModelProvider(ChatModel model) implements ObjectProvider<ChatModel> {
+        @Override public ChatModel getObject(Object... args) { return model; }
+        @Override public ChatModel getIfAvailable() { return model; }
+        @Override public ChatModel getIfUnique() { return model; }
+        @Override public ChatModel getObject() { return model; }
+    }
+
+    /** 捕获模型异常：分类器内部会吞异常，外层据此判定「用户 Key 调用失败」并让任务失败。 */
+    private static final class FailureCapturingModel implements ChatModel {
+
+        private final ChatModel delegate;
+        private RuntimeException failure;
+
+        FailureCapturingModel(ChatModel delegate) {
+            this.delegate = delegate;
+        }
+
+        RuntimeException failure() {
+            return failure;
+        }
+
+        @Override
+        public ChatResponse call(Prompt prompt) {
+            try {
+                return delegate.call(prompt);
+            } catch (RuntimeException e) {
+                failure = e;
+                throw e;
+            }
+        }
+
+        @Override
+        public reactor.core.publisher.Flux<ChatResponse> stream(Prompt prompt) {
+            return delegate.stream(prompt);
+        }
     }
 }

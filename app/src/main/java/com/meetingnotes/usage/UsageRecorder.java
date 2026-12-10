@@ -21,7 +21,10 @@ import java.util.Map;
  *   <li>LLM：units_in/out = prompt/completion tokens，单价 = catalog 的每百万 token 价 /1e6；
  *       **P2-C3 起行里的 model 用实际调用的模型**（{@code UsageSnapshot.llmModel}，降级后即 flash），
  *       单价按该行取，账单不按任务快照的 pro 价；</li>
- *   <li>funded_by 恒 platform（BYOK 在 P4）；estimated 只由 LLM 估算状态决定，ASR 秒数是实测值。</li>
+ *   <li>funded_by：ASR 行恒 {@code platform}（本地 ASR 平台承担）；LLM 行 P4-C3b 起按
+ *       {@code UsageSnapshot.userFunded()}——用用户自带 Key → {@code user}（金额照记、平台成本/预算排除），
+ *       否则 {@code platform}；零 LLM 调用占位行恒 {@code platform}。estimated 只由 LLM 估算状态决定，
+ *       ASR 秒数是实测值。</li>
  * </ul>
  *
  * <p><b>P2-C3 纯离线/零调用</b>：{@code llmCalls == 0}（含纯离线任务）仍写一条 llm 行以保持
@@ -146,10 +149,12 @@ public class UsageRecorder {
                 taskId, task.userId(), asr.provider(), asr.model(), "asr",
                 asrUnits, BigDecimal.ZERO, asrUnitPrice, BigDecimal.ZERO, asrAmount, "platform", false,
                 taskId, task.userId(), llm.provider(), llm.model(), "llm",
-                llmUnitsIn, llmUnitsOut, llmPriceIn, llmPriceOut, llmAmount, "platform", llmEstimated);
-        log.info("usage_record 已写入：task={} asr={}s/{}元（{}），llm={}+{}tok/{}元（{}，estimated={}）",
+                llmUnitsIn, llmUnitsOut, llmPriceIn, llmPriceOut, llmAmount,
+                snapshot.userFunded() ? "user" : "platform", llmEstimated);
+        log.info("usage_record 已写入：task={} asr={}s/{}元（{}），llm={}+{}tok/{}元（{}，funded_by={}，estimated={}）",
                 taskId, asrUnits, asrAmount, asr.provider() + "/" + asr.model(),
-                llmUnitsIn, llmUnitsOut, llmAmount, llm.provider() + "/" + llm.model(), llmEstimated);
+                llmUnitsIn, llmUnitsOut, llmAmount, llm.provider() + "/" + llm.model(),
+                snapshot.userFunded() ? "user" : "platform", llmEstimated);
     }
 
     /**

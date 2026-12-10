@@ -95,7 +95,7 @@ class TaskIsolationDbTest {
     @SuppressWarnings("unchecked")
     private QuizService newQuizService() {
         ObjectProvider<ChatModel> provider = Mockito.mock(ObjectProvider.class);
-        return new QuizService(jdbc, provider, Mockito.mock(ModelCatalogRepository.class), true);
+        return new QuizService(jdbc, provider, Mockito.mock(ModelCatalogRepository.class), true, null);
     }
 
     /* ---------------- 列表 ---------------- */

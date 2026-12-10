@@ -2,6 +2,8 @@ package com.meetingnotes.task;
 
 import com.meetingnotes.ai.QuizPrompts;
 import com.meetingnotes.common.ApiException;
+import com.meetingnotes.key.ByokUnavailableException;
+import com.meetingnotes.key.UserKeyModelProvider;
 import com.meetingnotes.usage.CatalogRow;
 import com.meetingnotes.usage.ModelCatalogRepository;
 import com.meetingnotes.usage.Pricing;
@@ -35,6 +37,11 @@ import java.util.List;
  *       {@link Pricing} 与 model_catalog 写入时快照，模型 = 实际请求的 {@code task.llm_model}（不降档、不合并进 source='task'）；</li>
  *   <li>只有解析出 3 道（题干+答案）才写 {@code task_result.quiz}；任何失败路径都不覆盖已有 quiz。</li>
  * </ul>
+ *
+ * <p><b>P4-C3b BYOK</b>：调用前按 task 归属查用户 deepseek active Key——有就**只**用用户 Key 生成
+ * （模型名仍是 task.llm_model 的 bare 名，Scope 用完即关），该行 {@code funded_by='user'}；
+ * 用户 Key 调用失败/解密失败 → 503 {@code BYOK_UNAVAILABLE}（固定文案、无 cause），
+ * **不回退平台 Key**；无 Key 才保持平台 Key + {@code funded_by='platform'}（原行为）。
  *
  * <p>提示词/解析/落库 JSON 组装在 {@link QuizPrompts}（纯函数，便于单测）。
  */
@@ -84,15 +91,18 @@ public class QuizService {
     private final ObjectProvider<ChatModel> cloudModel;
     private final ModelCatalogRepository catalog;
     private final boolean offlineMode;
+    private final UserKeyModelProvider byok; // null = 单测直调，恒平台路径
 
     public QuizService(JdbcTemplate jdbc,
                        @Qualifier("openAiChatModel") ObjectProvider<ChatModel> cloudModel,
                        ModelCatalogRepository catalog,
-                       @Value("${app.offline-mode:true}") boolean offlineMode) {
+                       @Value("${app.offline-mode:true}") boolean offlineMode,
+                       UserKeyModelProvider byok) {
         this.jdbc = jdbc;
         this.cloudModel = cloudModel;
         this.catalog = catalog;
         this.offlineMode = offlineMode;
+        this.byok = byok;
     }
 
     /** 生成并落库；失败抛 {@link ApiException}（调用方据此返回 400/404/409/503）。 */
@@ -111,33 +121,46 @@ public class QuizService {
             throw new ApiException(400, "INVALID_PARAM", "该任务没有可用的转写/摘要内容，无法生成自测题");
         }
         String modelName = bareModel(task.llmModel());
-        ChatModel model = offlineMode ? null : cloudModel.getIfAvailable();
-        if (model == null || modelName.isBlank()) {
+        if (offlineMode) {
             throw new ApiException(503, "MODEL_UNAVAILABLE", UNAVAILABLE_MESSAGE);
         }
-        String promptText = QuizPrompts.build(task.summary(), task.keypoints(), task.sceneOutput(), task.transcript());
-        ChatResponse response;
-        try {
-            response = model.call(new Prompt(promptText, OpenAiChatOptions.builder()
-                    .model(modelName)
-                    .temperature(0.3)
-                    .build()));
-        } catch (RuntimeException e) {
-            log.warn("自测题 LLM 调用失败（model={}，task={}）：{}", modelName, taskId, e.toString());
-            recordUsage(task, taskId, modelName, new Meter(TokenEstimator.estimate(promptText), 0L, true));
-            throw new ApiException(503, "MODEL_UNAVAILABLE", UNAVAILABLE_MESSAGE);
+        // P4-C3b：有 active 用户 Key → 只走用户 Key（一次性作用域，用完即关；失败不回退平台 Key）
+        try (UserKeyModelProvider.Scope user = byok == null ? null : byok.openForTask(taskId)) {
+            ChatModel model = user == null ? cloudModel.getIfAvailable() : user.model();
+            if (model == null || modelName.isBlank()) {
+                throw new ApiException(503, "MODEL_UNAVAILABLE", UNAVAILABLE_MESSAGE);
+            }
+            boolean userFunded = user != null;
+            String promptText = QuizPrompts.build(task.summary(), task.keypoints(), task.sceneOutput(), task.transcript());
+            ChatResponse response;
+            try {
+                response = model.call(new Prompt(promptText, OpenAiChatOptions.builder()
+                        .model(modelName)
+                        .temperature(0.3)
+                        .build()));
+            } catch (RuntimeException e) {
+                if (userFunded) {
+                    log.warn("用户 Key 自测题调用失败（不回退平台 Key，返回 503 BYOK_UNAVAILABLE）：task={}，{}",
+                            taskId, e.getClass().getSimpleName());
+                    throw new ByokUnavailableException();
+                }
+                log.warn("自测题 LLM 调用失败（model={}，task={}）：{}", modelName, taskId, e.toString());
+                recordUsage(task, taskId, modelName, new Meter(TokenEstimator.estimate(promptText), 0L, true), false);
+                throw new ApiException(503, "MODEL_UNAVAILABLE", UNAVAILABLE_MESSAGE);
+            }
+            recordUsage(task, taskId, modelName, meterOf(promptText, response), userFunded);
+            List<QuizPrompts.ParsedQuestion> questions = QuizPrompts.parse(contentOf(response));
+            if (questions.size() < QuizPrompts.QUESTION_COUNT) {
+                log.warn("自测题输出不可用（task={}，有效题 {} 道），保留已有 quiz；原始输出截 200 字：{}",
+                        taskId, questions.size(), abbreviate(contentOf(response)));
+                throw new ApiException(503, "MODEL_UNAVAILABLE", BAD_OUTPUT_MESSAGE);
+            }
+            List<QuizPrompts.ParsedQuestion> selected = questions.subList(0, QuizPrompts.QUESTION_COUNT);
+            jdbc.update(UPDATE_QUIZ, QuizPrompts.toJson(selected), taskId);
+            log.info("自测题已生成：task={}，{} 题，model={}，funded_by={}", taskId, selected.size(), modelName,
+                    userFunded ? "user" : "platform");
+            return new QuizResponse(taskId, toQuestions(selected));
         }
-        recordUsage(task, taskId, modelName, meterOf(promptText, response));
-        List<QuizPrompts.ParsedQuestion> questions = QuizPrompts.parse(contentOf(response));
-        if (questions.size() < QuizPrompts.QUESTION_COUNT) {
-            log.warn("自测题输出不可用（task={}，有效题 {} 道），保留已有 quiz；原始输出截 200 字：{}",
-                    taskId, questions.size(), abbreviate(contentOf(response)));
-            throw new ApiException(503, "MODEL_UNAVAILABLE", BAD_OUTPUT_MESSAGE);
-        }
-        List<QuizPrompts.ParsedQuestion> selected = questions.subList(0, QuizPrompts.QUESTION_COUNT);
-        jdbc.update(UPDATE_QUIZ, QuizPrompts.toJson(selected), taskId);
-        log.info("自测题已生成：task={}，{} 题，model={}", taskId, selected.size(), modelName);
-        return new QuizResponse(taskId, toQuestions(selected));
     }
 
     private List<Question> toQuestions(List<QuizPrompts.ParsedQuestion> parsed) {
@@ -168,8 +191,9 @@ public class QuizService {
                 TokenEstimator.estimate(contentOf(response)), true);
     }
 
-    /** 每次调用单独记账：catalog 精确匹配实际模型；缺行/缺单价只 WARN（记账是旁路）。 */
-    private void recordUsage(TaskMaterial task, long taskId, String modelName, Meter meter) {
+    /** 每次调用单独记账：catalog 精确匹配实际模型；缺行/缺单价只 WARN（记账是旁路）。
+     *  funded_by 跟随出资方：用用户自带 Key → user（金额照记、平台成本/预算排除），否则 platform。 */
+    private void recordUsage(TaskMaterial task, long taskId, String modelName, Meter meter, boolean userFunded) {
         CatalogRow row = findLlmRow(modelName);
         if (row == null || !row.hasLlmPrice()) {
             log.warn("自测题用量未记账：model_catalog 找不到 llm 行或缺少单价（model={}，task={}）", modelName, taskId);
@@ -183,9 +207,11 @@ public class QuizService {
         try {
             jdbc.update(INSERT_QUIZ_USAGE,
                     taskId, task.userId(), row.provider(), row.model(), "llm",
-                    unitsIn, unitsOut, priceIn, priceOut, amount, "platform", meter.estimated(), "quiz");
-            log.info("自测题用量已记账：provider/model={}/{}，{}+{} tok，{} 元（estimated={}）",
-                    row.provider(), row.model(), unitsIn, unitsOut, amount, meter.estimated());
+                    unitsIn, unitsOut, priceIn, priceOut, amount, userFunded ? "user" : "platform",
+                    meter.estimated(), "quiz");
+            log.info("自测题用量已记账：provider/model={}/{}，{}+{} tok，{} 元（funded_by={}，estimated={}）",
+                    row.provider(), row.model(), unitsIn, unitsOut, amount,
+                    userFunded ? "user" : "platform", meter.estimated());
         } catch (RuntimeException e) {
             log.warn("自测题 usage_record 写入失败（不影响生成结果）：{}", e.toString());
         }

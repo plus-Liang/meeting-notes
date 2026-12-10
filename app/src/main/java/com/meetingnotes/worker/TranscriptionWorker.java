@@ -225,7 +225,6 @@ public class TranscriptionWorker implements SmartLifecycle {
         try { jdbc.update("UPDATE task SET slice_done = ?, slice_total = ? WHERE id = ? AND status = 'RUNNING'", done, total, taskId); }
         catch (RuntimeException e) { log.warn("任务 {} 分段进度写库失败（done={}/{}），不影响转写", taskId, done, total, e); }
     }
-
     /** 结果收口（F-1/T3.2，D-069）：transcript+segments → 结构化 → 标点 → 最后置 DONE；segments 与 transcript 同一语句写入（T4.35a，无音频/PASTE 传 null）；T4.102 置 DONE 同时清 error_code；T4.115 清分段进度。 */
     void finalizeResult(long taskId, String text,
                         java.util.List<com.meetingnotes.asr.AsrResponseParser.Segment> segments) {
@@ -254,17 +253,18 @@ public class TranscriptionWorker implements SmartLifecycle {
                 segments == null ? "null" : segments.size() + " 段");
     }
 
-    /** AI 单步兜底：异常只 WARN 不上抛（D-068，失败不阻塞任务完成），返回步骤是否成功。 */
+    /** AI 单步兜底：异常只 WARN 不上抛（D-068，失败不阻塞任务完成），返回步骤是否成功；P4-C3b：用户 Key 不可用是任务级硬失败（不回退平台 Key），原样上抛交 markFailure。 */
     private boolean runAiStep(String name, Callable<Boolean> step) {
         try { return Boolean.TRUE.equals(step.call()); }
+        catch (com.meetingnotes.key.ByokUnavailableException e) { throw e; }
         catch (Exception e) { log.warn("{}生成异常（不影响任务完成）", name, e); return false; }
     }
 
     /** 失败兜底：不永久卡 RUNNING。重试未耗尽 → RETRYING + next_retry_at（到期 RetryDueSweeper 抢占入队）；耗尽 → DEAD + dead_letter。 */
     private void markFailure(long taskId, Exception cause) {
-        String code = cause instanceof ProcessingException pe ? pe.code : "UNKNOWN_ERROR";
-        /* T4.99/C6：reason 是用户可见文案——ProcessingException 已是脱敏人话；裸异常原文只进日志（:128 已带堆栈） */
-        String reason = cause instanceof ProcessingException
+        String code = cause instanceof ProcessingException pe ? pe.code : cause instanceof com.meetingnotes.key.ByokUnavailableException ? com.meetingnotes.key.ByokUnavailableException.CODE : "UNKNOWN_ERROR";
+        /* T4.99/C6：reason 是用户可见文案——ProcessingException / BYOK 固定文案已是脱敏人话；裸异常原文只进日志（:128 已带堆栈） */
+        String reason = cause instanceof ProcessingException || cause instanceof com.meetingnotes.key.ByokUnavailableException
                 ? WorkerSupport.abbreviate(cause.getMessage())
                 : "处理过程发生异常，请重试或联系管理员（详见服务端日志）";
         try {
