@@ -1,6 +1,7 @@
 package com.meetingnotes.task;
 
 import com.meetingnotes.common.ApiException;
+import com.meetingnotes.quota.QuotaGuard;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.api.extension.ExtendWith;
 import org.mockito.Mock;
@@ -42,6 +43,9 @@ class TaskRequeueSupportTest {
     private com.meetingnotes.worker.StalePendingQueries stalePendingQueries;
     @Mock
     private QuotaService quotaService;
+    /** P4-C3/D-294：复活前的免费额度/预算预检。 */
+    @Mock
+    private QuotaGuard quotaGuard;
     @Mock
     private DeadTaskRecorder deadTaskRecorder;
     @Mock
@@ -56,14 +60,16 @@ class TaskRequeueSupportTest {
     }
 
     private TaskRequeueSupport newSupport() {
-        return new TaskRequeueSupport(jdbc, queuePublisher, stalePendingQueries, quotaService, deadTaskRecorder, tx);
+        return new TaskRequeueSupport(jdbc, queuePublisher, stalePendingQueries, quotaService, quotaGuard,
+                deadTaskRecorder, tx);
     }
 
-    private void stubReviveRow(long id, long userId, int durationSec) throws Exception {
+    private void stubReviveRow(long id, long userId, int durationSec, String sourceType) throws Exception {
         java.sql.ResultSet rs = org.mockito.Mockito.mock(java.sql.ResultSet.class);
         when(rs.next()).thenReturn(true);
         when(rs.getLong(1)).thenReturn(userId);
         when(rs.getInt(2)).thenReturn(durationSec);
+        when(rs.getString(3)).thenReturn(sourceType);
         when(jdbc.query(contains("quota_refunded = FALSE"),
                 org.mockito.ArgumentMatchers.<ResultSetExtractor<Object>>any(), eq(id)))
                 .thenAnswer(inv -> ((ResultSetExtractor<Object>) inv.getArgument(1)).extractData(rs));
@@ -72,12 +78,13 @@ class TaskRequeueSupportTest {
     /** T4.87 C4：复活 = 重置 + quota_refunded=FALSE + 重新消费（ceil）+ 清死信 + 重投。 */
     @Test
     void reviveDeadThenPublishReconsumesAndPublishes() throws Exception {
-        stubReviveRow(9L, 1L, 120);
+        stubReviveRow(9L, 1L, 120, "UPLOAD");
         newSupport().reviveDeadThenPublish(9L);
 
         verify(jdbc).query(contains("UPDATE task SET attempts = 0, status = 'PENDING', error_code = NULL"),
                 org.mockito.ArgumentMatchers.<ResultSetExtractor<Object>>any(), eq(9L));
         verify(quotaService).consume(1L, 2);
+        verify(quotaGuard).checkBeforeSubmit(1L, true, 120, 0, null);
         verify(jdbc).update(contains("DELETE FROM dead_letter WHERE task_id = ?"), eq(9L));
         verify(queuePublisher).publish(9L);
         verifyNoMoreInteractions(jdbc);
@@ -87,7 +94,7 @@ class TaskRequeueSupportTest {
      *  （DEAD/dead_letter/退款 的 SQL 断言在 DeadTaskRecorderTest，此处钉委托与 503 契约。） */
     @Test
     void publishFailureRollsBackViaDeadTaskRecorder() throws Exception {
-        stubReviveRow(7L, 1L, 120);
+        stubReviveRow(7L, 1L, 120, "UPLOAD");
         doThrow(new ApiException(503, "QUEUE_UNAVAILABLE", "队列暂不可用，请稍后重试"))
                 .when(queuePublisher).publish(7L);
 
@@ -103,7 +110,7 @@ class TaskRequeueSupportTest {
     /** 入队成功 → 绝不回滚（半复活口径只在失败时存在）。 */
     @Test
     void publishSuccessNeverRollsBack() throws Exception {
-        stubReviveRow(7L, 1L, 120);
+        stubReviveRow(7L, 1L, 120, "UPLOAD");
         newSupport().reviveDeadThenPublishOrRollback(7L);
         verify(queuePublisher).publish(7L);
         verify(deadTaskRecorder, never()).markDead(anyLong(), anyString(), anyString());
@@ -112,7 +119,7 @@ class TaskRequeueSupportTest {
     /** T4.87 C4/C8：复活时配额不足 → 429 上抛、不重投、不清死信（事务回滚 ⇒ 真栈保持 DEAD/refunded=TRUE，A4 验）。 */
     @Test
     void reviveQuotaExceededThrows429AndDoesNotPublish() throws Exception {
-        stubReviveRow(7L, 1L, 120);
+        stubReviveRow(7L, 1L, 120, "UPLOAD");
         doThrow(new ApiException(429, "QUOTA_EXCEEDED", "今日配额已用尽"))
                 .when(quotaService).consume(1L, 2);
 
@@ -126,9 +133,36 @@ class TaskRequeueSupportTest {
     /** T4.87 C8：复活只扣一次（单一实现，不许别处再扣）。 */
     @Test
     void reviveConsumesExactlyOnce() throws Exception {
-        stubReviveRow(9L, 1L, 120);
+        stubReviveRow(9L, 1L, 120, "UPLOAD");
         newSupport().reviveDeadThenPublish(9L);
         verify(quotaService, times(1)).consume(1L, 2);
+    }
+
+    /** P4-C3/D-294：复活前免费额度预检拒绝（429）→ 不碰旧日配额、不重投、不清死信（任务保持 DEAD）。 */
+    @Test
+    void reviveFreeQuotaRejectedBeforeLegacyConsume() throws Exception {
+        stubReviveRow(7L, 1L, 120, "UPLOAD");
+        doThrow(new ApiException(429, "ASR_QUOTA_EXCEEDED", "本月转写已用 120/120 分钟"))
+                .when(quotaGuard).checkBeforeSubmit(eq(1L), eq(true), eq(120L), eq(0L), any());
+
+        ApiException ex = assertThrows(ApiException.class,
+                () -> newSupport().reviveDeadThenPublish(7L));
+
+        assertEquals(429, ex.getStatus());
+        assertEquals("ASR_QUOTA_EXCEEDED", ex.getCode());
+        verify(quotaService, never()).consume(anyLong(), org.mockito.ArgumentMatchers.anyInt());
+        verify(queuePublisher, never()).publish(anyLong());
+        verify(jdbc, never()).update(contains("DELETE FROM dead_letter"), anyLong());
+    }
+
+    /** P4-C3/D-294：PASTE 任务复活传 asrTask=false（只有 Agent/预算维度生效）。 */
+    @Test
+    void revivePasteTaskUsesTextKindFlag() throws Exception {
+        stubReviveRow(7L, 1L, 0, "PASTE");
+
+        newSupport().reviveDeadThenPublish(7L);
+
+        verify(quotaGuard).checkBeforeSubmit(1L, false, 0, 0, null);
     }
 
     /** 幂等命中 PENDING 的重投：publish 一次 + touch 一次（T4.67 S9：防清扫器重复投递），logTag 沿用原文。 */

@@ -115,4 +115,38 @@ class TaskRetryServiceTest {
         assertEquals("QUEUE_UNAVAILABLE", ex.getCode());
         verify(jdbc, never()).update(contains("status = 'DEAD'"), eq(7L));
     }
+
+    /* ---- P4-C3/D-294：复活也过免费额度/预算预检，拒绝项逐条 skipped、其余继续 ---- */
+
+    /** 月转写已满 → 429 的 DEAD 进 skipped(ASR_QUOTA_EXCEEDED)，同批另一个 DEAD 照常复活；整批不失败。 */
+    @Test
+    void quotaRejectedItemIsSkippedAndOthersContinue() {
+        stubStatus(7L, "DEAD");
+        stubStatus(8L, "DEAD");
+        doThrow(new ApiException(429, "ASR_QUOTA_EXCEEDED", "本月转写已用 120/120 分钟"))
+                .when(taskRequeueSupport).reviveDeadThenPublishOrRollback(7L);
+
+        TaskRetryService.RetryOutcome outcome = newService().retry(List.of(7L, 8L));
+
+        assertEquals(List.of(8L), outcome.retried(), "未超限的 DEAD 继续复活");
+        assertEquals(1, outcome.skipped().size());
+        assertEquals(7L, outcome.skipped().get(0).id());
+        assertEquals("ASR_QUOTA_EXCEEDED", outcome.skipped().get(0).reason(), "reason 用错误码");
+        verify(taskRequeueSupport).reviveDeadThenPublishOrRollback(8L);
+    }
+
+    /** 预算超限 → 402 的 DEAD 进 skipped(BUDGET_EXCEEDED)，retried 为空但请求不整体失败。 */
+    @Test
+    void budgetRejectedItemIsSkippedWith402Code() {
+        stubStatus(7L, "DEAD");
+        doThrow(new ApiException(402, "BUDGET_EXCEEDED", "本月平台成本已用 ¥0.02，预算上限 ¥0.01"))
+                .when(taskRequeueSupport).reviveDeadThenPublishOrRollback(7L);
+
+        TaskRetryService.RetryOutcome outcome = newService().retry(List.of(7L));
+
+        assertTrue(outcome.retried().isEmpty());
+        assertEquals(1, outcome.skipped().size());
+        assertEquals(7L, outcome.skipped().get(0).id());
+        assertEquals("BUDGET_EXCEEDED", outcome.skipped().get(0).reason());
+    }
 }

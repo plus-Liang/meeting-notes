@@ -10,6 +10,8 @@ import org.springframework.jdbc.core.ResultSetExtractor;
 import org.springframework.transaction.support.TransactionCallback;
 import org.springframework.transaction.support.TransactionTemplate;
 
+import com.meetingnotes.quota.QuotaGuard;
+
 import java.sql.Date;
 import java.time.LocalDate;
 
@@ -35,6 +37,9 @@ class QuotaServiceTest {
     private JdbcTemplate jdbc;
     @Mock
     private TransactionTemplate tx;
+    /** P4-C3：免费额度/预算预检（五参 consume 才用；四参旧路径不碰它）。 */
+    @Mock
+    private QuotaGuard quotaGuard;
 
     @org.junit.jupiter.api.BeforeEach
     void stubTx() {
@@ -242,5 +247,40 @@ class QuotaServiceTest {
         org.junit.jupiter.api.Assertions.assertEquals(429, e.getStatus());
         org.junit.jupiter.api.Assertions.assertEquals("QUOTA_EXCEEDED", e.getCode());
         org.mockito.Mockito.verifyNoInteractions(jdbc); // 前置判断拦截，不落库
+    }
+
+    /* ---- P4-C3：免费额度/预算预检接在既有日配额消费之前 ---- */
+
+    /** 预检拒绝（429 ASR_QUOTA_EXCEEDED）时不得再碰旧配额 SQL：先拦后扣，不留半套账。 */
+    @Test
+    void p4c3PrecheckRejectsBeforeLegacyQuotaSql() {
+        com.meetingnotes.common.ApiException rejected =
+                new com.meetingnotes.common.ApiException(429, "ASR_QUOTA_EXCEEDED", "本月转写已用 120/120 分钟");
+        org.mockito.Mockito.doThrow(rejected).when(quotaGuard)
+                .checkBeforeSubmit(eq(1L), eq(true), eq(120L), eq(0L), any());
+        QuotaService service = new QuotaService(jdbc, 120, 50, tx, quotaGuard);
+
+        com.meetingnotes.common.ApiException e = org.junit.jupiter.api.Assertions.assertThrows(
+                com.meetingnotes.common.ApiException.class, () -> service.consume(1L, 2, 120, 0, null));
+
+        org.junit.jupiter.api.Assertions.assertEquals("ASR_QUOTA_EXCEEDED", e.getCode());
+        org.mockito.Mockito.verifyNoInteractions(jdbc);
+    }
+
+    /** PASTE（minutes=0）传给预检的是 textChars 且 asrTask=false；预检放行后仍走旧配额消费（+1 任务）。 */
+    @Test
+    void p4c3PrecheckSeesPasteAsTextTaskAndLegacyInsertRuns() throws Exception {
+        java.sql.ResultSet qrs = org.mockito.Mockito.mock(java.sql.ResultSet.class);
+        when(qrs.next()).thenReturn(true);
+        when(qrs.getLong(1)).thenReturn(0L);
+        when(qrs.getLong(2)).thenReturn(1L);
+        when(jdbc.query(contains("INSERT INTO quota"),
+                ArgumentMatchers.<ResultSetExtractor<Object>>any(), eq(1L), eq(0), eq(0), eq(120L), eq(50L)))
+                .thenAnswer(inv -> ((ResultSetExtractor<Object>) inv.getArgument(1)).extractData(qrs));
+        QuotaService service = new QuotaService(jdbc, 120, 50, tx, quotaGuard);
+
+        service.consume(1L, 0, 0, 123, null);
+
+        verify(quotaGuard).checkBeforeSubmit(1L, false, 0, 123, null);
     }
 }

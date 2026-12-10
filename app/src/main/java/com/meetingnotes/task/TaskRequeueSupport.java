@@ -1,6 +1,7 @@
 package com.meetingnotes.task;
 
 import com.meetingnotes.common.ApiException;
+import com.meetingnotes.quota.QuotaGuard;
 import com.meetingnotes.worker.StalePendingQueries;
 import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
@@ -22,6 +23,15 @@ import org.springframework.transaction.support.TransactionTemplate;
  * </ul>
  * {@link #publishPending(long, String)}：幂等命中 PENDING 的重投；logTag 传各调用方原日志文案
  * （措辞各处不同——"重传/重提"，不统一成一句空话）。
+ *
+ * <p><b>P4-C3/D-294：复活也要过免费额度/预算护栏。</b>DEAD 任务没有 usage_record 行，只走旧
+ * {@link QuotaService}（日配额，默认 0=不限）时，免费档用户可以把失败任务无限重试来绕过
+ * 月 120 分钟 / 月 30 次 / 预算。因此 {@link #reviveDead(long)} 在 {@code RETURNING user_id,
+ * duration_sec, source_type} 之后、旧 {@code quotaService.consume} 之前调用
+ * {@link QuotaGuard#checkBeforeSubmit}（ASR 任务来自 source_type=UPLOAD/LINK；文本 chars 传 0）。
+ * 两者关系：QuotaGuard 是 P4 的套餐额度/预算（按 usage_record 聚合，预检不预占）；旧 QuotaService
+ * 是 T4.115 的日配额（QUOTA_MINUTES_PER_DAY/TASKS_PER_DAY，默认 0=不限），保留不动以免回归。
+ * 预检与复活在同一事务内：拒绝 → 429/402 上抛 → 整段回滚，任务保持 DEAD、死信不变。
  */
 @Component
 public class TaskRequeueSupport {
@@ -32,38 +42,56 @@ public class TaskRequeueSupport {
     private final QueuePublisher queuePublisher;
     private final StalePendingQueries stalePendingQueries;
     private final QuotaService quotaService;
+    private final QuotaGuard quotaGuard;
     private final DeadTaskRecorder deadTaskRecorder;
     private final TransactionTemplate transactionTemplate;
 
     public TaskRequeueSupport(JdbcTemplate jdbc, QueuePublisher queuePublisher,
                               StalePendingQueries stalePendingQueries, QuotaService quotaService,
-                              DeadTaskRecorder deadTaskRecorder, TransactionTemplate transactionTemplate) {
+                              QuotaGuard quotaGuard, DeadTaskRecorder deadTaskRecorder,
+                              TransactionTemplate transactionTemplate) {
         this.jdbc = jdbc;
         this.queuePublisher = queuePublisher;
         this.stalePendingQueries = stalePendingQueries;
         this.quotaService = quotaService;
+        this.quotaGuard = quotaGuard;
         this.deadTaskRecorder = deadTaskRecorder;
         this.transactionTemplate = transactionTemplate;
     }
 
-    /** T4.87 C4：DEAD 复活 = 单事务「重置 + quota_refunded=FALSE + 重新消费 + 清死信」。
-     *  重新消费与创建同口径（ceil 分钟 + 1 次）；超限 429 上抛 ⇒ 事务回滚 ⇒ 任务保持 DEAD/refunded=TRUE
-     *  （堵「失败退款 → 免费重试」漏洞）。RETURNING 拿 user_id/duration_sec 供消费。 */
+    /** T4.87 C4：DEAD 复活 = 单事务「重置 + quota_refunded=FALSE + P4-C3 预检 + 重新消费 + 清死信」。
+     *  预检/重新消费与创建同口径（预检先看月度/预算，旧日配额再 ceil 分钟 + 1 次）；超限 429/402 上抛
+     *  ⇒ 事务回滚 ⇒ 任务保持 DEAD/refunded=TRUE（堵「失败退款 → 免费重试」和「重试绕过月额度」两个洞）。
+     *  RETURNING 拿 user_id/duration_sec/source_type 供预检与消费。 */
     private void reviveDead(long id) {
         transactionTemplate.executeWithoutResult(status -> {
-            long[] row = jdbc.query("""
+            ReviveRow row = jdbc.query("""
                     UPDATE task SET attempts = 0, status = 'PENDING', error_code = NULL,
                            quota_refunded = FALSE, updated_at = now()
                     WHERE id = ?
-                    RETURNING user_id, duration_sec
+                    RETURNING user_id, duration_sec, source_type
                     """,
-                    rs -> rs.next() ? new long[]{rs.getLong(1), rs.getInt(2)} : null, id);
+                    rs -> rs.next()
+                            ? new ReviveRow(rs.getLong(1), rs.getInt(2), rs.getString(3))
+                            : null, id);
             if (row == null) {
                 throw new ApiException(404, "TASK_NOT_FOUND", "任务不存在");
             }
-            quotaService.consume(row[0], QuotaService.ceilMinutes((int) row[1]));
+            // P4-C3/D-294：先过免费额度/预算（预检不是预占；并发窗口见 QuotaGuard 类注释），再走旧日配额
+            quotaGuard.checkBeforeSubmit(row.userId(), isAsrTask(row.sourceType()),
+                    Math.max(0, row.durationSec()), 0, null);
+            quotaService.consume(row.userId(), QuotaService.ceilMinutes(row.durationSec()));
             jdbc.update("DELETE FROM dead_letter WHERE task_id = ?", id);
         });
+    }
+
+    /** 任务来源是否为 ASR 任务（UPLOAD/LINK；PASTE、批量字幕源类型也是 PASTE）。 */
+    private static boolean isAsrTask(String sourceType) {
+        return "UPLOAD".equals(sourceType) || "LINK".equals(sourceType);
+    }
+
+    /** 复活事务内需要的最小行（预检 + 旧日配额）。 */
+    private record ReviveRow(long userId, int durationSec, String sourceType) {
     }
 
     /** DEAD 重传/重提复活 + 重投（队头，既有语义）；入队失败 503 上抛——任务停在 PENDING，自愈前提成立。 */

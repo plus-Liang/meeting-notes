@@ -165,7 +165,7 @@ public class TextTaskService {
                     newId, resolution.template());
             // P2-C2：模型选型/快照与任务行同一事务（目录匹配不到时 no-op）
             TaskModelSelection.apply(jdbc, newId, selection);
-            quotaService.consume(UserContext.current(), 0);
+            quotaService.consume(UserContext.current(), 0, 0, text.length(), selection);
             try {
                 s3.putObject(PutObjectRequest.builder().bucket(bucket).key(objectKey(newId)).build(),
                         RequestBody.fromBytes(bytes));

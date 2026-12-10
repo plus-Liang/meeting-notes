@@ -178,7 +178,7 @@ public class TaskService {
                 TaskModelSelection.apply(jdbc, newId, selection);
                 // 5) 配额（N8）：只在"本请求确实新建了任务"时消费；429 抛出 → 事务回滚
                 int minutes = (int) Math.max(1, Math.ceil(durationSec / 60.0));
-                quotaService.consume(UserContext.current(), minutes);
+                quotaService.consume(UserContext.current(), minutes, durationSec, 0, selection);
                 // 6) MinIO（tasks/{taskId}/）→ 回填 source_uri；失败 → 事务回滚，不留无对象的任务
                 String key = "tasks/" + newId + "/" + sanitizeFilename(file.getOriginalFilename(), format);
                 try {
