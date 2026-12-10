@@ -1,0 +1,191 @@
+package com.meetingnotes.web.internal;
+
+import com.fasterxml.jackson.databind.JsonNode;
+import com.fasterxml.jackson.databind.ObjectMapper;
+import com.meetingnotes.common.ApiException;
+import com.meetingnotes.web.KeypointView;
+import com.meetingnotes.web.TodoItemView;
+import org.springframework.jdbc.core.JdbcTemplate;
+import org.springframework.stereotype.Component;
+
+import java.math.BigDecimal;
+import java.time.OffsetDateTime;
+import java.util.List;
+
+/**
+ * P5-C1：A 侧内网只读接口的**查询与装配**层（三个端点：任务元数据 / 结构化结果 / 同场景近邻）。
+ *
+ * <p>为什么不是一个 {@code @RestController}：internal 面必须由**独立鉴权过滤器**把关，且不得改动公开面
+ * （{@code ApiTokenFilter} 与公开端点零改动）。{@link AgentAuthFilter} 在公开 MVC 链之前完成鉴权后
+ * 直接调用本类并渲染 JSON，请求**不会**继续流进公开过滤器与公开 Controller——这样"internal 只认
+ * X-Agent-Token"不依赖任何公开面的放行名单。
+ *
+ * <p>口径（写死）：
+ * <ul>
+ *   <li>所有查询都带 {@code user_id}（D-040），任务不存在/不属于该用户/在回收站 → 404 TASK_NOT_FOUND，
+ *       不泄露存在性；</li>
+ *   <li>元数据字段与公开详情**同名同义**（{@code status/duration_sec/display_name/created_at/
+ *       scene/scene_confidence} 直接取同一列）；结果字段与公开详情的 {@code summary/keypoints/todos/
+ *       scene_output/created_at} 同源同义；</li>
+ *   <li>**绝不返回 transcript 全文**：上面两段 SQL 都不 select transcript/transcript_punctuated；
+ *       siblings 只回 task_id/scene/summary/todos/created_at。</li>
+ * </ul>
+ */
+@Component
+public class AgentInternalController {
+
+    /** siblings 默认条数（卡面：默认 5，合法区间 1..5）。 */
+    static final int DEFAULT_SIBLINGS_LIMIT = 5;
+
+    private final JdbcTemplate jdbc;
+    private final ObjectMapper mapper;
+
+    public AgentInternalController(JdbcTemplate jdbc, ObjectMapper mapper) {
+        this.jdbc = jdbc;
+        this.mapper = mapper;
+    }
+
+    /**
+     * 任务元数据（不含 transcript/Key）。
+     * {@code id} 是卡面字面键（与 {@code task_id} 同值）；{@code task_id} 与公开详情同名，B 侧按公开口径读。
+     */
+    public record TaskMetaView(
+            long taskId,
+            long id,
+            long userId,
+            String status,
+            String scene,
+            Double sceneConfidence,
+            String displayName,
+            Long durationSec,
+            OffsetDateTime createdAt,
+            OffsetDateTime updatedAt) {
+    }
+
+    /** 结构化结果（只回摘要/要点/待办/场景输出，不回 transcript 全文）。 */
+    public record TaskResultView(
+            long taskId,
+            String scene,
+            String summary,
+            List<KeypointView> keypoints,
+            List<TodoItemView> todos,
+            JsonNode sceneOutput,
+            OffsetDateTime createdAt) {
+    }
+
+    /** 同场景近邻（最多摘要 + todos；绝不回 transcript）。 */
+    public record SiblingView(
+            long taskId,
+            String scene,
+            String summary,
+            List<TodoItemView> todos,
+            OffsetDateTime createdAt) {
+    }
+
+    /** X-User-Id 对应用户必须存在；不存在 → 404（与任务不存在同码，不泄露存在性）。 */
+    public void requireUser(long userId) {
+        Integer count = jdbc.queryForObject("SELECT COUNT(*) FROM app_user WHERE id = ?", Integer.class, userId);
+        if (count == null || count == 0) {
+            // 与 TASK_NOT_FOUND 同码同文案：调用方无法区分「用户不存在」与「任务不属于该用户」
+            throw new ApiException(404, "TASK_NOT_FOUND", "任务不存在");
+        }
+    }
+
+    public TaskMetaView task(long taskId, long userId) {
+        List<TaskMetaView> rows = jdbc.query("""
+                SELECT t.id, t.user_id, t.status, t.scene, t.scene_confidence, t.display_name,
+                       t.duration_sec, t.created_at, t.updated_at
+                FROM task t
+                WHERE t.id = ? AND t.user_id = ? AND t.deleted_at IS NULL
+                """,
+                (rs, i) -> {
+                    long durationRaw = rs.getLong("duration_sec");
+                    Long durationSec = rs.wasNull() ? null : durationRaw;
+                    BigDecimal confidence = rs.getBigDecimal("scene_confidence");
+                    long id = rs.getLong("id");
+                    return new TaskMetaView(id, id, rs.getLong("user_id"), rs.getString("status"),
+                            rs.getString("scene"), confidence == null ? null : confidence.doubleValue(),
+                            rs.getString("display_name"), durationSec,
+                            rs.getObject("created_at", OffsetDateTime.class),
+                            rs.getObject("updated_at", OffsetDateTime.class));
+                },
+                taskId, userId);
+        if (rows.isEmpty()) {
+            throw taskNotFound(taskId);
+        }
+        return rows.get(0);
+    }
+
+    public TaskResultView result(long taskId, long userId) {
+        List<TaskResultView> rows = jdbc.query("""
+                SELECT t.id AS task_id, t.scene, r.summary, r.keypoints, r.todos, r.scene_output,
+                       t.created_at
+                FROM task t
+                LEFT JOIN task_result r ON r.task_id = t.id
+                WHERE t.id = ? AND t.user_id = ? AND t.deleted_at IS NULL
+                """,
+                (rs, i) -> new TaskResultView(rs.getLong("task_id"), rs.getString("scene"),
+                        rs.getString("summary"), keypoints(rs.getString("keypoints")),
+                        todos(rs.getString("todos")), jsonOrNull(rs.getString("scene_output")),
+                        rs.getObject("created_at", OffsetDateTime.class)),
+                taskId, userId);
+        if (rows.isEmpty()) {
+            throw taskNotFound(taskId);
+        }
+        return rows.get(0);
+    }
+
+    /**
+     * 同 {@code scene} 的该用户最近 N 条（排除自身，按 created_at desc, id desc）。
+     * 参考任务不存在/不属于该用户 → 404；{@code scene} 为空（旧任务/未识别）→ 空数组（没有"同标签"）。
+     */
+    public List<SiblingView> siblings(long taskId, long userId, int limit) {
+        List<String> scenes = jdbc.query(
+                "SELECT t.scene FROM task t WHERE t.id = ? AND t.user_id = ? AND t.deleted_at IS NULL",
+                (rs, i) -> rs.getString("scene"), taskId, userId);
+        if (scenes.isEmpty()) {
+            throw taskNotFound(taskId);
+        }
+        String scene = scenes.get(0);
+        if (scene == null || scene.isBlank()) {
+            return List.of();
+        }
+        return jdbc.query("""
+                SELECT t.id AS task_id, t.scene, r.summary, r.todos, t.created_at
+                FROM task t
+                LEFT JOIN task_result r ON r.task_id = t.id
+                WHERE t.user_id = ? AND t.deleted_at IS NULL AND t.scene = ? AND t.id <> ?
+                ORDER BY t.created_at DESC, t.id DESC
+                LIMIT ?
+                """,
+                (rs, i) -> new SiblingView(rs.getLong("task_id"), rs.getString("scene"),
+                        rs.getString("summary"), todos(rs.getString("todos")),
+                        rs.getObject("created_at", OffsetDateTime.class)),
+                userId, scene, taskId, limit);
+    }
+
+    private static ApiException taskNotFound(long taskId) {
+        return new ApiException(404, "TASK_NOT_FOUND", "任务 " + taskId + " 不存在");
+    }
+
+    private JsonNode jsonOrNull(String raw) {
+        if (raw == null || raw.isBlank()) {
+            return null;
+        }
+        try {
+            return mapper.readTree(raw);
+        } catch (Exception e) {
+            return null; // 坏 JSONB 降级为 null（与公开详情 keywords 同口径），不炸接口
+        }
+    }
+
+    private List<TodoItemView> todos(String raw) {
+        JsonNode node = jsonOrNull(raw);
+        return node != null && node.isArray() ? TodoItemView.listFrom(node) : null;
+    }
+
+    private List<KeypointView> keypoints(String raw) {
+        JsonNode node = jsonOrNull(raw);
+        return node != null && node.isArray() ? KeypointView.listFrom(node) : null;
+    }
+}
