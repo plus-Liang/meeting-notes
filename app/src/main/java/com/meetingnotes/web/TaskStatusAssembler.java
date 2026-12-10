@@ -13,7 +13,7 @@ import java.util.ArrayList;
 import java.util.List;
 import java.util.Map;
 
-/** T4.101：{@link TaskController#status} 的「查询 + 装配」段原样搬出（纯搬家，零行为变化：SQL / JSONB 降级 / 19 键响应语义逐字不变；D-040 查询带 user_id，不存在或回收站 → 404 TASK_NOT_FOUND）。P2-C2 只在末尾追加模型三列/费用三键。 */
+/** T4.101：{@link TaskController#status} 的「查询 + 装配」段原样搬出（纯搬家，零行为变化：SQL / JSONB 降级 / 19 键响应语义逐字不变；D-040 查询带 user_id，不存在或回收站 → 404 TASK_NOT_FOUND）。P2-C2 只在末尾追加模型三列/费用三键；P3-C3 只追加 task.scene/scene_confidence 两列。 */
 @Component
 public class TaskStatusAssembler {
     private final JdbcTemplate jdbc;
@@ -32,6 +32,7 @@ public class TaskStatusAssembler {
                        r.speaker_map::text AS speaker_map,
                        t.display_name,
                        t.asr_model, t.llm_model, t.model_selection_snapshot::text AS model_selection_snapshot,
+                       t.scene, t.scene_confidence,
                        COALESCE((SELECT d.reason FROM dead_letter d WHERE d.task_id = t.id ORDER BY d.id DESC LIMIT 1), NULL) AS error_message,
                        t.attempts, t.slice_done, t.slice_total,
                        (SELECT COUNT(*) FROM usage_record u WHERE u.task_id = t.id) AS usage_rows,
@@ -145,7 +146,8 @@ public class TaskStatusAssembler {
                             rs.getString("asr_model"), rs.getString("llm_model"),
                             parseModelSelection(rs.getString("model_selection_snapshot")),
                             cost.cny(), cost.state(), cost.estimated(), llmFallbackModel,
-                            jsonOrNull(rs.getString("scene_output")), jsonOrNull(rs.getString("quiz")));
+                            jsonOrNull(rs.getString("scene_output")), jsonOrNull(rs.getString("quiz")),
+                            rs.getString("scene"), doubleOrNull(rs.getBigDecimal("scene_confidence")));
                 },
                 id, userId);
         if (resp == null) {
@@ -208,6 +210,11 @@ public class TaskStatusAssembler {
         } catch (Exception e) {
             return null;
         }
+    }
+
+    /** P3-C3：task.scene_confidence 是 NUMERIC(4,3)，null 保持 null（人工改判/旧任务无置信度）。 */
+    static Double doubleOrNull(BigDecimal value) {
+        return value == null ? null : value.doubleValue();
     }
 
     /** P3-C2：scene_output / quiz 两列是 JSONB 原文——坏数据/旧任务一律 null，不炸详情（与 keywords 同口径）。 */
