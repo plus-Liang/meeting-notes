@@ -1,5 +1,7 @@
 package com.meetingnotes.ai;
 
+import com.meetingnotes.scene.SceneOutputSchema;
+
 /**
  * 合并提示词（T3.3 F-7）：**一次**调用同时产出 {@code summary/keywords/todos/keypoints}。
  *
@@ -15,13 +17,21 @@ package com.meetingnotes.ai;
  * 注入顺序不变：模板主体 → glossary 注入段 → 共用要求 → transcript。
  * <p>T4.17（D-109）：共用要求新增第 4 条要点规则（条数自适应/title/detail 长度/禁编造），
  * 严禁编造顺延为第 5 条；要点口径与 {@link Keypoints} 的解析预算一致。
+ * <p>P3-C2：课程/短视频场景在共用要求后追加第 6 条 scene_output 字段清单
+ * （由 {@link SceneOutputPrompt} 按 output_schema.properties 动态生成）；schema 为 null 时提示词
+ * 与 C2 之前**逐字节一致**（meeting/旧任务回归不变量）。
  */
 final class StructuringPrompt {
 
     private StructuringPrompt() {
     }
 
+    /** C2 之前的入口（meeting/旧任务/单测硬拷贝回归）；等价于不带 scene schema。 */
     static String build(String transcript, String glossaryText, String template) {
+        return build(transcript, glossaryText, template, null);
+    }
+
+    static String build(String transcript, String glossaryText, String template, SceneOutputSchema schema) {
         TemplatePrompts.Spec spec = TemplatePrompts.spec(template);
         String injection = glossaryText == null || glossaryText.isBlank() ? ""
                 : glossaryText + "\n输出中遇到上述原文说法，一律改用正确写法。\n";
@@ -38,6 +48,9 @@ final class StructuringPrompt {
                 + TodoService.promptSection() + keypointsSection() + """
                 5. 严禁编造 transcript 里没有的人名、数字、日期与结论；不确定的内容不要写。
 
+                """
+                + SceneOutputPrompt.section(schema)
+                + """
                 转写全文：
                 """ + transcript;
     }

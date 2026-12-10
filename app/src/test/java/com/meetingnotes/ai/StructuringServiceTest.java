@@ -232,6 +232,9 @@ class StructuringServiceTest {
                 ArgumentMatchers.<RowMapper<String>>any(), eq(15L));
         verify(jdbc, times(1)).query(contains("SELECT user_id FROM task WHERE id = ?"),
                 ArgumentMatchers.<RowMapper<Long>>any(), eq(15L));
+        // P3-C2：结构化前多一次只读场景路由（scene_template 映射），不写库
+        verify(jdbc, times(1)).query(contains("SELECT scene FROM task WHERE id = ?"),
+                ArgumentMatchers.<ResultSetExtractor<String>>any(), eq(15L));
         verify(jdbc, times(1)).queryForList(TaskRuntimeModels.SELECT_TASK_MODELS, 15L);
         verifyNoMoreInteractions(jdbc);
     }

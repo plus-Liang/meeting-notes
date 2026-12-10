@@ -22,6 +22,7 @@ class ExtractiveGlossaryApplierTest {
                 List.of("工作副盘", "复盘"),
                 List.of(new TodoService.TodoItem("整理工作副盘", "张三", "下周三")),
                 List.of(new StructuringResult.KeyPoint("工作副盘", "本周整理工作副盘的纪要要点。")),
+                null,
                 AiTier.EXTRACTIVE);
 
         StructuringResult out = ExtractiveGlossaryApplier.apply(input,
@@ -43,6 +44,7 @@ class ExtractiveGlossaryApplierTest {
         StructuringResult input = new StructuringResult(
                 "摘要原样", List.of("关键词"), List.of(new TodoService.TodoItem("待办", null, null)),
                 List.of(new StructuringResult.KeyPoint("要点标题", "要点说明正文。")),
+                null,
                 AiTier.EXTRACTIVE);
 
         assertSame(input, ExtractiveGlossaryApplier.apply(input, List.of()));
