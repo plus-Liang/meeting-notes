@@ -74,4 +74,33 @@ class RestructureControllerTest {
         assertEquals("course", resp.template(), "大小写规范化后透传");
         verify(service).restructure(1L, 7L, "course");
     }
+
+    // ---- P3-C1：场景改判端点 ----
+
+    @Test
+    void sceneMissingBlankInterviewOrBogusReturns400WithoutCallingService() {
+        for (String scene : new String[]{null, "   ", "interview", "podcast", "bogus"}) {
+            ApiException e = assertThrows(ApiException.class,
+                    () -> newController().changeScene(7L, new RestructureController.SceneChangeRequest(scene)),
+                    "非法 scene 必须 400：" + scene);
+            assertEquals(400, e.getStatus());
+            assertEquals("INVALID_PARAM", e.getCode());
+        }
+        verify(service, never()).changeScene(any(long.class), eq(7L), any());
+    }
+
+    @Test
+    void validSceneDelegatesAndReturns202WithTaskIdAndStatus() {
+        when(service.changeScene(1L, 7L, "course"))
+                .thenReturn(new RestructureService.SceneChangeResponse(7L, "course", "DONE"));
+
+        org.springframework.http.ResponseEntity<RestructureService.SceneChangeResponse> resp =
+                newController().changeScene(7L, new RestructureController.SceneChangeRequest("COURSE"));
+
+        assertEquals(202, resp.getStatusCode().value(), "改判接受后返回 202");
+        assertEquals(7L, resp.getBody().taskId());
+        assertEquals("course", resp.getBody().scene());
+        assertEquals("DONE", resp.getBody().status());
+        verify(service).changeScene(1L, 7L, "course");
+    }
 }

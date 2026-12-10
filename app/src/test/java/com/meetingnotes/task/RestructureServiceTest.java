@@ -22,6 +22,7 @@ import static org.mockito.ArgumentMatchers.contains;
 import static org.mockito.ArgumentMatchers.eq;
 import static org.mockito.Mockito.lenient;
 import static org.mockito.Mockito.never;
+import static org.mockito.Mockito.times;
 import static org.mockito.Mockito.verify;
 import static org.mockito.Mockito.verifyNoInteractions;
 import static org.mockito.Mockito.when;
@@ -186,5 +187,73 @@ class RestructureServiceTest {
         verify(jdbc, never()).update(ArgumentMatchers.anyString(), ArgumentMatchers.any(Object[].class));
         verify(jdbc, never()).update(contains("quota"), ArgumentMatchers.any(Object[].class));
         verify(jdbc, never()).update(contains("INSERT"), ArgumentMatchers.any(Object[].class));
+    }
+
+    // ---- P3-C1：场景改判（写 scene + 清 confidence + 只触发一次 restructure） ----
+
+    @Test
+    void changeSceneWritesSceneClearsConfidenceAndRestructuresOnce() {
+        stubRowLock("DONE");
+        stubTranscript(TRANSCRIPT);
+        when(structuringService.structure(7L, TRANSCRIPT, "course")).thenReturn(true);
+
+        RestructureService.SceneChangeResponse resp = newService().changeScene(1L, 7L, "course");
+
+        assertEquals(7L, resp.taskId());
+        assertEquals("course", resp.scene());
+        assertEquals("DONE", resp.status());
+        verify(jdbc).update(contains("UPDATE task SET scene = ?, scene_confidence = NULL"),
+                eq("course"), eq(7L), eq(1L));
+        verify(structuringService, times(1)).structure(7L, TRANSCRIPT, "course");
+        verify(jdbc, never()).update(contains("transcript"), ArgumentMatchers.any(Object[].class));
+    }
+
+    @Test
+    void changeSceneGenericUsesDefaultMeetingTemplate() {
+        stubRowLock("DONE");
+        stubTranscript(TRANSCRIPT);
+        when(structuringService.structure(7L, TRANSCRIPT, "meeting")).thenReturn(true);
+
+        RestructureService.SceneChangeResponse resp = newService().changeScene(1L, 7L, "generic");
+
+        assertEquals("generic", resp.scene(), "落库值是 generic");
+        verify(jdbc).update(contains("UPDATE task SET scene"), eq("generic"), eq(7L), eq(1L));
+        verify(structuringService, times(1)).structure(7L, TRANSCRIPT, "meeting");
+    }
+
+    @Test
+    void invalidSceneReturns400WithoutTouchingDbOrStructuring() {
+        ApiException e = assertThrows(ApiException.class,
+                () -> newService().changeScene(1L, 7L, "interview"));
+
+        assertEquals(400, e.getStatus());
+        assertEquals("INVALID_PARAM", e.getCode());
+        verifyNoInteractions(jdbc, structuringService);
+    }
+
+    @Test
+    void changeSceneNonDoneReturns409() {
+        stubRowLock("RUNNING");
+
+        ApiException e = assertThrows(ApiException.class,
+                () -> newService().changeScene(1L, 7L, "course"));
+
+        assertEquals(409, e.getStatus());
+        assertEquals("TASK_BUSY", e.getCode());
+        verifyNoInteractions(structuringService);
+    }
+
+    @Test
+    void changeSceneStructuringFailureReturns500AndKeepsOldResult() {
+        stubRowLock("DONE");
+        stubTranscript(TRANSCRIPT);
+        when(structuringService.structure(7L, TRANSCRIPT, "shortvideo")).thenReturn(false);
+
+        ApiException e = assertThrows(ApiException.class,
+                () -> newService().changeScene(1L, 7L, "shortvideo"));
+
+        assertEquals(500, e.getStatus());
+        assertEquals("INTERNAL_ERROR", e.getCode());
+        assertTrue(e.getMessage().contains("已保留原"), "失败信息必须说明旧结果已保留");
     }
 }

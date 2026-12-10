@@ -19,12 +19,9 @@ import java.util.concurrent.Callable;
 
 /**
  * 转写 worker（T1.5 / plan §7 步骤 6–8）。队列消费用 Redis BLPOP（阻塞取，不轮询空转）；单线程顺序处理。
- * 状态机：PENDING/RETRYING → RUNNING → DONE；失败：重试未耗尽 → RETRYING + next_retry_at（T4.100 指数退避，
- * 到期由 RetryDueSweeper 入队），耗尽 → DEAD + dead_letter；兜底 catch 保证任务不永久卡 RUNNING。
- * <p>T4.79/P-02：取出即 ZADD「处理中」回执（processingKey，score=取出毫秒）、结束 ZREM——BLPOP 取走即消失，
- * 没有回执就没有「这条还在处理中」的持久记录；SIGKILL/OOM 后残留回执由 StalePendingSweeper 的可见性超时回收。
- * <p>管线：MinIO 拉文件 → ffmpeg 抽 16k 单声道 wav → ASR 转写（T4.115 起长音频先静音切片）→ 写 transcript+segments
- * → 结构化（T3.3）→ AI 加标点（T4.18）→ 最后置 DONE（D-069）。
+ * 状态机：PENDING/RETRYING → RUNNING → DONE；失败：重试未耗尽 → RETRYING + next_retry_at（T4.100 指数退避，到期由 RetryDueSweeper 入队），耗尽 → DEAD + dead_letter；兜底 catch 保证任务不永久卡 RUNNING。
+ * <p>T4.79/P-02：取出即 ZADD「处理中」回执（processingKey，score=取出毫秒）、结束 ZREM——BLPOP 取走即消失，没有回执就没有「这条还在处理中」的持久记录；SIGKILL/OOM 后残留回执由 StalePendingSweeper 的可见性超时回收。
+ * <p>管线：MinIO 拉文件 → ffmpeg 抽 16k 单声道 wav → ASR 转写（T4.115 起长音频先静音切片）→ 写 transcript+segments → 场景识别（P3-C1）→ 结构化（T3.3）→ AI 加标点（T4.18）→ 最后置 DONE（D-069）。
  */
 @Component
 public class TranscriptionWorker implements SmartLifecycle {
@@ -50,6 +47,8 @@ public class TranscriptionWorker implements SmartLifecycle {
     private final RetryBackoff retryBackoff; // T4.100/C4：失败退避计算（Java 侧算 next_retry_at）
     @org.springframework.beans.factory.annotation.Autowired(required = false)
     private com.meetingnotes.usage.UsageRecorder usageRecorder; // P1-C2：测试直接 new 时为 null → 不计量
+    @org.springframework.beans.factory.annotation.Autowired(required = false)
+    private com.meetingnotes.scene.SceneRecognitionService sceneRecognition; // P3-C1：结构化前识别场景（测试直接 new 时为 null → 跳过）
     private volatile boolean running; private Thread workerThread;
     @Value("${app.worker.drain-timeout-sec:60}")
     private long drainTimeoutSec = 60; // T4.74/P-19：排空上限；纯 new（测试）走 60 默认，Spring 经 @Value 注入 yml 值
@@ -231,6 +230,7 @@ public class TranscriptionWorker implements SmartLifecycle {
     void finalizeResult(long taskId, String text,
                         java.util.List<com.meetingnotes.asr.AsrResponseParser.Segment> segments) {
         saveTranscript(taskId, text, segments);
+        if (sceneRecognition != null) { runAiStep("场景识别", () -> sceneRecognition.recognize(taskId, text)); } // P3-C1：转写后、结构化前
         boolean structured = runAiStep("结构化", () -> structuringService.structure(taskId, text));
         if (structured) {
             runAiStep("标点", () -> punctuator.punctuateAndPersist(taskId, text));
