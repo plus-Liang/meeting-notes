@@ -1047,3 +1047,19 @@ details.example[open] summary { margin-bottom: 12px; }
   .model-picks select { min-width: 0; width: 100%; }
   .model-picks { width: 100%; }
 }
+
+/* ===== P3-C3：场景徽标 / 场景专属区块 / 自测题 ===== */
+.scene-badge { color: var(--ink-2); }
+.scene-section .scene-list { margin: 12px 0 0; padding-left: 20px; }
+.scene-section .scene-list li { margin: 0 0 6px; line-height: 1.7; }
+.scene-section .scene-summary { margin: 0; font: 400 var(--fs-body)/1.8 var(--serif); }
+.quiz-list { margin: 12px 0 0; padding: 0; list-style: none; }
+.quiz-item { margin: 0 0 18px; position: relative; padding-left: 30px; }
+.quiz-index { position: absolute; left: 0; top: 2px; font: 600 var(--fs-sm)/1 var(--sans); color: var(--seal-deep); }
+.quiz-q { margin: 0 0 6px; font-weight: 600; color: var(--ink); line-height: 1.7; }
+.quiz-a, .quiz-e { margin: 0 0 4px; color: var(--ink-2); line-height: 1.7; }
+.quiz-a strong, .quiz-e strong { color: var(--ink); }
+@media (max-width: 720px) {
+  .quiz-item { padding-left: 0; }
+  .quiz-index { position: static; margin-right: 6px; }
+}

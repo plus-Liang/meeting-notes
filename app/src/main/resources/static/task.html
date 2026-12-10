@@ -123,12 +123,114 @@
   var TIER_TEXT = { CLOUD: '云端 AI', LOCAL: '本地 AI', EXTRACTIVE: '提取式' };
   var TIER_CLS = { CLOUD: 'busy', LOCAL: 'done', EXTRACTIVE: '' };
 
+  /* ===== P3-C3：场景徽标 + 场景专属区块 + 按需自测题 =====
+     D-268：短视频只做理解，不渲染「值得/不值得收藏」类结论（生成字段已由后端清洗）；
+     D-269：课程/所有任务默认无题，用户点「生成自测题」后才有 3 题。 */
+  var SCENE_TEXT = { meeting: '会议', course: '课程', shortvideo: '短视频', generic: '通用' };
+  var SCENE_OPTIONS = ['meeting', 'course', 'shortvideo', 'generic'];
+  var SCENE_SECTIONS = {
+    course: [
+      { key: 'outline', label: '课程大纲' },
+      { key: 'keypoints', label: '课程要点' },
+      { key: 'definitions', label: '定义' },
+      { key: 'examples', label: '例子' },
+      { key: 'glossary', label: '术语表' }
+    ],
+    shortvideo: [
+      { key: 'core_viewpoints', label: '核心观点' },
+      { key: 'arguments', label: '论据' },
+      { key: 'actions', label: '可执行动作' },
+      { key: 'one_line_summary', label: '一句话摘要' }
+    ]
+  };
+
+  function sceneText(scene) {
+    return SCENE_TEXT[scene] || '通用';
+  }
+
+  /* 徽标三态：有 scene + 置信度 →「判定为 课程（95%）」；有 scene 无置信度（人工改判）→「人工指定」；
+     scene 缺失（旧任务/识别失败）→「通用」——不因 scene_output 为 null 而空白。 */
+  function sceneBadgeHtml(data) {
+    var scene = data.scene || null;
+    var conf = data.scene_confidence;
+    var text;
+    if (!scene) {
+      text = '判定为 通用';
+    } else if (conf === null || conf === undefined) {
+      text = '判定为 ' + sceneText(scene) + '（人工指定）';
+    } else {
+      var pct = Math.round(Number(conf) * 100);
+      if (!isFinite(pct)) pct = 0;
+      text = '判定为 ' + sceneText(scene) + '（' + pct + '%）';
+    }
+    return '<span class="badge scene-badge js-scene-badge" data-scene="' + escapeAttr(scene || 'generic') +
+      '" title="任务场景">' + escapeHtml(text) + '</span>';
+  }
+
+  /* course/shortvideo 的 scene_output 分区：只渲染非空字段（无则隐藏该区），全部 escapeHtml。 */
+  function sceneSectionsHtml(data) {
+    var defs = SCENE_SECTIONS[data.scene];
+    var out = data.scene_output;
+    if (!defs || !out || typeof out !== 'object' || Array.isArray(out)) return '';
+    var html = '';
+    defs.forEach(function (def) {
+      var value = out[def.key];
+      if (def.key === 'one_line_summary') {
+        if (typeof value !== 'string' || !value.trim()) return;
+        html += '<div class="section scene-section"><h2>' + def.label + '</h2>' +
+          '<p class="scene-summary">' + escapeHtml(value) + '</p></div>';
+        return;
+      }
+      if (!Array.isArray(value)) return;
+      var items = value.filter(function (v) { return typeof v === 'string' && v.trim(); });
+      if (!items.length) return;
+      html += '<div class="section scene-section"><h2>' + def.label + '</h2><ul class="scene-list">' +
+        items.map(function (v) { return '<li>' + escapeHtml(v) + '</li>'; }).join('') + '</ul></div>';
+    });
+    return html;
+  }
+
+  function quizQuestions(data) {
+    var quiz = data.quiz;
+    return quiz && Array.isArray(quiz.questions) ? quiz.questions : [];
+  }
+
+  /* 默认无题：quiz 为空时只显示按钮与说明；纯离线禁用按钮并固定提示（D-269）。 */
+  function quizHtml(data) {
+    if (data.status !== 'DONE') return '';
+    var questions = quizQuestions(data);
+    var offline = !data.llm_model;
+    var html = '<div class="section" id="quizBox"><h2>自测题</h2>';
+    if (questions.length) {
+      html += '<ol class="quiz-list">' + questions.map(function (q, i) {
+        var question = q && typeof q.question === 'string' ? q.question : '';
+        var answer = q && typeof q.answer === 'string' ? q.answer : '';
+        var explanation = q && typeof q.explanation === 'string' ? q.explanation : '';
+        return '<li class="quiz-item"><p class="quiz-q"><span class="quiz-index">' + (i + 1) + '.</span> ' +
+          escapeHtml(question) + '</p><p class="quiz-a"><strong>答案：</strong>' + escapeHtml(answer) + '</p>' +
+          (explanation ? '<p class="quiz-e"><strong>解析：</strong>' + escapeHtml(explanation) + '</p>' : '') + '</li>';
+      }).join('') + '</ol>';
+    } else {
+      html += '<p class="hint" style="margin:0 0 10px">默认不出题；点击按钮后由 AI 根据本任务内容生成 3 道题（单独计量）。</p>';
+    }
+    if (offline) {
+      html += '<p style="margin:0"><button type="button" class="btn-secondary" id="quizBtn" disabled>生成自测题</button></p>' +
+        '<p class="hint" id="quizMsg" style="margin:8px 0 0">纯离线任务无法生成自测题</p>';
+    } else {
+      html += '<p style="margin:0"><button type="button" class="btn-secondary" id="quizBtn">' +
+        (questions.length ? '重新生成自测题' : '生成自测题') + '</button>' +
+        '<span class="hint" id="quizMsg" style="margin-left:8px"></span></p>';
+    }
+    return html + '</div>';
+  }
+
   function badge(text, cls) {
     return '<span class="badge' + (cls ? ' ' + cls : '') + '">' + escapeHtml(text) + '</span>';
   }
 
   function headHtml(data) {
     var badges = badge(statusText(data.status), data.status === 'DONE' ? 'done' : (data.status === 'DEAD' ? 'dead' : 'busy'));
+    badges += ' ' + sceneBadgeHtml(data);
     if (data.template) {
       badges += ' ' + badge(TEMPLATE_TEXT[data.template] || data.template);
     }
@@ -565,6 +667,104 @@
     });
   }
 
+  /* ===== P3-C3：场景改判（4 选 1；POST 后重新 fetch 详情，不整页 reload 丢滚动位置） ===== */
+  function scenePickerHtml(data) {
+    if (data.status !== 'DONE') return '';
+    var current = data.scene || 'generic';
+    var options = SCENE_OPTIONS.map(function (k) {
+      return '<option value="' + k + '"' + (k === current ? ' selected' : '') + '>' + SCENE_TEXT[k] + '</option>';
+    }).join('');
+    return '<div class="section" id="sceneBox"><h2>场景改判</h2>' +
+      '<div class="tpl-pick"><label for="sceneSelect">任务场景</label>' +
+      '<select id="sceneSelect" aria-label="选择任务场景">' + options + '</select>' +
+      '<button type="button" class="btn-secondary" id="sceneApplyBtn">应用</button></div>' +
+      '<p class="hint" id="sceneMsg" style="margin-top:8px">改判后按新场景重跑结构化（不重跑转写、不消耗配额），会覆盖当前摘要/要点等结果。</p></div>';
+  }
+
+  /* 成功 202（后端同步重跑）后立即重读详情；极端竞态下按 1.5s 重试，最多 10 秒内收敛。 */
+  function refreshDetail(taskId, expectedScene, attempt) {
+    attempt = attempt || 0;
+    return getJson('api/v1/tasks/' + taskId).then(function (detail) {
+      if (detail.__httpStatus !== 200) return detail;
+      render(detail);
+      if (expectedScene && detail.scene !== expectedScene && attempt < 6) {
+        setTimeout(function () { refreshDetail(taskId, expectedScene, attempt + 1); }, 1500);
+      }
+      return detail;
+    });
+  }
+
+  function bindScenePicker(data) {
+    var btn = document.getElementById('sceneApplyBtn');
+    if (!btn) return;
+    var sel = document.getElementById('sceneSelect');
+    var msg = document.getElementById('sceneMsg');
+    var current = data.scene || 'generic';
+    btn.addEventListener('click', function () {
+      if (btn.disabled) return;
+      var scene = sel.value;
+      if (scene === current) {
+        if (msg) msg.textContent = '当前已是「' + sceneText(scene) + '」场景。';
+        return;
+      }
+      btn.disabled = true;
+      sel.disabled = true;
+      btn.textContent = '应用中…';
+      if (msg) msg.textContent = '正在按「' + sceneText(scene) + '」重新生成，请稍候…';
+      postJson('api/v1/tasks/' + data.task_id + '/scene', { scene: scene }).then(function (resp) {
+        if (resp.__httpStatus === 202) {
+          refreshDetail(data.task_id, scene);
+          return;
+        }
+        btn.disabled = false;
+        sel.disabled = false;
+        btn.textContent = '应用';
+        if (msg) msg.textContent = '改判失败（' + (resp.code || resp.__httpStatus) + '）：' +
+          (resp.message || '未知错误') + '。';
+      }, function () {
+        btn.disabled = false;
+        sel.disabled = false;
+        btn.textContent = '应用';
+        if (msg) msg.textContent = '改判失败：服务暂时不可用，请稍后重试。';
+      });
+    });
+  }
+
+  /* ===== P3-C3：按需自测题（点击 → loading + 防连点；成功就地渲染 3 题，失败显示后端 message） ===== */
+  function bindQuiz(data) {
+    var btn = document.getElementById('quizBtn');
+    if (!btn || btn.disabled) return; /* 纯离线：禁用 + 固定提示，无点击 */
+    btn.addEventListener('click', function () {
+      if (btn.getAttribute('data-busy') === '1') return;
+      btn.setAttribute('data-busy', '1');
+      btn.disabled = true;
+      btn.textContent = '生成中…';
+      var msg = document.getElementById('quizMsg');
+      if (msg) msg.textContent = 'AI 正在出题，可能需要十几秒…';
+      postJson('api/v1/tasks/' + data.task_id + '/quiz', {}).then(function (resp) {
+        if (resp.__httpStatus === 200 && resp.questions && resp.questions.length) {
+          var next = Object.assign({}, data, { quiz: { questions: resp.questions } });
+          var box = document.getElementById('quizBox');
+          if (box) box.outerHTML = quizHtml(next);
+          bindQuiz(next);
+          var doneMsg = document.getElementById('quizMsg');
+          if (doneMsg) doneMsg.textContent = '已生成 ' + resp.questions.length + ' 题。';
+          return;
+        }
+        btn.disabled = false;
+        btn.removeAttribute('data-busy');
+        btn.textContent = quizQuestions(data).length ? '重新生成自测题' : '生成自测题';
+        if (msg) msg.textContent = '生成失败（' + (resp.code || resp.__httpStatus) + '）：' +
+          (resp.message || '未知错误') + '。';
+      }, function () {
+        btn.disabled = false;
+        btn.removeAttribute('data-busy');
+        btn.textContent = quizQuestions(data).length ? '重新生成自测题' : '生成自测题';
+        if (msg) msg.textContent = '生成失败：服务暂时不可用，请稍后重试。';
+      });
+    });
+  }
+
   /* T4.28（K-46）+ T4.113 生命周期：生成（token 明文只出现一次）+ 复制 + 链接列表
      （状态徽标/剩余有效期/访问次数/最近访问）+ 行内单条撤销（就地改本行，不整表重绘）+ 撤销全部。
      列表数据渲染一律 textContent（卡面禁止项 7）；share.html 匿名页保持只读无管理入口。 */
@@ -900,11 +1100,23 @@
         '<p class="hint">请检查 ASR 服务是否正常后，可在<a href="tasks.html">任务列表</a>按"失败"筛选并批量重试。</p></div>';
     } else if (status === 'DONE') {
       /* T4.41：按定稿稿骨架两栏（左：摘要+要点+播放器+逐字稿；右：待办/关键词/标签/模板/转写口径/分享/导出/删除）；
-         <1080 单栏（detail-grid 单列） */
+         <1080 单栏（detail-grid 单列）
+         P3-C3：course/shortvideo 用 scene_output 专属区块替换 legacy 摘要/要点（无内容自动回退 legacy，
+         不因 scene_output 为 null 整页空白）；meeting/generic/旧任务布局不变。短视频不渲染待办/关键词，
+         四段之外不引入任何收藏判断（D-268）。 */
+      var sceneSections = sceneSectionsHtml(data);
+      var mainCol;
+      if (sceneSections) {
+        mainCol = sceneSections + quizHtml(data) + playerHtml(data) + transcriptHtml(data);
+      } else {
+        mainCol = summaryHtml(data) + keypointsHtml(data) + quizHtml(data) + playerHtml(data) + transcriptHtml(data);
+      }
+      var sideCol = (data.scene === 'shortvideo' ? '' : todosHtml(data) + keywordsHtml(data)) +
+        metaHtml(data) + scenePickerHtml(data) + restructureHtml(data) + factsHtml(data) +
+        shareHtml(data) + exportHtml(data) + deleteHtml(data);
       body = '<div class="detail-grid mn-two-col">' +
-        '<div class="detail-col-main">' + summaryHtml(data) + keypointsHtml(data) + playerHtml(data) + transcriptHtml(data) + '</div>' +
-        '<div class="detail-col-side">' + todosHtml(data) + keywordsHtml(data) + metaHtml(data) +
-        restructureHtml(data) + factsHtml(data) + shareHtml(data) + exportHtml(data) + deleteHtml(data) + '</div>' +
+        '<div class="detail-col-main">' + mainCol + '</div>' +
+        '<div class="detail-col-side">' + sideCol + '</div>' +
         '</div>';
     } else {
       body = '<p class="hint">未知状态：' + escapeHtml(status) + '</p>';
@@ -931,6 +1143,8 @@
       bindSummaryGround(data);
       initMeta(data);
       bindRestructure(data);
+      bindScenePicker(data);
+      bindQuiz(data);
       bindShare(data);
       bindCopyTranscript(data);
       initPlayer(data);

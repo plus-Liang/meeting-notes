@@ -16,9 +16,9 @@ import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.junit.jupiter.api.Assertions.assertTrue;
 
 /**
- * 详情契约键序：21 键（T4.115 止）+ P2-C2 末尾只增 6 键 + P2-C3 末尾只增 1 键 = 28 键
- * （asr_model / llm_model / model_selection / cost_cny / cost_state / cost_estimated；
- * 不多不少、键序不变、历史/未生成 null——只增不改）。
+ * 详情契约键序：21 键（T4.115 止）+ P2-C2 末尾只增 6 键 + P2-C3 末尾只增 1 键
+ * + P3-C2 末尾只增 2 键 + P3-C3 末尾只增 2 键 = 32 键（只增不改；历史/未生成 null）。
+ * P3-C3 新增 scene / scene_confidence（旧任务/识别失败 null；改判后 confidence=null）。
  * 列表/POST/导出不在本记录，键集不受影响。
  */
 class TaskStatusResponseTest {
@@ -49,7 +49,8 @@ class TaskStatusResponseTest {
                 new TaskStatusResponse.ModelSelectionView("default", null,
                         OffsetDateTime.parse("2026-12-09T22:50:00+08:00"),
                         new BigDecimal("0.01"), new BigDecimal("0.3"), new BigDecimal("1.2")),
-                new BigDecimal("0.00123456"), "settled", false, "deepseek-flash", null, null);
+                new BigDecimal("0.00123456"), "settled", false, "deepseek-flash", null, null,
+                "course", 0.95);
     }
 
     @Test
@@ -67,7 +68,7 @@ class TaskStatusResponseTest {
                         "keypoints", "transcript_punctuated", "template", "segments", "speaker_map",
                         "display_name", "error_message", "attempts", "slice_done", "slice_total",
                         "asr_model", "llm_model", "model_selection", "cost_cny", "cost_state", "cost_estimated",
-                        "llm_fallback_model", "scene_output", "quiz"),
+                        "llm_fallback_model", "scene_output", "quiz", "scene", "scene_confidence"),
                 keys, "键集 = 21 键（T4.115 止）+ P2-C2 末尾 6 键 + P2-C3 末尾 1 键 + P3-C2 末尾 2 键，不许插在中间或改名");
         assertEquals("course", node.get("template").asText(), "新任务 template 恒非空");
         assertEquals("文件读取失败", node.get("error_message").asText(), "T4.95：error_message 第 18 键（人话原因）");
@@ -84,6 +85,9 @@ class TaskStatusResponseTest {
                 "P2-C3：llm_fallback_model 第 28 键（降级时给实际模型）");
         assertTrue(node.get("scene_output").isNull(), "P3-C2：scene_output 第 29 键（旧任务/meeting 为 null）");
         assertTrue(node.get("quiz").isNull(), "P3-C2：quiz 第 30 键（未按需生成为 null，D-269）");
+        assertEquals("course", node.get("scene").asText(), "P3-C3：scene 第 31 键（任务场景）");
+        assertEquals(0.95, node.get("scene_confidence").asDouble(), 1e-9,
+                "P3-C3：scene_confidence 第 32 键（0–1 置信度）");
         JsonNode segments = node.get("segments");
         assertTrue(segments.isArray() && segments.size() == 1, "segments 数组元素序列化为 start/end/text");
         assertEquals(List.of("start", "end", "text"), toKeys(segments.get(0)), "segments 元素键 = start/end/text");
@@ -122,7 +126,7 @@ class TaskStatusResponseTest {
         ObjectMapper mapper = productionMapper();
         JsonNode node = mapper.readTree(mapper.writeValueAsString(sample(null)));
         assertTrue(node.get("template").isNull(), "T3.9 之前的旧任务 template 必须是 null");
-        assertEquals(30, node.size(), "P3-C2 起 = 30 键（末尾 9 键只增，null 也保留键）");
+        assertEquals(32, node.size(), "P3-C3 起 = 32 键（末尾 11 键只增，null 也保留键）");
     }
 
     /** T4.43：display_name 第 17 键——未命名/清除为 null（不是空串）；命名后为展示名。 */
@@ -136,7 +140,7 @@ class TaskStatusResponseTest {
                 OffsetDateTime.parse("2026-11-14T20:00:00+08:00"), "文本内容", null,
                 "摘要", List.of("关键词"), "CLOUD", List.of(), List.of(),
                 null, "meeting", List.of(), java.util.Map.of(), null, null, 0, null, null,
-                null, null, null, null, "pending", null, null, null, null);
+                null, null, null, null, "pending", null, null, null, null, null, null);
         JsonNode node = mapper.readTree(mapper.writeValueAsString(unnamed));
         assertTrue(node.get("display_name").isNull(), "未命名/旧任务 display_name = null（不是空串）");
         assertTrue(node.get("error_message").isNull(), "无失败历史的任务 error_message = null");
@@ -146,7 +150,9 @@ class TaskStatusResponseTest {
         assertEquals("pending", node.get("cost_state").asText(), "无用量 → cost_state=pending");
         assertTrue(node.get("cost_estimated").isNull(), "pending 时 cost_estimated = null");
         assertEquals(0, node.get("attempts").asInt(), "正常任务 attempts = 0");
-        assertEquals(30, node.size(), "null 也保留键（契约键不省略）");
+        assertTrue(node.get("scene").isNull(), "P3-C3：旧任务 scene = null（前端兜底「通用」）");
+        assertTrue(node.get("scene_confidence").isNull(), "P3-C3：旧任务 scene_confidence = null");
+        assertEquals(32, node.size(), "null 也保留键（契约键不省略）");
     }
 
     /** T4.95：error_message / attempts 第 18/19 键——只增在末尾，语义见 C3。 */
@@ -156,7 +162,7 @@ class TaskStatusResponseTest {
         JsonNode node = mapper.readTree(mapper.writeValueAsString(sample("course", "ASR 连接超时", 2)));
         assertEquals("ASR 连接超时", node.get("error_message").asText());
         assertEquals(2, node.get("attempts").asInt());
-        assertEquals(30, node.size(), "键总数 28+2=30，前 21 键一个不少（只增不改）");
+        assertEquals(32, node.size(), "键总数 30+2=32（P3-C3 末尾只增 scene/scene_confidence）");
     }
 
     /** T4.115：slice_done/slice_total 第 20/21 键——后端仅 RUNNING 且 slice_total >= 2 时非 null（装配层口径），序列化层原样输出。 */
@@ -166,7 +172,7 @@ class TaskStatusResponseTest {
         TaskStatusResponse running = new TaskStatusResponse(124L, "RUNNING", 12L, 148L,
                 OffsetDateTime.parse("2026-11-14T20:00:00+08:00"), null, null,
                 null, null, null, null, null, null, "meeting", null, null, null, null, null, 1, 3,
-                null, null, null, null, "pending", null, null, null, null);
+                null, null, null, null, "pending", null, null, null, null, null, null);
         JsonNode node = mapper.readTree(mapper.writeValueAsString(running));
         assertEquals(1, node.get("slice_done").asInt());
         assertEquals(3, node.get("slice_total").asInt());
@@ -184,7 +190,7 @@ class TaskStatusResponseTest {
                 new TaskStatusResponse.ModelSelectionView("preset", "offline",
                         OffsetDateTime.parse("2026-12-09T22:50:00+08:00"),
                         new BigDecimal("0.01"), null, null),
-                BigDecimal.ZERO, "settled", false, null, null, null);
+                BigDecimal.ZERO, "settled", false, null, null, null, null, null);
         JsonNode node = mapper.readTree(mapper.writeValueAsString(offline));
         assertTrue(node.get("llm_model").isNull(), "纯离线：llm_model = null");
         assertEquals("preset", node.get("model_selection").get("source").asText());

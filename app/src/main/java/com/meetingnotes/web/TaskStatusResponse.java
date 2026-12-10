@@ -55,6 +55,10 @@ import java.util.Map;
  * examples/glossary、shortvideo 的四段、generic 的 summary/keypoints/todos）；旧任务/meeting/纯离线为 null。
  * {@code quiz} 为按需生成的自测题（{@code {"questions":[{"question","answer","explanation"?}]}}，D-269
  * 默认不出题，用户点击 POST /tasks/{id}/quiz 后才有值），未生成为 null。两键只增在末尾，旧键语义不变。
+ *
+ * <p><b>P3-C3（末尾只增 2 键 = 32 键）</b>：{@code scene} 为任务场景（meeting/course/shortvideo/generic；
+ * 旧任务/识别失败为 null，前端兜底「通用」）；{@code scene_confidence} 为场景分类置信度（0–1，人工改判后为 null）。
+ * 两键只增在末尾，旧 30 键顺序与语义不变。
  */
 public record TaskStatusResponse(
         long taskId,
@@ -86,7 +90,9 @@ public record TaskStatusResponse(
         Boolean costEstimated,
         String llmFallbackModel,
         JsonNode sceneOutput,
-        JsonNode quiz) {
+        JsonNode quiz,
+        String scene,
+        Double sceneConfidence) {
 
     /** 句子级时间戳元素（T4.35a）：start/end 秒（double），text 去首尾空白后的句子文本。 */
     public record SegmentView(double start, double end, String text) {
