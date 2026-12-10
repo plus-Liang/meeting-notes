@@ -62,6 +62,25 @@
       <p class="hint">平均处理倍速（含排队，近似值）：任务从提交到完成的耗时与音频时长之比，含排队等待，不等于语音处理 RTF。成功率为 DONE/(DONE+DEAD)。</p>
     </div>
 
+    <div class="kv-section" id="byokSection">
+      <div class="sechead"><h2>我的密钥</h2><span class="n">BYOK · 自带 Key（P4-C2）</span></div>
+      <p class="hint" style="margin:10px 0">保存自己的 DeepSeek / 云 ASR Key：服务端 AES-GCM 加密存储，页面只显示掩码与状态，任何时候都不回显完整 Key。当前校验仅做格式/长度（不发起外部调用），真实可用性探测在后续版本接入。</p>
+      <div style="display:flex;flex-wrap:wrap;gap:10px;align-items:flex-end;margin:10px 0">
+        <label style="display:flex;flex-direction:column;gap:4px">Provider
+          <select id="byokProvider" aria-label="Key 提供方">
+            <option value="deepseek">DeepSeek（LLM）</option>
+            <option value="asr">云 ASR</option>
+          </select>
+        </label>
+        <label style="display:flex;flex-direction:column;gap:4px">API Key
+          <input id="byokApiKey" type="password" autocomplete="off" spellcheck="false" maxlength="200" placeholder="8–200 字符" aria-label="API Key" style="min-width:240px">
+        </label>
+        <button type="button" id="byokSaveBtn" class="btn">保存 Key</button>
+      </div>
+      <p class="error-text" id="byokMsg" hidden></p>
+      <div id="byokList"><div class="skeleton skeleton-line" style="width:45%"></div></div>
+    </div>
+
     <div class="kv-section">
       <div class="sechead"><h2>AI 档位</h2></div>
       <div id="tier"><div class="skeleton skeleton-line" style="width:55%"></div><div class="skeleton skeleton-line" style="width:45%;margin-top:8px"></div></div>
@@ -256,6 +275,123 @@
   getJson('api/v1/glossary').then(function (data) {
     renderGlossary(data.__httpStatus === 200 && Array.isArray(data) ? data : []);
   });
+
+  /* ===== P4-C2：BYOK 密钥区（全部用户；只显示掩码/状态，输入框 type=password，提交后清空） =====
+     安全口径：前端从不接收、也不渲染 cipher 或完整 Key；BYOK_DISABLED 时整区禁用并显示原因。 */
+  var byokMsgEl = document.getElementById('byokMsg');
+  var byokListEl = document.getElementById('byokList');
+  var byokProviderEl = document.getElementById('byokProvider');
+  var byokApiKeyEl = document.getElementById('byokApiKey');
+  var byokSaveBtn = document.getElementById('byokSaveBtn');
+  var byokEnabled = false;
+
+  function byokStatusText(s) {
+    if (s === 'active') return '可用';
+    if (s === 'invalid') return '无效';
+    return '未校验';
+  }
+
+  function byokShowMessage(text, isError) {
+    byokMsgEl.textContent = text;
+    byokMsgEl.hidden = false;
+    byokMsgEl.className = isError ? 'error-text' : 'hint';
+  }
+
+  function byokDisable(reason) {
+    byokEnabled = false;
+    byokProviderEl.disabled = true;
+    byokApiKeyEl.disabled = true;
+    byokSaveBtn.disabled = true;
+    byokListEl.innerHTML = '<p class="hint">' + escapeHtml(reason) + '</p>';
+  }
+
+  function renderByok(data) {
+    if (!data || !data.enabled) {
+      byokDisable('BYOK 密钥功能已禁用：服务端未配置有效的 BYOK_MASTER_KEY（Base64 32 字节）。');
+      return;
+    }
+    byokEnabled = true;
+    var list = Array.isArray(data.keys) ? data.keys : [];
+    if (!list.length) {
+      byokListEl.innerHTML = '<p class="hint">还没有保存 Key。保存后这里只显示掩码与状态。</p>';
+      return;
+    }
+    byokListEl.innerHTML =
+      '<table class="glossary-table"><thead><tr><th>Provider</th><th>掩码</th><th>状态</th><th>最近校验</th><th>保存时间</th><th>操作</th></tr></thead><tbody>' +
+      list.map(function (k) {
+        var provider = escapeAttr(k.provider);
+        return '<tr><td>' + escapeHtml(k.provider) + '</td><td>' + escapeHtml(k.key_mask) + '</td><td>' +
+          escapeHtml(byokStatusText(k.status)) + '</td><td>' + fmtDate(k.verified_at) + '</td><td>' +
+          fmtDate(k.created_at) + '</td><td>' +
+          '<button type="button" class="btn" data-byok-action="verify" data-provider="' + provider + '">校验</button> ' +
+          '<button type="button" class="btn" data-byok-action="delete" data-provider="' + provider + '">删除</button>' +
+          '</td></tr>';
+      }).join('') + '</tbody></table>';
+  }
+
+  function loadByok() {
+    getJson('api/v1/user/keys').then(function (data) {
+      if (data.__httpStatus !== 200) {
+        byokListEl.innerHTML = '<p class="error-text">密钥列表加载失败（HTTP ' + data.__httpStatus + '）。请刷新重试。</p>';
+        return;
+      }
+      renderByok(data);
+    });
+  }
+
+  byokSaveBtn.addEventListener('click', function () {
+    if (!byokEnabled) return;
+    var provider = byokProviderEl.value;
+    var apiKey = byokApiKeyEl.value;
+    byokMsgEl.hidden = true;
+    byokSaveBtn.disabled = true;
+    postJson('api/v1/user/keys', { provider: provider, api_key: apiKey }).then(function (resp) {
+      byokSaveBtn.disabled = false;
+      if (resp.__httpStatus === 200 || resp.__httpStatus === 201) {
+        byokApiKeyEl.value = ''; /* 提交后立即清空输入框 */
+        byokShowMessage('已保存：' + resp.key_mask + '（' + byokStatusText(resp.status) + '）', false);
+        loadByok();
+        return;
+      }
+      if (resp.__httpStatus === 503) {
+        byokDisable('BYOK 密钥功能已禁用：服务端未配置有效的 BYOK_MASTER_KEY（Base64 32 字节）。');
+        return;
+      }
+      byokShowMessage(resp.message || ('保存失败（HTTP ' + resp.__httpStatus + '）'), true);
+    }, function () {
+      byokSaveBtn.disabled = false;
+      byokShowMessage('服务暂时不可用，请稍后重试', true);
+    });
+  });
+
+  byokListEl.addEventListener('click', function (e) {
+    var btn = e.target.closest ? e.target.closest('button[data-byok-action]') : null;
+    if (!btn || !byokEnabled) return;
+    var provider = btn.getAttribute('data-provider');
+    var action = btn.getAttribute('data-byok-action');
+    var url = 'api/v1/user/keys/' + encodeURIComponent(provider) + (action === 'verify' ? '/verify' : '');
+    btn.disabled = true;
+    (action === 'verify' ? postJson(url, {}) : sendJson(url, 'DELETE')).then(function (resp) {
+      btn.disabled = false;
+      if (resp.__httpStatus === 200) {
+        byokShowMessage(action === 'verify'
+          ? ('校验完成：' + provider + ' 当前状态「' + byokStatusText(resp.status) + '」')
+          : ('已删除 ' + provider + ' 的 Key'), false);
+        loadByok();
+        return;
+      }
+      if (resp.__httpStatus === 503) {
+        byokDisable('BYOK 密钥功能已禁用：服务端未配置有效的 BYOK_MASTER_KEY（Base64 32 字节）。');
+        return;
+      }
+      byokShowMessage(resp.message || ((action === 'verify' ? '校验' : '删除') + '失败（HTTP ' + resp.__httpStatus + '）'), true);
+    }, function () {
+      btn.disabled = false;
+      byokShowMessage('服务暂时不可用，请稍后重试', true);
+    });
+  });
+
+  loadByok();
 
   /* ===== T4.70 C3：成员区（仅 ADMIN 渲染——前端隐藏只是第二道，服务端 requireAdmin 为真闸） ===== */
   var mnUser = null;
