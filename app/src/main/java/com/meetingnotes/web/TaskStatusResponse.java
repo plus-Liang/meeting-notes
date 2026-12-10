@@ -1,5 +1,6 @@
 package com.meetingnotes.web;
 
+import com.fasterxml.jackson.databind.JsonNode;
 import com.fasterxml.jackson.databind.annotation.JsonSerialize;
 import com.meetingnotes.model.MoneySerializer;
 
@@ -48,6 +49,12 @@ import java.util.Map;
  * <p><b>P2-C3（末尾只增 1 键 = 28 键）</b>：{@code llm_fallback_model} 为降级解释键——任务选的 LLM 与
  * usage_record 实际模型不一致时给出实际模型名（{@code deepseek-flash}；零调用兜底为 {@code extractive}），
  * 未降级/纯离线为 null。费用仍只按 usage_record 求和，该键仅用于前端解释"选 pro 实际用 flash"。
+ *
+ * <p><b>P3-C2（末尾只增 2 键 = 30 键）</b>：{@code scene_output} 为按 {@code task.scene} 对应
+ * {@code scene_template.output_schema} 过滤后的场景结构化结果（course 的 outline/keypoints/definitions/
+ * examples/glossary、shortvideo 的四段、generic 的 summary/keypoints/todos）；旧任务/meeting/纯离线为 null。
+ * {@code quiz} 为按需生成的自测题（{@code {"questions":[{"question","answer","explanation"?}]}}，D-269
+ * 默认不出题，用户点击 POST /tasks/{id}/quiz 后才有值），未生成为 null。两键只增在末尾，旧键语义不变。
  */
 public record TaskStatusResponse(
         long taskId,
@@ -77,7 +84,9 @@ public record TaskStatusResponse(
         @JsonSerialize(using = MoneySerializer.class) BigDecimal costCny,
         String costState,
         Boolean costEstimated,
-        String llmFallbackModel) {
+        String llmFallbackModel,
+        JsonNode sceneOutput,
+        JsonNode quiz) {
 
     /** 句子级时间戳元素（T4.35a）：start/end 秒（double），text 去首尾空白后的句子文本。 */
     public record SegmentView(double start, double end, String text) {

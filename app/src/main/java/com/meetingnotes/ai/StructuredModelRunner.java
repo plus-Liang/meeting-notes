@@ -1,6 +1,7 @@
 package com.meetingnotes.ai;
 
 import com.meetingnotes.model.TaskRuntimeModels;
+import com.meetingnotes.scene.SceneOutputSchema;
 import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
 import org.springframework.ai.chat.metadata.Usage;
@@ -33,9 +34,9 @@ final class StructuredModelRunner {
     private static final Logger log = LoggerFactory.getLogger(StructuredModelRunner.class);
     private static final int RAW_TRACE_CHARS = 200;
 
-    /** 解析入口（复用 {@link StructuringService#parse(String, AiTier, boolean)}）。 */
+    /** 解析入口（复用 {@link StructuringService#parse(String, AiTier, boolean, SceneOutputSchema)}）。 */
     interface Parser {
-        StructuringResult parse(String raw, AiTier tier, boolean requireTodos);
+        StructuringResult parse(String raw, AiTier tier, boolean requireTodos, SceneOutputSchema schema);
     }
 
     /** 依据校验入口（复用 {@link StructuringService} 的 withGroundedTodos）。 */
@@ -77,10 +78,11 @@ final class StructuredModelRunner {
     }
 
     /** 旧三档路径的单档尝试（CLOUD/LOCAL）；EXTRACTIVE 由编排层处理。异常只 WARN 并返回 null。 */
-    StructuringResult attemptTier(AiTier tier, String transcript, String glossaryText, String template) {
+    StructuringResult attemptTier(AiTier tier, String transcript, String glossaryText, String template,
+                                  SceneOutputSchema schema) {
         try {
             ObjectProvider<ChatModel> provider = tier == AiTier.CLOUD ? cloudModel : localModel;
-            return fromModel(provider, tier, transcript, glossaryText, template, null);
+            return fromModel(provider, tier, transcript, glossaryText, template, null, schema);
         } catch (RuntimeException e) {
             log.warn("{} 档结构化异常（任务仍 DONE）：{}", tier, e.toString());
             return null;
@@ -88,11 +90,12 @@ final class StructuredModelRunner {
     }
 
     /** P2-C3 任务模型单向链：逐档尝试（pro → flash），全失败返回 null 由编排层降级 EXTRACTIVE。 */
-    StructuringResult attemptModels(Plan plan, String transcript, String glossaryText, String template) {
+    StructuringResult attemptModels(Plan plan, String transcript, String glossaryText, String template,
+                                    SceneOutputSchema schema) {
         for (String modelName : plan.models()) {
             StructuringResult result;
             try {
-                result = fromModel(cloudModel, AiTier.CLOUD, transcript, glossaryText, template, modelName);
+                result = fromModel(cloudModel, AiTier.CLOUD, transcript, glossaryText, template, modelName, schema);
             } catch (RuntimeException e) {
                 log.warn("任务模型 {} 结构化异常（任务仍 DONE）：{}", modelName, e.toString());
                 result = null;
@@ -143,7 +146,7 @@ final class StructuredModelRunner {
                 log.warn("{} 档分段/合并调用未产出可用输出（finish_reason={}），降档", tier, finishReasonOf(response));
                 return null;
             }
-            return parser.parse(text, tier, !part);
+            return parser.parse(text, tier, !part, null);
         } catch (RuntimeException e) {
             if (!callReturned) { com.meetingnotes.usage.UsageMeter.recordLlmEstimated(promptText, null, modelName); }
             log.warn("{} 档分段/合并异常（任务仍 DONE）：{}", tier, e.toString());
@@ -151,15 +154,17 @@ final class StructuredModelRunner {
         }
     }
 
-    /** 云档/本地档：一次调用 → 诊断 → 解析 → 依据校验。modelName 非空时按本次请求覆盖模型（P2-C3）。 */
+    /** 云档/本地档：一次调用 → 诊断 → 解析 → 依据校验。modelName 非空时按本次请求覆盖模型（P2-C3）。
+     *  schema 非空时提示词追加 scene_output 字段清单，解析时按同一 schema 过滤（P3-C2）。 */
     private StructuringResult fromModel(ObjectProvider<ChatModel> provider, AiTier tier,
-                                        String transcript, String glossaryText, String template, String modelName) {
+                                        String transcript, String glossaryText, String template,
+                                        String modelName, SceneOutputSchema schema) {
         ChatModel model = provider.getIfAvailable();
         if (model == null) {
             log.warn("{} 档没有可用的 ChatModel（未配置该档），跳过", tier);
             return null;
         }
-        String promptText = StructuringPrompt.build(transcript, glossaryText, template);
+        String promptText = StructuringPrompt.build(transcript, glossaryText, template, schema);
         ChatResponse response;
         try { response = model.call(prompt(promptText, modelName)); }
         catch (RuntimeException e) { com.meetingnotes.usage.UsageMeter.recordLlmEstimated(promptText, null, modelName); throw e; } // P1-C2：401/超时也计一次估算
@@ -177,7 +182,7 @@ final class StructuredModelRunner {
             return null;
         }
         try {
-            return grounder.ground(parser.parse(content, tier, true), transcript);
+            return grounder.ground(parser.parse(content, tier, true, schema), transcript);
         } catch (RuntimeException e) {
             log.warn("{} 档输出不是合法结构化 JSON（{}），三字段一起留空并降级；原始输出截 200 字：{}",
                     tier, e.getMessage(), abbreviate(content));

@@ -31,7 +31,7 @@ public final class JsonExtractor {
     /**
      * @return 抽出的 JSON 对象文本（从 {@code {} 到匹配 {@code }}）；抽不到返回 null。
      */
-    static String extract(String raw) {
+    public static String extract(String raw) {
         if (raw == null) {
             return null;
         }

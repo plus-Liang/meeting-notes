@@ -25,6 +25,7 @@ public class TaskStatusAssembler {
                 SELECT t.id, t.status, t.duration_sec, t.size_bytes, t.created_at, t.error_code,
                        CASE WHEN t.status = 'DONE' THEN r.transcript END AS transcript,
                        r.summary, r.keywords, r.ai_tier, r.todos, r.keypoints,
+                       r.scene_output::text AS scene_output, r.quiz::text AS quiz,
                        CASE WHEN t.status = 'DONE' THEN r.transcript_punctuated END AS transcript_punctuated,
                        r.template,
                        CASE WHEN t.status = 'DONE' THEN r.segments::text END AS segments,
@@ -143,7 +144,8 @@ public class TaskStatusAssembler {
                             sliceVisible ? sliceTotalRaw : null,
                             rs.getString("asr_model"), rs.getString("llm_model"),
                             parseModelSelection(rs.getString("model_selection_snapshot")),
-                            cost.cny(), cost.state(), cost.estimated(), llmFallbackModel);
+                            cost.cny(), cost.state(), cost.estimated(), llmFallbackModel,
+                            jsonOrNull(rs.getString("scene_output")), jsonOrNull(rs.getString("quiz")));
                 },
                 id, userId);
         if (resp == null) {
@@ -203,6 +205,18 @@ public class TaskStatusAssembler {
                     text(node, "source"), text(node, "preset_id"), time(node, "selected_at"),
                     decimal(node, "price_per_audio_hour"), decimal(node, "price_in_per_m"),
                     decimal(node, "price_out_per_m"));
+        } catch (Exception e) {
+            return null;
+        }
+    }
+
+    /** P3-C2：scene_output / quiz 两列是 JSONB 原文——坏数据/旧任务一律 null，不炸详情（与 keywords 同口径）。 */
+    JsonNode jsonOrNull(String raw) {
+        if (raw == null || raw.isBlank()) {
+            return null;
+        }
+        try {
+            return mapper.readTree(raw);
         } catch (Exception e) {
             return null;
         }

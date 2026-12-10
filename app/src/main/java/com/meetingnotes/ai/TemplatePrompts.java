@@ -72,7 +72,7 @@ public final class TemplatePrompts {
             "{\"summary\": \"不超过 200 字的短视频拆解\", \"keywords\": [\"关键词1\", \"关键词2\"],"
                     + " \"todos\": [{\"action\": \"要做的具体事项\", \"owner\": \"负责人\", \"deadline\": \"截止时间\"}],"
                     + " \"keypoints\": [{\"title\": \"要点小标题\", \"detail\": \"40~120 字的要点说明\"}]}",
-            "1. summary 提炼核心观点、论据/例子与可执行动作，并明确给出是否值得收藏的结论，不超过 200 字；");
+            "1. summary 提炼核心观点、论据/例子与可执行动作，不超过 200 字；只做内容理解，不做收藏/推荐类判断（D-268）；");
 
     private static final Map<String, Spec> SPECS = Map.of(
             "meeting", MEETING,
