@@ -135,6 +135,34 @@ class AuthControllerTest {
         verify(authService).requireAdmin(2L);
     }
 
+    /* ---- P4-C1：注册模式端点 + 注册带邀请码 ---- */
+
+    @Test
+    void registrationModeExposesModeAndAdminClaimedOnly() {
+        when(authService.registrationMode()).thenReturn(InviteCodeService.RegistrationMode.INVITE);
+        when(authService.adminClaimed()).thenReturn(true);
+
+        AuthController.RegistrationModeResponse body = authController.registrationMode();
+
+        assertEquals("invite", body.mode());
+        assertEquals(true, body.adminClaimed());
+        // 只暴露两字段：不含用户名/哈希/邀请码（record 组件即全部响应键）
+        assertEquals(2, AuthController.RegistrationModeResponse.class.getRecordComponents().length);
+    }
+
+    @Test
+    void registerPassesInviteCodeThroughToService() {
+        when(authService.register("bob", "password123", "GOOD-CODE"))
+                .thenReturn(new AuthService.AuthSession(9L, "bob", "USER", "tok"));
+
+        Map<String, Object> body = authController.register(
+                new AuthController.CredentialsRequest("bob", "password123", "GOOD-CODE"));
+
+        assertEquals("tok", body.get("token"));
+        assertEquals(9L, body.get("user_id"));
+        verify(authService).register("bob", "password123", "GOOD-CODE");
+    }
+
     @Test
     void adminListReturnsSnakeCaseRowsWithoutSecrets() {
         UserContext.set(1L);

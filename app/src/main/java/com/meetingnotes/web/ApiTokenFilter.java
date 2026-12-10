@@ -35,6 +35,7 @@ import java.util.List;
  * T4.115/C6：GET /api/v1/limits（公开限额上界，五个非敏感配置键）。
  * **T4.37a 只加两条精确路径**：POST /api/v1/auth/login、POST /api/v1/auth/register；
  * T4.70 C2：GET /api/v1/auth/status（注册状态，两个布尔，无用户信息）
+ * P4-C1：GET /api/v1/auth/registration-mode（注册模式三态 + 是否已认领，无用户信息/无邀请码）
  * （/auth/logout、/auth/me 仍要认证）。
  *
  * <p>认证成功写 {@link UserContext}（ThreadLocal）→ finally 必须 clear()。
@@ -89,6 +90,9 @@ public class ApiTokenFilter extends OncePerRequestFilter {
         }
         if ("GET".equals(request.getMethod()) && "/api/v1/auth/status".equals(uri)) {
             return true; // T4.70 C2：注册状态（只含 registrationEnabled/adminClaimed 两个布尔，无用户信息）
+        }
+        if ("GET".equals(request.getMethod()) && "/api/v1/auth/registration-mode".equals(uri)) {
+            return true; // P4-C1：注册模式（只含 invite/open/closed + admin_claimed，无用户信息/无邀请码）
         }
         if ("GET".equals(request.getMethod())
                 && ("/api/v1/setup/status".equals(uri) || "/api/v1/setup/model".equals(uri))) {

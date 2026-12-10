@@ -7,19 +7,17 @@ import org.springframework.beans.factory.annotation.Value;
 import org.springframework.dao.DuplicateKeyException;
 import org.springframework.jdbc.core.JdbcTemplate;
 import org.springframework.stereotype.Service;
+import org.springframework.transaction.annotation.Transactional;
 
 import java.util.List;
 
 /**
  * 账号业务（T4.37a）：注册（含 1 号账号认领）/ 登录 / 注销 / 我的信息 / 会话管理。
- * 口径：用户名 trim 后 3–32 字符、字符集 {@code [A-Za-z0-9_\-\u4e00-\u9fa5]}、大小写不敏感唯一
- * （409 USERNAME_TAKEN，**并发安全**：以唯一索引为最终闸门，K-91）；密码去空白后 8–64 字符；
- * 1 号账号未认领（password_hash='!'）→ **T4.93 起认领只走安装向导**（register 未认领时 403
- * SETUP_REQUIRED，原「首个注册者自动成为管理员」的接管洞已堵；向导必须带一次性 SETUP_CODE，
- * {@link #setupClaimAdmin}，安装码是原子认领前的一道闸，不是替代）；其余注册受
- * {@code AUTH_REGISTRATION_ENABLED} 控制（关闭 → 403 REGISTRATION_DISABLED），新用户 role=USER；
- * 登录失败统一 401 INVALID_CREDENTIALS（不泄露用户名是否存在）；T4.71：登录/注册签发新会话进
- * user_session（多设备并存互不踢），logout 只删当前令牌的会话，超出 max-sessions 淘汰最旧。
+ * 用户名 trim 后 3–32 字符（字符集 {@code [A-Za-z0-9_\-\u4e00-\u9fa5]}）、大小写不敏感唯一（409 USERNAME_TAKEN，
+ * 唯一索引兜底并发，K-91）；密码去空白后 8–64 字符。1 号账号认领**只走安装向导**（T4.93，必须带 SETUP_CODE）；
+ * P4-C1 起注册受 {@link InviteCodeService.RegistrationMode 注册模式}控制（默认 invite 必须带码），新用户
+ * role=USER、plan='free'、invite_code=所用码。登录失败统一 401 INVALID_CREDENTIALS（不泄露用户名是否存在）；
+ * 登录/注册签发新会话进 user_session（多设备并存），logout 只删当前令牌会话，超 max-sessions 淘汰最旧。
  */
 @Service
 public class AuthService {
@@ -33,7 +31,8 @@ public class AuthService {
     private final PasswordHasher passwordHasher;
     private final TokenService tokenService;
     private final LoginLockoutService loginLockout;
-    private final boolean registrationEnabled;
+    /** P4-C1：注册模式 + 邀请码（模式/消费/管理全在 InviteCodeService，本类只做闸与建号）。 */
+    private final InviteCodeService inviteCodes;
     private final int maxSessions;
     /** T4.93：首启安装码（SETUP_CODE）。空 = 禁止认领（安全侧默认，K-183：未配置时任何码都拒绝）。 */
     private final String setupCode;
@@ -42,16 +41,16 @@ public class AuthService {
                        PasswordHasher passwordHasher,
                        TokenService tokenService,
                        LoginLockoutService loginLockout,
-                       @Value("${app.auth.registration-enabled}") boolean registrationEnabled,
                        @Value("${app.auth.max-sessions}") int maxSessions,
-                       @Value("${app.setup.code:}") String setupCode) {
+                       @Value("${app.setup.code:}") String setupCode,
+                       InviteCodeService inviteCodes) {
         this.jdbc = jdbc;
         this.passwordHasher = passwordHasher;
         this.tokenService = tokenService;
         this.loginLockout = loginLockout;
-        this.registrationEnabled = registrationEnabled;
         this.maxSessions = maxSessions;
         this.setupCode = setupCode == null ? "" : setupCode.trim();
+        this.inviteCodes = inviteCodes;
     }
 
     /** 统一响应（对外 snake_case）：token 明文只在这里出现一次。 */
@@ -66,7 +65,9 @@ public class AuthService {
                        int failedAttempts, java.sql.Timestamp lockedUntil) {
     }
 
-    public AuthSession register(String rawUsername, String rawPassword) {
+    /** P4-C1 注册（@Transactional）：模式闸与邀请码消费 + 建号同一事务，建号失败回滚、码的次数不被白吃。 */
+    @Transactional
+    public AuthSession register(String rawUsername, String rawPassword, String rawInviteCode) {
         String username = requireValidUsername(rawUsername);
         String password = requireValidPassword(rawPassword);
 
@@ -74,16 +75,12 @@ public class AuthService {
         if (!adminClaimed()) {
             throw new ApiException(403, "SETUP_REQUIRED", "实例尚未初始化，请打开 /setup 创建管理员");
         }
-        if (!registrationEnabled) {
-            throw new ApiException(403, "REGISTRATION_DISABLED", "注册已关闭，请联系管理员");
-        }
+        String inviteCode = inviteCodes.authorizeRegistration(rawInviteCode);
         requireUsernameFree(username); // 快路径查重；并发窗口由唯一索引兜底（DuplicateKeyException → 409）
-        return createUser(username, password, "USER");
+        return createUser(username, password, "USER", inviteCode);
     }
 
-    /** 首注册认领：**条件更新** WHERE id=1 AND password_hash='!'（原子，K-91）。T4.93 起调用方只剩
-     *  向导 {@link #setupClaimAdmin}——注册路径不再触达。1 行 → 返回 admin 会话；0 行 → null；
-     *  用户名撞唯一索引 → DuplicateKeyException 统一 409。 */
+    /** 首注册认领：原子条件更新 WHERE id=1 AND password_hash='!'（K-91）；T4.93 起只被 setupClaimAdmin 调用。 */
     private AuthSession claimAdminIfUnclaimed(String username, String password) {
         String token = tokenService.generate();
         String tokenHash = tokenService.sha256Hex(token);
@@ -101,9 +98,7 @@ public class AuthService {
         }
     }
 
-    /** T4.93 C2 唯一认领入口：①已认领 409 SETUP_ALREADY_DONE；②码不对/空/未配置 403 SETUP_CODE_INVALID
-     *  （常量时间比较）；③复用 {@link #claimAdminIfUnclaimed} 原子条件更新（码是它前面的闸，不是替代），
-     *  0 行=并发被抢 → 409；④成功返回 ADMIN 会话。用户名/密码复用注册校验。 */
+    /** T4.93 C2 唯一认领入口：已认领 409；安装码（常量时间比较）不对 403；0 行=并发被抢 409；成功返回 ADMIN 会话。 */
     public AuthSession setupClaimAdmin(String rawUsername, String rawPassword, String providedCode) {
         if (adminClaimed()) {
             throw new ApiException(409, "SETUP_ALREADY_DONE", "实例已完成初始化");
@@ -128,21 +123,21 @@ public class AuthService {
         return ApiTokenFilter.constantTimeEquals(setupCode, provided);
     }
 
-    /** 普通用户创建：撞唯一索引 → 409（唯一索引为并发最终闸门）。 */
-    private AuthSession createUser(String username, String password, String role) {
+    /** 普通用户创建：撞唯一索引 → 409（唯一索引为并发最终闸门）。P4-C1：plan='free' + 记录所用邀请码。 */
+    private AuthSession createUser(String username, String password, String role, String inviteCode) {
         String token = tokenService.generate();
         String tokenHash = tokenService.sha256Hex(token);
-        long userId = insertUser(username, passwordHasher.hash(password), role);
+        long userId = insertUser(username, passwordHasher.hash(password), role, inviteCode);
         issueSession(userId, tokenHash);
         return new AuthSession(userId, username, role, token);
     }
 
-    /** INSERT 共用体（token 只进 user_session，旧列保留不写）；撞唯一索引 → 409。 */
-    private long insertUser(String username, String passwordHash, String role) {
+    /** INSERT 共用体；P4-C1：plan 显式 'free'、invite_code 可空（open/管理员建号）；撞唯一索引 → 409。 */
+    private long insertUser(String username, String passwordHash, String role, String inviteCode) {
         try {
-            return jdbc.queryForObject("INSERT INTO app_user (username, password_hash, role, token_hash,"
-                    + " token_issued_at) VALUES (?, ?, ?, NULL, NULL) RETURNING id",
-                    Long.class, username, passwordHash, role);
+            return jdbc.queryForObject("INSERT INTO app_user (username, password_hash, role, plan, invite_code,"
+                    + " token_hash, token_issued_at) VALUES (?, ?, ?, 'free', ?, NULL, NULL) RETURNING id",
+                    Long.class, username, passwordHash, role, inviteCode);
         } catch (DuplicateKeyException e) {
             throw new ApiException(409, "USERNAME_TAKEN", "用户名已被占用");
         }
@@ -206,9 +201,14 @@ public class AuthService {
         return claimed != null;
     }
 
-    /** T4.70 C2：注册开关当前值（@Value 配置项——改后重启生效，不做运行期热改）。 */
+    /** T4.70 C2：注册开关当前值（P4-C1 起 = 注册模式非 closed；原 /auth/status 兼容键）。 */
     public boolean registrationEnabled() {
-        return registrationEnabled;
+        return inviteCodes.registrationEnabled();
+    }
+
+    /** P4-C1：当前注册模式（invite / open / closed），供 GET /auth/registration-mode。 */
+    public InviteCodeService.RegistrationMode registrationMode() {
+        return inviteCodes.mode();
     }
 
     /** T4.70 C3：管理员建号（加人通道）。role 只接受 USER（ADMIN 由认领产生）；不带令牌；重名 409。 */
@@ -219,7 +219,7 @@ public class AuthService {
             throw new ApiException(400, "INVALID_PARAM", "role 仅支持 USER（管理员由首次注册认领产生）");
         }
         requireUsernameFree(username);
-        long userId = insertUser(username, passwordHasher.hash(password), "USER");
+        long userId = insertUser(username, passwordHasher.hash(password), "USER", null);
         return new UserInfo(userId, username, "USER");
     }
 
