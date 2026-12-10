@@ -102,7 +102,7 @@ class TaskServiceTest {
         assertEquals("PENDING", resp.status(), "幂等命中返回库里真实状态");
         assertTrue(resp.reused(), "幂等命中 reused=true");
         verify(taskRequeueSupport).publishPending(eq(9L), ArgumentMatchers.contains("重传命中 PENDING"));
-        verify(quotaService, never()).consume(ArgumentMatchers.anyLong(), ArgumentMatchers.anyInt());
+        verify(quotaService, never()).consume(ArgumentMatchers.anyLong(), ArgumentMatchers.anyInt(), ArgumentMatchers.anyLong(), ArgumentMatchers.anyLong(), org.mockito.ArgumentMatchers.any());
     }
 
     @Test

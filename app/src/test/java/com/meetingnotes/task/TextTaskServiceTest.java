@@ -121,7 +121,7 @@ class TextTaskServiceTest {
                 eq(1L), anyString(), anyLong(), any(), org.mockito.ArgumentMatchers.isNull()) /* T4.99：language */;
         assertTrue(sql.getValue().contains("'PASTE'"), "source_type 用 schema 预留的 PASTE");
         assertTrue(sql.getValue().contains("ON CONFLICT (user_id, content_hash) DO NOTHING"), "幂等靠唯一约束裁决");
-        verify(quotaService).consume(1L, 0);
+        verify(quotaService).consume(1L, 0, 0L, 8L, null);
         ArgumentCaptor<PutObjectRequest> put = ArgumentCaptor.forClass(PutObjectRequest.class);
         verify(s3).putObject(put.capture(), any(RequestBody.class));
         assertTrue(put.getValue().key().endsWith("/paste.txt"), "文本对象 key：" + put.getValue().key());
@@ -156,7 +156,7 @@ class TextTaskServiceTest {
         assertEquals("PENDING", resp.status());
         assertTrue(resp.reused());
         verify(taskRequeueSupport).publishPending(eq(9L), ArgumentMatchers.contains("重提命中 PENDING"));
-        verify(quotaService, never()).consume(anyLong(), anyInt());
+        verify(quotaService, never()).consume(anyLong(), anyInt(), anyLong(), anyLong(), org.mockito.ArgumentMatchers.any());
     }
 
     @Test
@@ -185,7 +185,7 @@ class TextTaskServiceTest {
         assertEquals(5L, resp.taskId());
         assertEquals("DONE", resp.status());
         assertTrue(resp.reused());
-        verify(quotaService, never()).consume(anyLong(), anyInt());
+        verify(quotaService, never()).consume(anyLong(), anyInt(), anyLong(), anyLong(), org.mockito.ArgumentMatchers.any());
         verify(queuePublisher, never()).publish(anyLong());
         verify(taskRequeueSupport, never()).publishPending(anyLong(), anyString());
     }

@@ -181,7 +181,7 @@ class TaskServiceValidationTest {
         assertEquals(90L, resp.durationSec().longValue(), "音频任务 duration_sec 仍是非空数字（T3.7 只放宽类型不改键）");
         verify(jdbc).update(contains("source_uri"), eq("s3://meetingnotes/tasks/7/audio.wav"), eq(7L));
         verify(queuePublisher).publish(7L);
-        verify(quotaService).consume(eq(1L), anyInt());
+        verify(quotaService).consume(eq(1L), anyInt(), eq(90L), eq(0L), org.mockito.ArgumentMatchers.any());
     }
 
     /* ---- T2.1 幂等：唯一约束冲突 → 回查已有任务（reused）→ DEAD 复活重投（D-049） ---- */
@@ -202,7 +202,7 @@ class TaskServiceValidationTest {
         assertEquals(7L, resp.taskId());
         assertEquals("DONE", resp.status(), "幂等命中必须返回库里真实状态");
         assertTrue(resp.reused());
-        verify(quotaService, never()).consume(anyLong(), anyInt());
+        verify(quotaService, never()).consume(anyLong(), anyInt(), anyLong(), anyLong(), org.mockito.ArgumentMatchers.any());
         verify(queuePublisher, never()).publish(anyLong());
     }
 
@@ -280,7 +280,7 @@ class TaskServiceValidationTest {
                 "不静默回落（US-12 case 4），message 逐字固定（D-085）");
         verify(probe, never()).durationSeconds(any());
         verify(transactionTemplate, never()).execute(any());
-        verify(quotaService, never()).consume(anyLong(), anyInt());
+        verify(quotaService, never()).consume(anyLong(), anyInt(), anyLong(), anyLong(), org.mockito.ArgumentMatchers.any());
     }
 
     @Test

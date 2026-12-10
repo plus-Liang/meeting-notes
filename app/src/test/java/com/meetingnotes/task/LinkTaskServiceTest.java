@@ -139,7 +139,7 @@ class LinkTaskServiceTest {
                 eq(1L), anyString(), anyLong(), anyLong(), any(), org.mockito.ArgumentMatchers.isNull()) /* T4.99：language */;
         assertTrue(sql.getValue().contains("'LINK'"), "source_type 用卡面逐字的 LINK（V1 无 CHECK 约束）");
         assertTrue(sql.getValue().contains("ON CONFLICT (user_id, content_hash) DO NOTHING"), "幂等靠唯一约束裁决");
-        verify(quotaService).consume(1L, 1);
+        verify(quotaService).consume(1L, 1, 2L, 0L, null);
         ArgumentCaptor<PutObjectRequest> put = ArgumentCaptor.forClass(PutObjectRequest.class);
         verify(s3).putObject(put.capture(), any(RequestBody.class));
         assertTrue(put.getValue().key().endsWith("/sample.wav"), "对象 key 取 URL 文件名：" + put.getValue().key());
@@ -179,7 +179,7 @@ class LinkTaskServiceTest {
         assertEquals("PENDING", resp.status());
         assertTrue(resp.reused());
         verify(taskRequeueSupport).publishPending(eq(9L), ArgumentMatchers.contains("重提命中 PENDING"));
-        verify(quotaService, never()).consume(anyLong(), anyInt());
+        verify(quotaService, never()).consume(anyLong(), anyInt(), anyLong(), anyLong(), org.mockito.ArgumentMatchers.any());
     }
 
     @Test
@@ -203,7 +203,7 @@ class LinkTaskServiceTest {
         assertEquals(400, e.getStatus());
         assertEquals("URL_BLOCKED", e.getCode());
         verify(jdbc, never()).query(anyString(), ArgumentMatchers.<ResultSetExtractor<Object>>any());
-        verify(quotaService, never()).consume(anyLong(), anyInt());
+        verify(quotaService, never()).consume(anyLong(), anyInt(), anyLong(), anyLong(), org.mockito.ArgumentMatchers.any());
     }
 
     @Test
@@ -212,7 +212,7 @@ class LinkTaskServiceTest {
         ApiException e = assertThrows(ApiException.class, () -> newService().createLink("http://example.com/a/x.bin", false));
         assertEquals(400, e.getStatus());
         assertEquals("INVALID_MEDIA", e.getCode());
-        verify(quotaService, never()).consume(anyLong(), anyInt());
+        verify(quotaService, never()).consume(anyLong(), anyInt(), anyLong(), anyLong(), org.mockito.ArgumentMatchers.any());
     }
 
     @Test
@@ -226,7 +226,7 @@ class LinkTaskServiceTest {
         assertTrue(e.getMessage().contains("当前上限 " + ((3600L + 59) / 60) + " 分钟"), "实际：" + e.getMessage());
         assertTrue(e.getMessage().contains("可用环境变量 TASK_MAX_DURATION_SEC 调整"), "实际：" + e.getMessage());
         assertFalse(e.getMessage().contains("120" + " 分钟"), "旧文案必须消失，实际：" + e.getMessage());
-        verify(quotaService, never()).consume(anyLong(), anyInt());
+        verify(quotaService, never()).consume(anyLong(), anyInt(), anyLong(), anyLong(), org.mockito.ArgumentMatchers.any());
     }
 
     @Test
@@ -242,7 +242,7 @@ class LinkTaskServiceTest {
         assertEquals(9L, resp.taskId());
         assertEquals("DONE", resp.status());
         assertTrue(resp.reused());
-        verify(quotaService, never()).consume(anyLong(), anyInt());
+        verify(quotaService, never()).consume(anyLong(), anyInt(), anyLong(), anyLong(), org.mockito.ArgumentMatchers.any());
         verify(queuePublisher, never()).publish(anyLong());
     }
 
@@ -256,7 +256,7 @@ class LinkTaskServiceTest {
         assertEquals("FETCHER_UNAVAILABLE", e.getCode());
         verify(fetcher, never()).fetch(anyString(), any(Path.class));
         verify(byofFetcher, never()).fetch(anyString(), any(Path.class));
-        verify(quotaService, never()).consume(anyLong(), anyInt());
+        verify(quotaService, never()).consume(anyLong(), anyInt(), anyLong(), anyLong(), org.mockito.ArgumentMatchers.any());
     }
 
     /** T4.32b：use_byof=true 时走 BYOF 抓取器（不是直链下载器），抓到的内容进同一条建任务管线。 */

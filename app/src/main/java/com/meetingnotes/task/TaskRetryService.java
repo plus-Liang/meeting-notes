@@ -19,6 +19,11 @@ import java.util.List;
  * <p>非 DEAD / 不存在 / 非本人 → 逐条记原因（NOT_DEAD / NOT_FOUND），**不整体失败**；
  * 非法 body（空 / >{@value #MAX_IDS} 个）→ 400 INVALID_PARAM（非数字由 Jackson 映射同码）。
  * 入参去重（LinkedHashSet 保序）。
+ *
+ * <p><b>P4-C3/D-294：额度/预算拒绝逐项跳过。</b>复活路径（{@link TaskRequeueSupport}）现在也会过
+ * {@code QuotaGuard} 预检；免费档超额或预算超限抛 429/402 时，本服务把该 id 记进
+ * {@code skipped(reason=错误码)} 并继续下一项（整批仍 200），**不复活、不入队、死信不变**。
+ * 其它 ApiException（如 503 QUEUE_UNAVAILABLE）照旧上抛，不吞。
  */
 @Service
 public class TaskRetryService {
@@ -72,7 +77,17 @@ public class TaskRetryService {
             }
             // 复活三连 + 入队失败回滚，收敛到 TaskRequeueSupport（T4.60 B2，口径不变：D-049 重置 + 清死信 +
             // 重入队；入队失败 → 回滚成 DEAD + 补死信 + 503 上抛，绝不许 retried 为空却 200）
-            taskRequeueSupport.reviveDeadThenPublishOrRollback(id);
+            try {
+                taskRequeueSupport.reviveDeadThenPublishOrRollback(id);
+            } catch (ApiException e) {
+                if (e.getStatus() == 429 || e.getStatus() == 402) {
+                    // P4-C3/D-294：额度/预算拒绝逐项跳过（整批 200）；复活事务已回滚 ⇒ 任务仍 DEAD、死信不变
+                    log.warn("任务 {} 批量重试被额度/预算拒绝：{} {}", id, e.getCode(), e.getMessage());
+                    skipped.add(new Skipped(id, e.getCode()));
+                    continue;
+                }
+                throw e; // 503 等其它异常照旧上抛（不假成功、不半复活）
+            }
             retried.add(id);
             log.info("任务 {} 已批量重试复活（DEAD→PENDING）并重入队", id);
         }

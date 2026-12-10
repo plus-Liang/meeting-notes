@@ -169,7 +169,7 @@ public class LinkTaskService {
                 // P2-C2：模型选型/快照与任务行同一事务（目录匹配不到时 no-op）
                 TaskModelSelection.apply(jdbc, newId, selection);
                 int minutes = (int) Math.max(1, Math.ceil(durationSec / 60.0));
-                quotaService.consume(UserContext.current(), minutes);
+                quotaService.consume(UserContext.current(), minutes, durationSec, 0, selection);
                 String key = "tasks/" + newId + "/" + filename;
                 try {
                     s3.putObject(software.amazon.awssdk.services.s3.model.PutObjectRequest.builder()
