@@ -68,6 +68,28 @@ class UsageMeterTest {
     void callsOutsideTaskContextAreNoOps() {
         UsageMeter.asrAudioSeconds(99.0);
         UsageMeter.record("prompt", "completion", 1, 1);
+        UsageMeter.useUserKey();
         assertNull(UsageMeter.finish(), "没有 begin 时不产生快照");
+    }
+
+    /* ---- P4-C3b：BYOK 出资标记 ---- */
+
+    @Test
+    void userKeyFlagIsCarriedInSnapshotAndIdempotent() {
+        UsageMeter.begin(11L);
+        UsageMeter.useUserKey();
+        UsageMeter.useUserKey();
+        UsageSnapshot snapshot = UsageMeter.finish();
+
+        assertTrue(snapshot.userFunded(), "用用户 Key → 快照必须带 funded_by=user 标记");
+    }
+
+    @Test
+    void userFundedDefaultsFalse() {
+        UsageMeter.begin(12L);
+        UsageMeter.record("prompt", "completion", 1, 1);
+        UsageSnapshot snapshot = UsageMeter.finish();
+
+        assertFalse(snapshot.userFunded(), "平台 Key 路径默认 platform");
     }
 }

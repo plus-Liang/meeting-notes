@@ -90,13 +90,13 @@ class StructuringServiceTest {
     private StructuringService newService(boolean extractiveEnabled, long longTranscriptChars) {
         AiStructuringRouter router = new AiStructuringRouter(true, false, false, "", probe);
         return new StructuringService(cloudProvider, localProvider, router, todoService, termSource, jdbc,
-                extractiveEnabled, longTranscriptChars);
+                extractiveEnabled, longTranscriptChars, null);
     }
 
     private StructuringService extractiveOnlyService() {
         AiStructuringRouter router = new AiStructuringRouter(false, false, false, "", probe);
         return new StructuringService(cloudProvider, localProvider, router, todoService, termSource, jdbc,
-                true, 8000);
+                true, 8000, null);
     }
 
     /** T4.115 分段测试素材：每段 100 字（阈值 200 时 3 段 → 3+1 次调用）。 */

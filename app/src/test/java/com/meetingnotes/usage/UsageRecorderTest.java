@@ -149,4 +149,26 @@ class UsageRecorderTest {
         assertFalse((Boolean) p[23]);
         assertEquals("deepseek-flash", p[15]);
     }
+
+    /* ---- P4-C3b：funded_by 路由（LLM 行跟用户 Key，ASR 行恒平台） ---- */
+
+    @Test
+    void userFundedLlmRowIsMarkedUserWhileAsrStaysPlatform() {
+        stubTask(12L, "local/faster-whisper-small", "deepseek/deepseek-flash");
+        recorder.record(12L, "transcript", new UsageSnapshot(1800.0, 1000, 500, 1, false, "deepseek-flash", true));
+
+        Object[] p = captureParams();
+        assertEquals("platform", p[10], "ASR 行恒 platform（本地 ASR 平台承担）");
+        assertEquals("user", p[22], "用用户 Key 的 LLM 行记 funded_by=user");
+        assertEquals(0, new BigDecimal("0.00090000").compareTo((BigDecimal) p[21]), "金额照记（用户成本）");
+    }
+
+    @Test
+    void zeroLlmCallPlaceholderStaysPlatformEvenIfFlagSet() {
+        stubTask(13L, "local/faster-whisper-small", null);
+        recorder.record(13L, "你好世界", new UsageSnapshot(0.0, 0, 0, 0, false, null, true));
+
+        Object[] p = captureParams();
+        assertEquals("platform", p[22], "零 LLM 调用占位行不伪造 user 出资");
+    }
 }

@@ -26,6 +26,11 @@ import org.springframework.stereotype.Service;
  * <p><b>P2-C3 任务模型</b>：任务行存在时用 {@code task.llm_model} 作为本次请求的 model；纯离线
  * （{@code llm_model=NULL}）直接跳过，不发起任何 LLM 调用。标点不做多档降级（失败只是留空），
  * 因此不存在升档路径。
+ *
+ * <p><b>P4-C3b BYOK</b>：任务归属用户有 active 的 deepseek Key 时，本次标点用用户 Key 模型
+ * （{@link com.meetingnotes.key.UserKeyModelProvider} 的一次性作用域），并记 {@code funded_by=user}；
+ * 用户 Key 调用失败直接抛 {@link com.meetingnotes.key.ByokUnavailableException}（任务按
+ * {@code BYOK_UNAVAILABLE} 失败），**不回退平台 Key**——标点失败原本只留空，这是唯一的例外。
  */
 @Service
 public class TranscriptPunctuator {
@@ -38,13 +43,16 @@ public class TranscriptPunctuator {
     private final ObjectProvider<ChatModel> cloudModel;
     private final JdbcTemplate jdbc;
     private final int maxChars;
+    private final com.meetingnotes.key.UserKeyModelProvider byok; // null = 单测直调，恒平台路径
 
     public TranscriptPunctuator(@Qualifier("openAiChatModel") ObjectProvider<ChatModel> cloudModel,
                                 JdbcTemplate jdbc,
-                                @Value("${app.llm.punctuate-max-chars:6000}") int maxChars) {
+                                @Value("${app.llm.punctuate-max-chars:6000}") int maxChars,
+                                com.meetingnotes.key.UserKeyModelProvider byok) {
         this.cloudModel = cloudModel;
         this.jdbc = jdbc;
         this.maxChars = maxChars;
+        this.byok = byok;
     }
 
     /**
@@ -70,43 +78,53 @@ public class TranscriptPunctuator {
             return false;
         }
         String modelName = models == null ? null : models.llmModelName();
-        ChatModel model = cloudModel.getIfAvailable();
-        if (model == null) {
-            log.info("CLOUD 档不可用，跳过标点");
-            return false;
-        }
-        long start = System.currentTimeMillis();
-        String promptText = buildPrompt(transcript);
-        String punctuated;
-        try {
-            ChatResponse response = model.call(prompt(promptText, modelName));
-            com.meetingnotes.usage.UsageMeter.recordLlm(promptText, response, modelName); // P1-C2：真实 usage 落计量；P2-C3：记实际模型
-            if ("length".equalsIgnoreCase(finishReasonOf(response))) {
-                log.warn("标点输出被 max_tokens 截断（usage={}, model={}），放弃标点",
-                        usageOf(response), modelName == null ? "配置默认" : modelName);
+        // P4-C3b：有 active 用户 Key → 本次标点必须用用户 Key（try-with-resources 用完即弃，明文不缓存）
+        try (com.meetingnotes.key.UserKeyModelProvider.Scope user =
+                     byok == null ? null : byok.openForTask(taskId)) {
+            ChatModel model = user == null ? cloudModel.getIfAvailable() : user.model();
+            if (model == null) {
+                log.info("CLOUD 档不可用，跳过标点");
                 return false;
             }
-            punctuated = contentOf(response);
-        } catch (RuntimeException e) {
-            com.meetingnotes.usage.UsageMeter.recordLlmEstimated(promptText, null, modelName); // P1-C2：401/超时取不到 usage → 按字符估算
-            log.warn("标点调用失败（不影响任务完成）：{}", e.toString());
-            return false;
+            long start = System.currentTimeMillis();
+            String promptText = buildPrompt(transcript);
+            String punctuated;
+            try {
+                if (user != null) { com.meetingnotes.usage.UsageMeter.useUserKey(); }
+                ChatResponse response = model.call(prompt(promptText, modelName));
+                com.meetingnotes.usage.UsageMeter.recordLlm(promptText, response, modelName); // P1-C2：真实 usage 落计量；P2-C3：记实际模型
+                if ("length".equalsIgnoreCase(finishReasonOf(response))) {
+                    log.warn("标点输出被 max_tokens 截断（usage={}, model={}），放弃标点",
+                            usageOf(response), modelName == null ? "配置默认" : modelName);
+                    return false;
+                }
+                punctuated = contentOf(response);
+            } catch (RuntimeException e) {
+                com.meetingnotes.usage.UsageMeter.recordLlmEstimated(promptText, null, modelName); // P1-C2：401/超时取不到 usage → 按字符估算
+                if (user != null) { // 用户 Key 失败：不回退平台 Key，任务按固定错误失败（P4-C3b）
+                    log.warn("用户 Key 标点调用失败（不回退平台 Key，任务按 BYOK_UNAVAILABLE 失败）：{}",
+                            e.getClass().getSimpleName());
+                    throw new com.meetingnotes.key.ByokUnavailableException();
+                }
+                log.warn("标点调用失败（不影响任务完成）：{}", e.toString());
+                return false;
+            }
+            if (punctuated == null || punctuated.isBlank()) {
+                log.warn("标点返回空 content，放弃标点");
+                return false;
+            }
+            String trimmed = punctuated.trim();
+            if (!lengthPlausible(transcript, trimmed)) {
+                log.warn("标点输出长度异常（原文 {} 字/输出去标点 {} 字差异超 {}%），放弃标点，不落库",
+                        transcript.length(), strippedLength(trimmed), LENGTH_TOLERANCE_PERCENT);
+                return false;
+            }
+            jdbc.update("UPDATE task_result SET transcript_punctuated = ? WHERE task_id = ?", trimmed, taskId);
+            log.info("标点完成并落库：{} 字 → {} 字，model={}，耗时 {}ms",
+                    transcript.length(), trimmed.length(), modelName == null ? "配置默认" : modelName,
+                    System.currentTimeMillis() - start);
+            return true;
         }
-        if (punctuated == null || punctuated.isBlank()) {
-            log.warn("标点返回空 content，放弃标点");
-            return false;
-        }
-        String trimmed = punctuated.trim();
-        if (!lengthPlausible(transcript, trimmed)) {
-            log.warn("标点输出长度异常（原文 {} 字/输出去标点 {} 字差异超 {}%），放弃标点，不落库",
-                    transcript.length(), strippedLength(trimmed), LENGTH_TOLERANCE_PERCENT);
-            return false;
-        }
-        jdbc.update("UPDATE task_result SET transcript_punctuated = ? WHERE task_id = ?", trimmed, taskId);
-        log.info("标点完成并落库：{} 字 → {} 字，model={}，耗时 {}ms",
-                transcript.length(), trimmed.length(), modelName == null ? "配置默认" : modelName,
-                System.currentTimeMillis() - start);
-        return true;
     }
 
     /** 读任务级 LLM 选型：查不到任务行 → null（旧行为，用配置默认模型）。 */

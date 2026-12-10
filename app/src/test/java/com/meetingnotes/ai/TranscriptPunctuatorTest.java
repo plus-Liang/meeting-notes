@@ -53,7 +53,7 @@ class TranscriptPunctuatorTest {
     private JdbcTemplate jdbc;
 
     private TranscriptPunctuator newPunctuator(int maxChars) {
-        return new TranscriptPunctuator(cloudProvider, jdbc, maxChars);
+        return new TranscriptPunctuator(cloudProvider, jdbc, maxChars, null);
     }
 
     private static ChatResponse response(String text, String finishReason) {

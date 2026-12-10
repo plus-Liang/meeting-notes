@@ -43,6 +43,18 @@ public final class UsageMeter {
         }
     }
 
+    /**
+     * P4-C3b：标记本任务的 LLM 调用用了**用户自带 Key**（幂等）。
+     * 只要有一次调用走用户 Key，合并后的 llm 行就记 {@code funded_by='user'}；
+     * 没有 begin（重跑接口/单测直调）时为 no-op。
+     */
+    public static void useUserKey() {
+        Session session = CURRENT.get();
+        if (session != null) {
+            session.userFunded = true;
+        }
+    }
+
     /** 记录一次 LLM 调用（未带模型名：P1-C2 旧路径/未按任务选型的调用方）。 */
     public static void recordLlm(String promptText, ChatResponse response) {
         recordLlm(promptText, response, null);
@@ -142,6 +154,7 @@ public final class UsageMeter {
         private boolean estimated;
         private String lastRespondedModel;
         private String lastAttemptedModel;
+        private boolean userFunded;
 
         private Session(long taskId) {
             this.taskId = taskId;
@@ -149,7 +162,8 @@ public final class UsageMeter {
 
         private UsageSnapshot snapshot() {
             String actualModel = lastRespondedModel != null ? lastRespondedModel : lastAttemptedModel;
-            return new UsageSnapshot(asrSeconds, promptTokens, completionTokens, llmCalls, estimated, actualModel);
+            return new UsageSnapshot(asrSeconds, promptTokens, completionTokens, llmCalls, estimated,
+                    actualModel, userFunded);
         }
     }
 }
