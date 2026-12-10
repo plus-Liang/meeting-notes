@@ -3,7 +3,7 @@
 <head>
 <meta charset="UTF-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
-<meta name="description" content="登录录音纪要平台；首次使用可创建账号，第一个账号将成为管理员。">
+<meta name="description" content="登录录音纪要平台；邀请制注册需管理员提供的邀请码。">
 <meta name="robots" content="noindex">
 <title>登录 · 录音纪要平台</title>
 <link rel="icon" href="data:image/svg+xml,%3Csvg xmlns=%27http://www.w3.org/2000/svg%27 viewBox=%270 0 16 16%27%3E%3Ctext y=%2713%27 font-size=%2713%27%3E%E2%96%B6%3C/text%3E%3C/svg%3E">
@@ -22,7 +22,7 @@
     <div class="mn-login-card">
       <section class="mast" style="grid-template-columns:1fr;padding-top:64px">
         <h1 id="mnLoginTitle">登录</h1>
-        <p class="mn-sub hint" style="margin-top:12px">账号密码换本浏览器令牌；第一个创建的账号将成为管理员。</p>
+        <p class="mn-sub hint" style="margin-top:12px">账号密码换本浏览器令牌；邀请制注册需管理员提供的邀请码。</p>
       </section>
       <form id="loginForm" novalidate style="margin-top:26px">
         <div class="mn-login-modes">
@@ -44,9 +44,15 @@
             <input type="password" id="mnPassword2" autocomplete="new-password" aria-label="确认密码">
           </div>
         </div>
+        <div id="mnInviteRow" hidden>
+          <div class="field">
+            <label class="mn-login-label" for="mnInviteCode">邀请码</label>
+            <input type="text" id="mnInviteCode" maxlength="128" autocomplete="off" spellcheck="false" aria-label="邀请码">
+          </div>
+        </div>
         <p class="error-text" id="mnLoginError" hidden></p>
         <button type="submit" id="mnSubmitBtn" class="btn mn-login-submit">登录</button>
-        <p class="hint mn-login-note">如实例已关闭注册会提示联系管理员。</p>
+        <p class="hint mn-login-note">注册方式由实例配置决定：邀请制需邀请码，关闭时请联系管理员。</p>
       </form>
     </div>
   </main>
@@ -60,20 +66,21 @@
     return;
   }
 
-  /* ===== T4.70 C2：注册状态三态（免鉴权 GET /api/v1/auth/status）=====
-   * T4.93：adminClaimed=false → 显示「进入安装向导」链接、隐藏「创建账号」入口
-   * （未初始化实例上注册已不可用——认领只走 /setup 向导，AuthService T4.93 改道）；
-   * adminClaimed=true 且注册关闭 → 隐藏入口、显示「注册已关闭，请联系管理员」；
-   * 注册开启 → 与现状一致。请求失败按「可注册」渲染（不把管理员挡在门外），控制台留一行 warn。 */
+  /* ===== P4-C1：注册模式三态（免鉴权 GET /api/v1/auth/registration-mode）=====
+   * invite（默认，Q1 邀请制）→ 注册必须填邀请码；open → 开放注册、无需码；
+   * closed → 隐藏注册入口、提示联系管理员；admin_claimed=false → 未初始化，显示安装向导。
+   * 请求失败按 invite 渲染（服务端仍是最终闸门，不把管理员挡在门外），控制台留一行 warn。 */
   var regBtn = document.getElementById('modeRegister');
   var setupLink = document.getElementById('setupLink');
   var subHint = document.querySelector('.mn-sub');
   var noteEl = document.querySelector('.mn-login-note');
-  fetch('api/v1/auth/status')
+  var inviteRow = document.getElementById('mnInviteRow');
+  var registrationMode = 'invite';
+  fetch('api/v1/auth/registration-mode')
     .then(function (r) { return r.ok ? r.json() : null; })
     .then(function (s) {
-      if (!s) { console.warn('[login] auth/status 不可用，按可注册渲染'); return; }
-      if (s.adminClaimed !== true) {
+      if (!s) { console.warn('[login] auth/registration-mode 不可用，按邀请制渲染'); return; }
+      if (s.admin_claimed !== true) {
         if (setupLink) setupLink.hidden = false;
         regBtn.hidden = true;
         regBtn.disabled = true;
@@ -81,14 +88,23 @@
         if (mode === 'register') { setMode('login'); }
         return;
       }
+      registrationMode = s.mode === 'open' || s.mode === 'closed' ? s.mode : 'invite';
       if (subHint) subHint.textContent = '账号密码换本浏览器令牌。';
-      if (s.registrationEnabled === true) { return; }
-      regBtn.hidden = true;
-      regBtn.disabled = true;
-      if (mode === 'register') { setMode('login'); }
-      if (noteEl) noteEl.textContent = '注册已关闭，请联系管理员。';
+      if (registrationMode === 'closed') {
+        regBtn.hidden = true;
+        regBtn.disabled = true;
+        if (mode === 'register') { setMode('login'); }
+        if (noteEl) noteEl.textContent = '注册已关闭，请联系管理员。';
+        return;
+      }
+      if (noteEl) {
+        noteEl.textContent = registrationMode === 'invite'
+          ? '邀请制注册：请填写管理员提供的邀请码。'
+          : '开放注册：可直接创建账号。';
+      }
+      if (mode === 'register') { setMode('register'); }
     })
-    .catch(function () { console.warn('[login] auth/status 请求失败，按可注册渲染'); });
+    .catch(function () { console.warn('[login] auth/registration-mode 请求失败，按邀请制渲染'); });
 
   var form = document.getElementById('loginForm');
   var titleEl = document.getElementById('mnLoginTitle');
@@ -98,6 +114,7 @@
   var usernameEl = document.getElementById('mnUsername');
   var passwordEl = document.getElementById('mnPassword');
   var password2El = document.getElementById('mnPassword2');
+  var inviteEl = document.getElementById('mnInviteCode');
   var mode = 'login';
   var submitting = false;
 
@@ -114,6 +131,8 @@
     titleEl.textContent = m === 'login' ? '登录' : '创建账号';
     submitBtn.textContent = m === 'login' ? '登录' : '创建账号';
     confirmRow.hidden = m !== 'register';
+    /* P4-C1：邀请码输入只在「注册 + invite 模式」出现（open/closed 不显示，服务端仍是最终闸门） */
+    if (inviteRow) inviteRow.hidden = !(m === 'register' && registrationMode === 'invite');
     setError('');
   }
 
@@ -154,16 +173,27 @@
         password2El.value = '';
         return;
       }
+      /* P4-C1：邀请制先就地拦空码（错误码仍以服务端为准：无效/过期/用尽各有明确提示） */
+      if (registrationMode === 'invite' && inviteEl.value.trim() === '') {
+        setError('邀请制注册：请填写管理员提供的邀请码');
+        passwordEl.value = '';
+        password2El.value = '';
+        return;
+      }
     }
 
     submitting = true;
     submitBtn.disabled = true;
     var url = mode === 'login' ? 'api/v1/auth/login' : 'api/v1/auth/register';
+    var payload = { username: username, password: password };
+    if (mode === 'register' && registrationMode === 'invite') {
+      payload.invite_code = inviteEl.value.trim();
+    }
     /* 裸 fetch：登录/注册端点豁免鉴权，绝不带 Bearer，也绝不把 API_TOKEN 写进前端 */
     fetch(url, {
       method: 'POST',
       headers: { 'Content-Type': 'application/json' },
-      body: JSON.stringify({ username: username, password: password })
+      body: JSON.stringify(payload)
     }).then(function (resp) {
       return resp.json().catch(function () { return {}; }).then(function (data) {
         if (resp.ok && data.token) {
@@ -180,7 +210,14 @@
           return;
         }
         finish();
-        if (resp.status === 401) setError('用户名或密码错误');
+        var code = data && data.code ? data.code : '';
+        if (code === 'INVITE_REQUIRED') setError('请填写邀请码');
+        else if (code === 'INVITE_INVALID') setError('邀请码无效，请核对后重试');
+        else if (code === 'INVITE_EXHAUSTED') setError('邀请码已用完，请联系管理员');
+        else if (code === 'INVITE_EXPIRED') setError('邀请码已过期，请联系管理员');
+        else if (code === 'REGISTRATION_DISABLED') setError('注册已关闭，请联系管理员');
+        else if (code === 'SETUP_REQUIRED') setError('实例尚未初始化：请打开安装向导创建管理员');
+        else if (resp.status === 401) setError('用户名或密码错误');
         else if (resp.status === 409) setError('用户名已被占用');
         else if (resp.status === 403) setError('注册已关闭，请联系管理员');
         else if (resp.status === 400) setError(data.message || '参数有误');

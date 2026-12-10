@@ -49,15 +49,23 @@ class AuthServiceTest {
     static final String SETUP_CODE = "t493-setup-code";
 
     private AuthService newService(boolean registrationEnabled) {
-        return new AuthService(jdbc, hasher, tokens, loginLockout, registrationEnabled, 10, SETUP_CODE);
+        return newService(registrationEnabled ? InviteCodeService.RegistrationMode.OPEN
+                : InviteCodeService.RegistrationMode.CLOSED);
     }
 
-    private AuthService newService(boolean registrationEnabled, int maxSessions) {
-        return new AuthService(jdbc, hasher, tokens, loginLockout, registrationEnabled, maxSessions, SETUP_CODE);
+    private AuthService newService(InviteCodeService.RegistrationMode mode) {
+        return new AuthService(jdbc, hasher, tokens, loginLockout, 10, SETUP_CODE,
+                new InviteCodeService(jdbc, mode));
     }
 
-    private AuthService newService(boolean registrationEnabled, int maxSessions, String setupCode) {
-        return new AuthService(jdbc, hasher, tokens, loginLockout, registrationEnabled, maxSessions, setupCode);
+    private AuthService newService(InviteCodeService.RegistrationMode mode, int maxSessions) {
+        return new AuthService(jdbc, hasher, tokens, loginLockout, maxSessions, SETUP_CODE,
+                new InviteCodeService(jdbc, mode));
+    }
+
+    private AuthService newService(InviteCodeService.RegistrationMode mode, int maxSessions, String setupCode) {
+        return new AuthService(jdbc, hasher, tokens, loginLockout, maxSessions, setupCode,
+                new InviteCodeService(jdbc, mode));
     }
 
     private static ApiException ofCode(Runnable action, String code) {
@@ -77,7 +85,7 @@ class AuthServiceTest {
     @Test
     void registerOnUnclaimedInstanceIs403SetupRequired() {
         stubAdminClaimed(null); // 未认领
-        ApiException e = ofCode(() -> newService(true).register("Boss", "password123"), "SETUP_REQUIRED");
+        ApiException e = ofCode(() -> newService(true).register("Boss", "password123", null), "SETUP_REQUIRED");
         assertEquals(403, e.getStatus());
         // 认领的条件更新绝不能被注册路径触达（T4.93：认领只走向导）
         verify(jdbc, never()).update(contains("WHERE id = 1 AND password_hash = ?"),
@@ -90,9 +98,9 @@ class AuthServiceTest {
         when(jdbc.query(contains("WHERE lower(username) = lower(?)"),
                 any(ResultSetExtractor.class), eq("bob"))).thenReturn(null);
         when(jdbc.queryForObject(contains("INSERT INTO app_user"), eq(Long.class),
-                eq("bob"), anyString(), eq("USER"))).thenReturn(5L);
+                eq("bob"), anyString(), eq("USER"), isNull())).thenReturn(5L);
 
-        AuthService.AuthSession s = newService(true).register("bob", "password123");
+        AuthService.AuthSession s = newService(true).register("bob", "password123", null);
         assertEquals(5L, s.userId());
         assertEquals("USER", s.role());
     }
@@ -131,7 +139,7 @@ class AuthServiceTest {
     @Test
     void setupClaimAdminWithUnconfiguredCodeAlwaysRejects() {
         stubAdminClaimed(null);
-        AuthService svc = newService(true, 10, "");
+        AuthService svc = newService(InviteCodeService.RegistrationMode.OPEN, 10, "");
         ofCode(() -> svc.setupClaimAdmin("Boss", "password123", SETUP_CODE), "SETUP_CODE_INVALID");
         ofCode(() -> svc.setupClaimAdmin("Boss", "password123", ""), "SETUP_CODE_INVALID");
     }
@@ -179,9 +187,9 @@ class AuthServiceTest {
         when(jdbc.query(contains("WHERE lower(username) = lower(?)"),
                 any(ResultSetExtractor.class), eq("bob"))).thenReturn(null);
         when(jdbc.queryForObject(contains("INSERT INTO app_user"), eq(Long.class),
-                eq("bob"), anyString(), eq("USER"))).thenReturn(5L);
+                eq("bob"), anyString(), eq("USER"), isNull())).thenReturn(5L);
 
-        AuthService.AuthSession s = newService(true).register("bob", "password123");
+        AuthService.AuthSession s = newService(true).register("bob", "password123", null);
 
         assertEquals(5L, s.userId());
         assertEquals("USER", s.role());
@@ -195,7 +203,7 @@ class AuthServiceTest {
         when(jdbc.query(contains("WHERE lower(username) = lower(?)"),
                 any(ResultSetExtractor.class), eq("BOB"))).thenReturn(5L);
 
-        ofCode(() -> newService(true).register("BOB", "password123"), "USERNAME_TAKEN");
+        ofCode(() -> newService(true).register("BOB", "password123", null), "USERNAME_TAKEN");
     }
 
     /** 卡面判据①：并发窗口下 INSERT 撞唯一索引（DuplicateKeyException）→ 409，绝不 500。 */
@@ -205,10 +213,10 @@ class AuthServiceTest {
         when(jdbc.query(contains("WHERE lower(username) = lower(?)"),
                 any(ResultSetExtractor.class), eq("bob"))).thenReturn(null);
         when(jdbc.queryForObject(contains("INSERT INTO app_user"), eq(Long.class),
-                eq("bob"), anyString(), eq("USER")))
+                eq("bob"), anyString(), eq("USER"), isNull()))
                 .thenThrow(new org.springframework.dao.DuplicateKeyException("ux_app_user_username"));
 
-        ApiException e = ofCode(() -> newService(true).register("bob", "password123"), "USERNAME_TAKEN");
+        ApiException e = ofCode(() -> newService(true).register("bob", "password123", null), "USERNAME_TAKEN");
         assertEquals(409, e.getStatus());
     }
 
@@ -217,7 +225,7 @@ class AuthServiceTest {
         // 已认领 + 开关关 → 403
         stubAdminClaimed(1L);
 
-        ofCode(() -> newService(false).register("bob", "password123"), "REGISTRATION_DISABLED");
+        ofCode(() -> newService(false).register("bob", "password123", null), "REGISTRATION_DISABLED");
     }
 
     /* ---- 注册：参数校验 400 ---- */
@@ -225,13 +233,88 @@ class AuthServiceTest {
     @Test
     void invalidPasswordsAndUsernames400() {
         AuthService svc = newService(true);
-        ofCode(() -> svc.register("bob", "7chars!"), "INVALID_PARAM"); // 7 字
-        ofCode(() -> svc.register("bob", " "), "INVALID_PARAM");       // 空
-        ofCode(() -> svc.register("bob", "x".repeat(65)), "INVALID_PARAM"); // 超长
-        ofCode(() -> svc.register("ab", "password123"), "INVALID_PARAM");   // 用户名 2 字
-        ofCode(() -> svc.register("a".repeat(33), "password123"), "INVALID_PARAM"); // 超长
-        ofCode(() -> svc.register("坏!名字", "password123"), "INVALID_PARAM");       // 非法字符
-        ofCode(() -> svc.register(null, "password123"), "INVALID_PARAM");
+        ofCode(() -> svc.register("bob", "7chars!", null), "INVALID_PARAM"); // 7 字
+        ofCode(() -> svc.register("bob", " ", null), "INVALID_PARAM");       // 空
+        ofCode(() -> svc.register("bob", "x".repeat(65), null), "INVALID_PARAM"); // 超长
+        ofCode(() -> svc.register("ab", "password123", null), "INVALID_PARAM");   // 用户名 2 字
+        ofCode(() -> svc.register("a".repeat(33), "password123", null), "INVALID_PARAM"); // 超长
+        ofCode(() -> svc.register("坏!名字", "password123", null), "INVALID_PARAM");       // 非法字符
+        ofCode(() -> svc.register(null, "password123", null), "INVALID_PARAM");
+    }
+
+    /* ---- P4-C1：邀请制注册（模式闸 + 原子消费 + 落库字段） ---- */
+
+    /** 默认 invite：不带码 → 400 INVITE_REQUIRED，且绝不建号/不消费。 */
+    @Test
+    void inviteModeWithoutCodeIs400InviteRequired() {
+        stubAdminClaimed(1L);
+        ApiException e = ofCode(() -> newService(InviteCodeService.RegistrationMode.INVITE)
+                .register("bob", "password123", null), "INVITE_REQUIRED");
+        assertEquals(400, e.getStatus());
+        verify(jdbc, never()).update(contains("UPDATE invite_code SET used_count"), anyString());
+        verify(jdbc, never()).queryForObject(contains("INSERT INTO app_user"), eq(Long.class),
+                anyString(), anyString(), anyString(), any());
+    }
+
+    /** invite + 有效码：先条件自增（原子消费）→ 建号 plan='free' 且 invite_code=该码。 */
+    @Test
+    void inviteModeConsumesCodeThenCreatesFreeUserWithCode() {
+        stubAdminClaimed(1L);
+        when(jdbc.update(contains("UPDATE invite_code SET used_count = used_count + 1"), eq("GOOD-CODE")))
+                .thenReturn(1);
+        when(jdbc.query(contains("WHERE lower(username) = lower(?)"),
+                any(ResultSetExtractor.class), eq("bob"))).thenReturn(null);
+        when(jdbc.queryForObject(contains("INSERT INTO app_user"), eq(Long.class),
+                eq("bob"), anyString(), eq("USER"), eq("GOOD-CODE"))).thenReturn(9L);
+
+        AuthService.AuthSession session = newService(InviteCodeService.RegistrationMode.INVITE)
+                .register("bob", "password123", " GOOD-CODE ");
+
+        assertEquals(9L, session.userId());
+        assertEquals("USER", session.role());
+        // 码是 trim 后消费的（两处都不得带空白）
+        verify(jdbc).update(contains("UPDATE invite_code SET used_count = used_count + 1"), eq("GOOD-CODE"));
+    }
+
+    /** 码不可用（不存在）：0 行更新后按原因抛出固定错误码，且绝不建号。
+     *  用尽/过期/撤销的细分由 InviteCodeServiceDbTest（真 H2 SQL）钉住。 */
+    @Test
+    void inviteModeRejectsUnusableCodeWithoutCreatingUser() {
+        stubAdminClaimed(1L);
+        when(jdbc.update(contains("UPDATE invite_code SET used_count = used_count + 1"), anyString()))
+                .thenReturn(0);
+        when(jdbc.query(contains("SELECT max_uses, used_count, revoked_at, expires_at FROM invite_code"),
+                any(org.springframework.jdbc.core.RowMapper.class), eq("NOPE")))
+                .thenReturn(java.util.Collections.emptyList());
+        AuthService svc = newService(InviteCodeService.RegistrationMode.INVITE);
+        ofCode(() -> svc.register("bob", "password123", "NOPE"), "INVITE_INVALID");
+        verify(jdbc, never()).queryForObject(contains("INSERT INTO app_user"), eq(Long.class),
+                anyString(), anyString(), anyString(), any());
+    }
+
+    /** open 模式：不带码、不消费，invite_code 落 NULL。 */
+    @Test
+    void openModeNeedsNoCodeAndStoresNullInviteCode() {
+        stubAdminClaimed(1L);
+        when(jdbc.query(contains("WHERE lower(username) = lower(?)"),
+                any(ResultSetExtractor.class), eq("bob"))).thenReturn(null);
+        when(jdbc.queryForObject(contains("INSERT INTO app_user"), eq(Long.class),
+                eq("bob"), anyString(), eq("USER"), isNull())).thenReturn(11L);
+
+        AuthService.AuthSession session = newService(InviteCodeService.RegistrationMode.OPEN)
+                .register("bob", "password123", null);
+
+        assertEquals(11L, session.userId());
+        verify(jdbc, never()).update(contains("UPDATE invite_code SET used_count"), anyString());
+    }
+
+    /** closed 模式：403 REGISTRATION_DISABLED（兼容旧 AUTH_REGISTRATION_ENABLED=false 的口径）。 */
+    @Test
+    void closedModeIs403RegistrationDisabled() {
+        stubAdminClaimed(1L);
+        ApiException e = ofCode(() -> newService(false).register("bob", "password123", null),
+                "REGISTRATION_DISABLED");
+        assertEquals(403, e.getStatus());
     }
 
     /* ---- 登录 ---- */
@@ -324,7 +407,7 @@ class AuthServiceTest {
         when(jdbc.query(contains("WHERE lower(username) = lower(?)"),
                 any(ResultSetExtractor.class), eq("carol"))).thenReturn(null);
         when(jdbc.queryForObject(contains("INSERT INTO app_user"), eq(Long.class),
-                eq("carol"), anyString(), eq("USER"))).thenReturn(7L);
+                eq("carol"), anyString(), eq("USER"), isNull())).thenReturn(7L);
 
         AuthService.UserInfo info = newService(true).createUserAsAdmin("carol", "password123", "USER");
 
@@ -332,7 +415,7 @@ class AuthServiceTest {
         assertEquals("carol", info.username());
         assertEquals("USER", info.role());
         verify(jdbc).queryForObject(contains("INSERT INTO app_user"), eq(Long.class),
-                eq("carol"), anyString(), eq("USER"));
+                eq("carol"), anyString(), eq("USER"), isNull());
     }
 
     @Test
@@ -356,7 +439,7 @@ class AuthServiceTest {
         when(jdbc.query(contains("WHERE lower(username) = lower(?)"),
                 any(ResultSetExtractor.class), eq("carol"))).thenReturn(null);
         when(jdbc.queryForObject(contains("INSERT INTO app_user"), eq(Long.class),
-                eq("carol"), anyString(), eq("USER"))).thenReturn(7L);
+                eq("carol"), anyString(), eq("USER"), isNull())).thenReturn(7L);
 
         AuthService.UserInfo info = newService(true).createUserAsAdmin("carol", "password123", "USER");
 
@@ -390,11 +473,11 @@ class AuthServiceTest {
         when(jdbc.query(contains("WHERE lower(username) = lower(?)"),
                 any(ResultSetExtractor.class), eq("bob"))).thenReturn(null);
         when(jdbc.queryForObject(contains("INSERT INTO app_user"), eq(Long.class),
-                eq("bob"), anyString(), eq("USER"))).thenReturn(5L);
+                eq("bob"), anyString(), eq("USER"), isNull())).thenReturn(5L);
         when(jdbc.queryForObject(contains("SELECT COUNT(*) FROM user_session WHERE user_id = ?"),
                 eq(Integer.class), eq(5L))).thenReturn(3);
 
-        newService(true, 2).register("bob", "password123");
+        newService(InviteCodeService.RegistrationMode.OPEN, 2).register("bob", "password123", null);
 
         verify(jdbc).update(contains("AND id IN (SELECT id FROM user_session WHERE user_id = ? "
                 + "ORDER BY created_at, id LIMIT ?)"), eq(5L), eq(5L), eq(1));
@@ -406,11 +489,11 @@ class AuthServiceTest {
         when(jdbc.query(contains("WHERE lower(username) = lower(?)"),
                 any(ResultSetExtractor.class), eq("bob"))).thenReturn(null);
         when(jdbc.queryForObject(contains("INSERT INTO app_user"), eq(Long.class),
-                eq("bob"), anyString(), eq("USER"))).thenReturn(5L);
+                eq("bob"), anyString(), eq("USER"), isNull())).thenReturn(5L);
         when(jdbc.queryForObject(contains("SELECT COUNT(*) FROM user_session WHERE user_id = ?"),
                 eq(Integer.class), eq(5L))).thenReturn(2);
 
-        newService(true, 2).register("bob", "password123");
+        newService(InviteCodeService.RegistrationMode.OPEN, 2).register("bob", "password123", null);
 
         verify(jdbc, never()).update(contains("ORDER BY created_at, id LIMIT ?"));
     }

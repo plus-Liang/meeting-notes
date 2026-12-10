@@ -17,13 +17,16 @@ import java.util.Map;
 /**
  * 账号端点（T4.37a，全部 /api/v1/auth/）：
  * <ul>
- *   <li>POST /register {username,password} —— 首次注册认领管理员 / 受注册开关控制；</li>
+ *   <li>POST /register {username,password,invite_code?} —— 首次注册认领管理员 / 受注册模式控制
+ *       （P4-C1：默认邀请制，必须带邀请码）；</li>
+ *   <li>GET /registration-mode —— 免鉴权，{mode, admin_claimed}，登录页据此显示邀请码输入/提示；</li>
  *   <li>POST /login {username,password} —— 签发新会话（T4.71 多设备并存）；</li>
  *   <li>POST /logout —— **仍需认证**（Bearer），只失效当前令牌的会话（T4.71）；</li>
  *   <li>GET /me —— 当前账号信息；</li>
  *   <li>GET /sessions —— 会话列表（默认本人；?user_id= 他人 → 必须 ADMIN，T4.71 C3）。</li>
  * </ul>
- * register/login 由 ApiTokenFilter 豁免（两条精确路径，K-46 口径：豁免面只减不加前缀）。
+ * register/login 由 ApiTokenFilter 豁免（两条精确路径，K-46 口径：豁免面只减不加前缀；
+ * P4-C1 起再加一条精确路径 GET /registration-mode：只含模式与是否已认领，不含任何用户信息）。
  * 响应统一 {token, user_id, username, role}（logout {revoked:true}，me/sessions 不含 token）。
  */
 @RestController
@@ -36,15 +39,29 @@ public class AuthController {
         this.authService = authService;
     }
 
-    public record CredentialsRequest(String username, String password) {
+    /** P4-C1：invite_code 由 Jackson SNAKE_CASE 全局策略映射（D-041）；缺省/null 按空处理。 */
+    public record CredentialsRequest(String username, String password, String inviteCode) {
+    }
+
+    /** P4-C1：注册模式响应（snake_case：mode / admin_claimed）。 */
+    public record RegistrationModeResponse(String mode, boolean adminClaimed) {
     }
 
     @PostMapping("/register")
     @ResponseBody
     public Map<String, Object> register(@RequestBody(required = false) CredentialsRequest body) {
         AuthService.AuthSession session = authService.register(
-                body == null ? null : body.username(), body == null ? null : body.password());
+                body == null ? null : body.username(),
+                body == null ? null : body.password(),
+                body == null ? null : body.inviteCode());
         return sessionView(session);
+    }
+
+    /** P4-C1：免鉴权注册模式（只暴露 invite/open/closed 与 admin_claimed，不含用户名/哈希/码）。 */
+    @GetMapping("/registration-mode")
+    @ResponseBody
+    public RegistrationModeResponse registrationMode() {
+        return new RegistrationModeResponse(authService.registrationMode().wireName(), authService.adminClaimed());
     }
 
     @PostMapping("/login")
