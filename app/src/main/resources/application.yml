@@ -277,6 +277,15 @@ app:
   security:
     api-token: ${API_TOKEN:change-me-api-token}
 
+  # P5-C1：B（insight-agent）内网只读接口的服务间鉴权（/api/v1/internal/agent/**）。
+  # token 留空 = 整个 internal 面禁用（所有请求 503，不 half-work）；token 不进日志/异常/响应。
+  # allowed-cidrs = 逗号分隔 CIDR（裸 IP 视为 /32），按 request.getRemoteAddr() 判定，不读 X-Forwarded-For；
+  # 解析失败项忽略（fail-closed：不会退化成"全部允许"）。Docker Desktop 下宿主机经端口映射的源 IP 是网关，可能落在默认网段；token 仍是硬闸，生产应显式设为本 compose 子网并排除网关。
+  agent:
+    internal:
+      token: ${AGENT_INTERNAL_TOKEN:}
+      allowed-cidrs: ${AGENT_ALLOWED_CIDRS:10.0.0.0/8,172.16.0.0/12,127.0.0.1}
+
   # T4.93：首启安装码（.env 的 SETUP_CODE）。空=禁止认领，只能由向导配合 .env 使用；
   # 向导创建管理员成功后 /setup 整面 404，该码不再被消费。
   setup:
