@@ -485,6 +485,39 @@
     return html + '</div>';
   }
 
+  /* P5-C6：候选行动项（B 产物，只展示；用户勾选并点「确认写入待办」后才写，未勾选不调用） */
+  function agentCandidatesHtml(data) {
+    var items = Array.isArray(data.agent_candidates) ? data.agent_candidates : [];
+    if (!items.length) return '';
+    var rows = items.map(function (item) {
+      var meta = [];
+      meta.push('负责人：' + (item.who || '未指定'));
+      meta.push('时间：' + (item.when || '未指定'));
+      if (item.source_task_id) {
+        meta.push('来自任务 #' + item.source_task_id);
+      } else if (item.source_turn !== null && item.source_turn !== undefined && item.source_turn !== '') {
+        meta.push('来源：第 ' + item.source_turn + ' 轮');
+      }
+      if (typeof item.confidence === 'number') {
+        meta.push('置信度 ' + Math.round(item.confidence * 100) + '%');
+      }
+      return '<div class="todo-item">' +
+        '<div class="todo-row">' +
+        '<input type="checkbox" class="agent-cand-check" data-id="' + escapeAttr(item.agent_item_id) + '"' +
+        ' aria-label="选择候选行动项">' +
+        '<div class="todo-main">' +
+        '<div class="todo-action-text">' + escapeHtml(item.what || '') + '</div>' +
+        '<div class="todo-meta">' + escapeHtml(meta.join(' · ')) + '</div>' +
+        '</div></div></div>';
+    }).join('');
+    return '<div class="section" id="agentCandidatesBox"><div class="section-head"><h2>候选行动项</h2>' +
+      '<span class="hint" id="agentCandMsg" hidden></span></div>' +
+      '<p class="hint" style="margin:0 0 8px">Agent 生成的建议，勾选后才会写入待办；不勾选不写入。</p>' +
+      '<div class="agent-cand-list">' + rows + '</div>' +
+      '<button type="button" class="btn-secondary" id="agentCandWriteBtn" style="margin-top:10px">确认写入待办</button>' +
+      '</div>';
+  }
+
   /* T4.15⑨：待办可勾选（PATCH）/ 可删除（DELETE）/ 依据定位⑧；D-104 口径：匹配不到就写未命中话术（待办措辞保持 T4.120 改动前原样，与摘要依据口径不同） */
   function todosHtml(data) {
     var html = '<div class="section"><div class="section-head"><h2>待办</h2>' +
@@ -1111,7 +1144,8 @@
       } else {
         mainCol = summaryHtml(data) + keypointsHtml(data) + quizHtml(data) + playerHtml(data) + transcriptHtml(data);
       }
-      var sideCol = (data.scene === 'shortvideo' ? '' : todosHtml(data) + keywordsHtml(data)) +
+      var sideCol = agentCandidatesHtml(data) +
+        (data.scene === 'shortvideo' ? '' : todosHtml(data) + keywordsHtml(data)) +
         metaHtml(data) + scenePickerHtml(data) + restructureHtml(data) + factsHtml(data) +
         shareHtml(data) + exportHtml(data) + deleteHtml(data);
       body = '<div class="detail-grid mn-two-col">' +
@@ -1139,6 +1173,7 @@
       bindExport(data);
       bindDelete(data);
       initTodos(data);
+      bindAgentCandidates(data);
       bindKeywordChips(data);
       bindSummaryGround(data);
       initMeta(data);
@@ -1720,6 +1755,53 @@
       });
   }
 
+
+  /* P5-C6：候选行动项写回（用户显式勾选 + 点确认；未勾选不调用；成功后重读详情刷新待办） */
+  function bindAgentCandidates(data) {
+    var btn = document.getElementById('agentCandWriteBtn');
+    if (!btn) return;
+    var msg = document.getElementById('agentCandMsg');
+    btn.addEventListener('click', function () {
+      var checked = Array.prototype.slice.call(
+        document.querySelectorAll('#agentCandidatesBox .agent-cand-check:checked')
+      ).map(function (box) {
+        return box.getAttribute('data-id');
+      }).filter(function (v) {
+        return !!v;
+      });
+      if (!checked.length) {
+        if (msg) {
+          msg.textContent = '请先勾选要写入的候选行动项。';
+          msg.hidden = false;
+        }
+        return; /* 未勾选：不调用写回接口 */
+      }
+      btn.disabled = true;
+      btn.textContent = '写入中…';
+      sendJson('api/v1/tasks/' + data.task_id + '/agent-todos', 'POST', { agent_item_ids: checked })
+        .then(function (resp) {
+          if (resp.__httpStatus !== 200) {
+            if (msg) {
+              msg.textContent = '写入失败（' + (resp.code || 'HTTP ' + resp.__httpStatus) + '）：' +
+                (resp.message || '请稍后重试');
+              msg.hidden = false;
+            }
+            btn.disabled = false;
+            btn.textContent = '确认写入待办';
+            return;
+          }
+          var notice = '已写入 ' + (resp.written || 0) + ' 条，跳过 ' + (resp.skipped || 0) +
+            ' 条（已写入过的不会重复写入）。';
+          refreshDetail(data.task_id).then(function () {
+            var fresh = document.getElementById('agentCandMsg');
+            if (fresh) {
+              fresh.textContent = notice;
+              fresh.hidden = false;
+            }
+          });
+        });
+    });
+  }
 
   /* T4.15⑨：待办渲染与交互（checkbox → PATCH {done}；删除 → DELETE；乐观更新 + 失败回滚 + 行内错误） */
   var todos = [];

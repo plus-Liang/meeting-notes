@@ -93,7 +93,7 @@ class AgentInternalPayloadTest extends AgentFilterTestSupport {
     void internalIsShortCircuitedBeforePublicFilterAndPublicStillRequiresBearer() throws Exception {
         JdbcTemplate jdbc = Mockito.mock(JdbcTemplate.class);
         MockMvc both = MockMvcBuilders.standaloneSetup()
-                .addFilters(new AgentAuthFilter(properties, controller, llmController, mapper),
+                .addFilters(new AgentAuthFilter(properties, controller, llmController, todoController, mapper),
                         new ApiTokenFilter("public-token", jdbc, mapper))
                 .build();
         // internal 无 token：必须是 Agent 的 401 码（若穿透到公开过滤器会是 UNAUTHORIZED）
