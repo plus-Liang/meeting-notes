@@ -279,4 +279,81 @@ class AgentAuthFilterTest extends AgentFilterTestSupport {
         }
         verify(controller, never()).siblings(anyLong(), anyLong(), anyInt());
     }
+
+    /* ---------------- P5-C6：候选 / 写回端点复用同一道闸 ---------------- */
+
+    @Test
+    void candidatesRequiresPost() throws Exception {
+        mvc.perform(get("/api/v1/internal/agent/candidates").header("X-Agent-Token", TOKEN)
+                        .header("X-User-Id", "2"))
+                .andExpect(status().isMethodNotAllowed())
+                .andExpect(jsonPath("$.code").value("METHOD_NOT_ALLOWED"));
+        verify(todoController, never()).storeCandidates(anyLong(), any());
+    }
+
+    @Test
+    void internalTodosRequiresPost() throws Exception {
+        mvc.perform(get("/api/v1/internal/agent/todos").header("X-Agent-Token", TOKEN)
+                        .header("X-User-Id", "2"))
+                .andExpect(status().isMethodNotAllowed())
+                .andExpect(jsonPath("$.code").value("METHOD_NOT_ALLOWED"));
+        verify(todoController, never()).writeTodosInternal(anyLong(), any());
+    }
+
+    @Test
+    void candidatesWrongTokenIs403AndPublicIpIs403() throws Exception {
+        mvc.perform(post("/api/v1/internal/agent/candidates").header("X-Agent-Token", "nope")
+                        .header("X-User-Id", "2").contentType("application/json")
+                        .content(candidatesBody(USER_ID, TASK_ID, "s1")))
+                .andExpect(status().isForbidden())
+                .andExpect(jsonPath("$.code").value("AGENT_FORBIDDEN"));
+        mvc.perform(authedPost("/api/v1/internal/agent/candidates",
+                        candidatesBody(USER_ID, TASK_ID, "s1")).with(remote("203.0.113.9")))
+                .andExpect(status().isForbidden())
+                .andExpect(jsonPath("$.code").value("AGENT_FORBIDDEN"));
+        verify(todoController, never()).storeCandidates(anyLong(), any());
+    }
+
+    @Test
+    void candidatesDelegatesBodyAfterAuth() throws Exception {
+        when(todoController.storeCandidates(org.mockito.ArgumentMatchers.eq(USER_ID), any()))
+                .thenReturn(new AgentTodoController.StoreCandidatesResult(1));
+        mvc.perform(authedPost("/api/v1/internal/agent/candidates",
+                        candidatesBody(USER_ID, TASK_ID, "s1")))
+                .andExpect(status().isOk())
+                .andExpect(jsonPath("$.stored").value(1));
+        verify(todoController).storeCandidates(org.mockito.ArgumentMatchers.eq(USER_ID), any());
+    }
+
+    @Test
+    void internalTodosDelegatesBodyAfterAuth() throws Exception {
+        when(todoController.writeTodosInternal(org.mockito.ArgumentMatchers.eq(USER_ID), any()))
+                .thenReturn(new AgentTodoController.WriteTodosResult(1, 0));
+        mvc.perform(authedPost("/api/v1/internal/agent/todos", internalTodosBody(USER_ID, TASK_ID)))
+                .andExpect(status().isOk())
+                .andExpect(jsonPath("$.written").value(1))
+                .andExpect(jsonPath("$.skipped").value(0));
+        verify(todoController).writeTodosInternal(org.mockito.ArgumentMatchers.eq(USER_ID), any());
+    }
+
+    @Test
+    void candidatesAndTodosRejectMissingUserHeader() throws Exception {
+        for (String uri : List.of("/api/v1/internal/agent/candidates", "/api/v1/internal/agent/todos")) {
+            mvc.perform(post(uri).header("X-Agent-Token", TOKEN)
+                            .contentType("application/json")
+                            .content(candidatesBody(USER_ID, TASK_ID, "s1")))
+                    .andExpect(status().isBadRequest())
+                    .andExpect(jsonPath("$.code").value("INVALID_PARAM"));
+        }
+        verify(todoController, never()).storeCandidates(anyLong(), any());
+        verify(todoController, never()).writeTodosInternal(anyLong(), any());
+    }
+
+    @Test
+    void candidatesMalformedJsonIs400() throws Exception {
+        mvc.perform(authedPost("/api/v1/internal/agent/candidates", "{not-json"))
+                .andExpect(status().isBadRequest())
+                .andExpect(jsonPath("$.code").value("INVALID_PARAM"));
+        verify(todoController, never()).storeCandidates(anyLong(), any());
+    }
 }

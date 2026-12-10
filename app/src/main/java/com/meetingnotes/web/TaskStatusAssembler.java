@@ -26,6 +26,7 @@ public class TaskStatusAssembler {
                        CASE WHEN t.status = 'DONE' THEN r.transcript END AS transcript,
                        r.summary, r.keywords, r.ai_tier, r.todos, r.keypoints,
                        r.scene_output::text AS scene_output, r.quiz::text AS quiz,
+                       r.agent_candidates AS agent_candidates,
                        CASE WHEN t.status = 'DONE' THEN r.transcript_punctuated END AS transcript_punctuated,
                        r.template,
                        CASE WHEN t.status = 'DONE' THEN r.segments::text END AS segments,
@@ -147,7 +148,9 @@ public class TaskStatusAssembler {
                             parseModelSelection(rs.getString("model_selection_snapshot")),
                             cost.cny(), cost.state(), cost.estimated(), llmFallbackModel,
                             jsonOrNull(rs.getString("scene_output")), jsonOrNull(rs.getString("quiz")),
-                            rs.getString("scene"), doubleOrNull(rs.getBigDecimal("scene_confidence")));
+                            rs.getString("scene"), doubleOrNull(rs.getBigDecimal("scene_confidence")),
+                            com.meetingnotes.web.internal.AgentCandidateSupport.candidatesForDetail(
+                                    rs.getString("agent_candidates"), mapper));
                 },
                 id, userId);
         if (resp == null) {

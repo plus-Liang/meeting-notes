@@ -59,6 +59,10 @@ import java.util.Map;
  * <p><b>P3-C3（末尾只增 2 键 = 32 键）</b>：{@code scene} 为任务场景（meeting/course/shortvideo/generic；
  * 旧任务/识别失败为 null，前端兜底「通用」）；{@code scene_confidence} 为场景分类置信度（0–1，人工改判后为 null）。
  * 两键只增在末尾，旧 30 键顺序与语义不变。
+ *
+ * <p><b>P5-C6（末尾只增 1 键 = 34 键）</b>：{@code agent_candidates} 为 B 回传的候选行动项数组
+ * （元素 agent_item_id/who/what/when/source_turn/source_task_id/confidence）；无候选为 null（不是空数组），
+ * 只返回本人的任务（SQL 已带 user_id）。候选**不会自动变待办**，需用户在详情页勾选后写回。
  */
 public record TaskStatusResponse(
         long taskId,
@@ -92,7 +96,8 @@ public record TaskStatusResponse(
         JsonNode sceneOutput,
         JsonNode quiz,
         String scene,
-        Double sceneConfidence) {
+        Double sceneConfidence,
+        JsonNode agentCandidates) {
 
     /** 句子级时间戳元素（T4.35a）：start/end 秒（double），text 去首尾空白后的句子文本。 */
     public record SegmentView(double start, double end, String text) {
