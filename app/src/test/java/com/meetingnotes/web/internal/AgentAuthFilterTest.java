@@ -6,6 +6,7 @@ import org.mockito.Mockito;
 
 import java.util.List;
 
+import static org.mockito.ArgumentMatchers.any;
 import static org.mockito.ArgumentMatchers.anyInt;
 import static org.mockito.ArgumentMatchers.anyLong;
 import static org.mockito.Mockito.never;
@@ -161,6 +162,93 @@ class AgentAuthFilterTest extends AgentFilterTestSupport {
                         .header("X-User-Id", "2"))
                 .andExpect(status().isMethodNotAllowed())
                 .andExpect(jsonPath("$.code").value("METHOD_NOT_ALLOWED"));
+    }
+
+    /* ---------------- P5-C2：POST /agent/chat 复用同一道闸 ---------------- */
+
+    @Test
+    void chatMissingTokenIs401() throws Exception {
+        mvc.perform(post("/api/v1/internal/agent/chat").contentType("application/json")
+                        .header("X-User-Id", "2").content(chatBody(USER_ID, TASK_ID)))
+                .andExpect(status().isUnauthorized())
+                .andExpect(jsonPath("$.code").value("AGENT_TOKEN_REQUIRED"));
+    }
+
+    @Test
+    void chatWrongTokenIs403() throws Exception {
+        mvc.perform(post("/api/v1/internal/agent/chat").contentType("application/json")
+                        .header("X-Agent-Token", "nope").header("X-User-Id", "2")
+                        .content(chatBody(USER_ID, TASK_ID)))
+                .andExpect(status().isForbidden())
+                .andExpect(jsonPath("$.code").value("AGENT_FORBIDDEN"));
+        verify(llmController, never()).chat(anyLong(), any());
+    }
+
+    @Test
+    void chatPublicSourceIs403EvenWithValidToken() throws Exception {
+        mvc.perform(authedChat(chatBody(USER_ID, TASK_ID)).with(remote("203.0.113.9")))
+                .andExpect(status().isForbidden())
+                .andExpect(jsonPath("$.code").value("AGENT_FORBIDDEN"));
+        verify(llmController, never()).chat(anyLong(), any());
+    }
+
+    @Test
+    void chatRequiresPost() throws Exception {
+        mvc.perform(get("/api/v1/internal/agent/chat").header("X-Agent-Token", TOKEN)
+                        .header("X-User-Id", "2"))
+                .andExpect(status().isMethodNotAllowed())
+                .andExpect(jsonPath("$.code").value("METHOD_NOT_ALLOWED"));
+    }
+
+    @Test
+    void chatMissingUserHeaderIs400() throws Exception {
+        mvc.perform(post("/api/v1/internal/agent/chat").header("X-Agent-Token", TOKEN)
+                        .contentType("application/json").content(chatBody(USER_ID, TASK_ID)))
+                .andExpect(status().isBadRequest())
+                .andExpect(jsonPath("$.code").value("INVALID_PARAM"));
+        verify(llmController, never()).chat(anyLong(), any());
+    }
+
+    @Test
+    void chatEmptyBodyIs400() throws Exception {
+        mvc.perform(post("/api/v1/internal/agent/chat").header("X-Agent-Token", TOKEN)
+                        .header("X-User-Id", "2").contentType("application/json").content(""))
+                .andExpect(status().isBadRequest())
+                .andExpect(jsonPath("$.code").value("INVALID_PARAM"));
+        verify(llmController, never()).chat(anyLong(), any());
+    }
+
+    @Test
+    void chatMalformedJsonIs400() throws Exception {
+        mvc.perform(authedChat("{not-json"))
+                .andExpect(status().isBadRequest())
+                .andExpect(jsonPath("$.code").value("INVALID_PARAM"));
+        verify(llmController, never()).chat(anyLong(), any());
+    }
+
+    @Test
+    void chatDelegatesBodyAfterAuth() throws Exception {
+        when(llmController.chat(org.mockito.ArgumentMatchers.eq(USER_ID), any()))
+                .thenReturn(new AgentLlmController.ChatResponseView("你好", "deepseek-flash",
+                        new AgentLlmController.UsageView(10, 5, 15), "platform"));
+        mvc.perform(authedChat(chatBody(USER_ID, TASK_ID)))
+                .andExpect(status().isOk())
+                .andExpect(jsonPath("$.content").value("你好"))
+                .andExpect(jsonPath("$.model").value("deepseek-flash"))
+                .andExpect(jsonPath("$.usage.prompt_tokens").value(10))
+                .andExpect(jsonPath("$.usage.completion_tokens").value(5))
+                .andExpect(jsonPath("$.usage.total_tokens").value(15))
+                .andExpect(jsonPath("$.funded_by").value("platform"));
+        verify(llmController).chat(org.mockito.ArgumentMatchers.eq(USER_ID), any());
+    }
+
+    @Test
+    void chatUnknownUserIs404BeforeBodyDispatch() throws Exception {
+        Mockito.doThrow(new ApiException(404, "TASK_NOT_FOUND", "任务不存在")).when(controller).requireUser(USER_ID);
+        mvc.perform(authedChat(chatBody(USER_ID, TASK_ID)))
+                .andExpect(status().isNotFound())
+                .andExpect(jsonPath("$.code").value("TASK_NOT_FOUND"));
+        verify(llmController, never()).chat(anyLong(), any());
     }
 
     /* ---------------- siblings limit ---------------- */

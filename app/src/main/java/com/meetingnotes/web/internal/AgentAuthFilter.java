@@ -1,5 +1,6 @@
 package com.meetingnotes.web.internal;
 
+import com.fasterxml.jackson.databind.JsonNode;
 import com.fasterxml.jackson.databind.ObjectMapper;
 import com.meetingnotes.common.ApiException;
 import com.meetingnotes.config.AgentInternalProperties;
@@ -23,7 +24,7 @@ import java.util.regex.Matcher;
 import java.util.regex.Pattern;
 
 /**
- * P5-C1：内网 Agent 接口的**独立鉴权过滤器**（守 {@code /api/v1/internal/**}）。
+ * P5-C1/P5-C2：内网 Agent 接口的**独立鉴权过滤器**（守 {@code /api/v1/internal/**}）。
  *
  * <p>边界（写死，验收逐条对照）：
  * <ol>
@@ -34,9 +35,12 @@ import java.util.regex.Pattern;
  *       {@code AGENT_FORBIDDEN}；比较用 {@link MessageDigest#isEqual}（常量时间）；</li>
  *   <li>{@code X-User-Id} 必须存在且是合法正整数（缺失/非法 → 400 {@code INVALID_PARAM}），
  *       用户必须存在、任务必须属于该 user（否则 404 {@code TASK_NOT_FOUND}，不泄露存在性）；</li>
+ *   <li>P5-C2：{@code POST /api/v1/internal/agent/chat} 复用同一道 token/CIDR/X-User-Id 闸，
+ *       鉴权后读 JSON body 交 {@link AgentLlmController}；body 里的 {@code user_id} 必须与
+ *       {@code X-User-Id} 一致（否则 400）；**其它 internal 路径仍只接受 GET**（POST → 405）；</li>
  *   <li>只作用于 {@code /api/v1/internal/**}，**短路**在公开过滤器链之前：internal 请求不会流进
  *       {@code ApiTokenFilter}（公开面零改动、零放行名单），公开端点也不经过本过滤器；</li>
- *   <li>token 不进日志/异常/响应（本类所有日志与错误文案都不含 token）。</li>
+ *   <li>token/Key/对话正文不进日志/异常/响应（本类所有日志与错误文案都不含这些内容）。</li>
  * </ol>
  *
  * <p>@Order(HIGHEST_PRECEDENCE + 20)：在 {@code RequestIdFilter}（+10）之后（401/403 日志也带 requestId），
@@ -58,9 +62,12 @@ public class AgentAuthFilter extends OncePerRequestFilter {
     static final String CODE_ENDPOINT_NOT_FOUND = "NOT_FOUND";
     static final String CODE_METHOD_NOT_ALLOWED = "METHOD_NOT_ALLOWED";
     static final String CODE_INTERNAL_ERROR = "INTERNAL_ERROR";
+    /** chat 请求体上限（20×8000 字符的硬上限之外再兜一层，防被当通用代理灌大 body）。 */
+    static final int MAX_CHAT_BODY_BYTES = 1_000_000;
 
     private static final Logger log = LoggerFactory.getLogger(AgentAuthFilter.class);
 
+    private static final Pattern CHAT = Pattern.compile("^/api/v1/internal/agent/chat$");
     private static final Pattern TASK = Pattern.compile("^/api/v1/internal/agent/tasks/([^/]+)$");
     private static final Pattern RESULT = Pattern.compile("^/api/v1/internal/agent/tasks/([^/]+)/result$");
     private static final Pattern SIBLINGS = Pattern.compile("^/api/v1/internal/agent/tasks/([^/]+)/siblings$");
@@ -69,13 +76,16 @@ public class AgentAuthFilter extends OncePerRequestFilter {
 
     private final AgentInternalProperties properties;
     private final AgentInternalController controller;
+    private final AgentLlmController llmController;
     private final ObjectMapper mapper;
 
     public AgentAuthFilter(AgentInternalProperties properties,
                            AgentInternalController controller,
+                           AgentLlmController llmController,
                            ObjectMapper mapper) {
         this.properties = properties;
         this.controller = controller;
+        this.llmController = llmController;
         this.mapper = mapper;
     }
 
@@ -118,13 +128,46 @@ public class AgentAuthFilter extends OncePerRequestFilter {
             writeError(response, 403, CODE_FORBIDDEN, "X-Agent-Token 无效");
             return;
         }
-        if (!"GET".equalsIgnoreCase(request.getMethod())) {
+        boolean chat = CHAT.matcher(request.getRequestURI()).matches();
+        if (chat) {
+            if (!"POST".equalsIgnoreCase(request.getMethod())) {
+                writeError(response, 405, CODE_METHOD_NOT_ALLOWED, "chat 接口只接受 POST");
+                return;
+            }
+        } else if (!"GET".equalsIgnoreCase(request.getMethod())) {
             writeError(response, 405, CODE_METHOD_NOT_ALLOWED, "internal 只读接口只接受 GET");
             return;
         }
         long userId = parseUserId(request.getHeader(USER_HEADER));
         controller.requireUser(userId);
+        if (chat) {
+            writeJson(response, 200, llmController.chat(userId, readJsonBody(request)));
+            return;
+        }
         dispatch(request, response, userId);
+    }
+
+    /** 读 JSON body（上限 {@value #MAX_CHAT_BODY_BYTES} 字节）；空体/坏 JSON → 400，不泄露解析细节。 */
+    private JsonNode readJsonBody(HttpServletRequest request) throws IOException {
+        if (request.getContentLengthLong() > MAX_CHAT_BODY_BYTES) {
+            throw new ApiException(400, CODE_INVALID_PARAM, "请求体过大");
+        }
+        byte[] bytes = request.getInputStream().readNBytes(MAX_CHAT_BODY_BYTES + 1);
+        if (bytes.length == 0) {
+            throw new ApiException(400, CODE_INVALID_PARAM, "请求体不能为空");
+        }
+        if (bytes.length > MAX_CHAT_BODY_BYTES) {
+            throw new ApiException(400, CODE_INVALID_PARAM, "请求体过大");
+        }
+        try {
+            JsonNode body = mapper.readTree(bytes);
+            if (body == null) {
+                throw new ApiException(400, CODE_INVALID_PARAM, "请求体不能为空");
+            }
+            return body;
+        } catch (IOException e) {
+            throw new ApiException(400, CODE_INVALID_PARAM, "请求体不是合法 JSON");
+        }
     }
 
     private void dispatch(HttpServletRequest request, HttpServletResponse response, long userId) throws IOException {
