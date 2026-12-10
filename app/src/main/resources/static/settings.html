@@ -56,6 +56,19 @@
       <p class="hint" style="margin-top:8px">失败任务自动退还分钟数（次数不退）；删除任务不退；重试会重新计入。</p>
     </div>
 
+    <div class="kv-section" id="billingSection">
+      <div class="sechead"><h2>用量与账单</h2><span class="n" id="billingMonth">本月 · P4-C4</span></div>
+      <p class="hint" style="margin:10px 0">本月转写分钟、Agent 次数、LLM tokens、成本与最近任务账单（按 usage_record 实时聚合；金额分「平台承担」与「自带 Key」两部分，BYOK 行不计平台成本）。</p>
+      <div id="billingSummary">
+        <div class="skeleton skeleton-line" style="width:60%"></div>
+        <div class="skeleton skeleton-line" style="width:45%;margin-top:8px"></div>
+      </div>
+      <p class="error-text" id="billingMsg" hidden></p>
+      <div id="billingTasks" style="margin-top:16px">
+        <div class="skeleton skeleton-block" style="width:100%"></div>
+      </div>
+    </div>
+
     <div class="kv-section">
       <div class="sechead"><h2>我的使用</h2></div>
       <div id="usage"><div class="skeleton skeleton-line" style="width:55%"></div></div>
@@ -124,12 +137,45 @@
       <p class="error-text" id="memberMsg" hidden></p>
       <div id="memberList"></div>
     </div>
+
+    <div class="kv-section" id="invitesSection" hidden>
+      <div class="sechead"><h2>邀请管理</h2><span class="n">管理员 · 邀请码（P4-C1）</span></div>
+      <p class="hint" style="margin:10px 0">邀请制注册：新成员必须凭邀请码注册。生成后可复制发给对方；撤销立即失效，已用次数不受影响。码只在管理员区出现，请勿贴到公开渠道。</p>
+      <div style="display:flex;flex-wrap:wrap;gap:10px;align-items:flex-end;margin:10px 0">
+        <label style="display:flex;flex-direction:column;gap:4px">可用次数
+          <input id="inviteMaxUses" type="number" min="1" max="1000" step="1" value="1" inputmode="numeric" aria-label="邀请码最大可用次数" style="width:140px">
+        </label>
+        <label style="display:flex;flex-direction:column;gap:4px">有效期（天，可留空）
+          <input id="inviteExpiresDays" type="number" min="1" max="3650" step="1" placeholder="留空=永不过期" inputmode="numeric" aria-label="邀请码有效期天数" style="width:180px">
+        </label>
+        <button type="button" id="inviteCreateBtn" class="btn">生成邀请码</button>
+      </div>
+      <p class="error-text" id="inviteMsg" hidden></p>
+      <div id="inviteResult" hidden></div>
+      <div id="inviteList" style="margin-top:12px"><div class="skeleton skeleton-line" style="width:50%"></div></div>
+    </div>
+
+    <div class="kv-section" id="costsSection" hidden>
+      <div class="sechead"><h2>成本看板</h2><span class="n">管理员 · 按用户（P4-C4）</span></div>
+      <p class="hint" style="margin:10px 0">按 Asia/Shanghai 自然月聚合：平台成本不含用户自带 Key（BYOK 金额照记、平台成本 0）；只读，不返回任务内容或 Key 任何形态。</p>
+      <div style="display:flex;flex-wrap:wrap;gap:10px;align-items:flex-end;margin:10px 0">
+        <label style="display:flex;flex-direction:column;gap:4px">月份
+          <input id="costMonth" type="month" aria-label="成本看板月份" style="width:180px">
+        </label>
+        <button type="button" id="costReloadBtn" class="btn">刷新</button>
+      </div>
+      <p class="error-text" id="costMsg" hidden></p>
+      <div id="costTotals"></div>
+      <div id="costUsers" style="margin-top:16px"></div>
+    </div>
   </main>
 </div>
 <script src="auth.js"></script>
 <script src="app.js"></script>
 <script src="escape.js"></script>
 <script src="notify.js"></script>
+<script src="confirm.js"></script>
+<script src="settings.js"></script>
 <script>
 (function () {
   /* 档案抬头行日期（T4.41） */

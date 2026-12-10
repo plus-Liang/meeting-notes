@@ -1063,3 +1063,76 @@ details.example[open] summary { margin-bottom: 12px; }
   .quiz-item { padding-left: 0; }
   .quiz-index { position: static; margin-right: 6px; }
 }
+
+/* ========== P4-C4：账单 / 成本看板 / 邀请管理 ========== */
+.billing-metrics {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(170px, 1fr));
+  gap: 12px;
+  margin: 12px 0 4px;
+}
+.billing-metric {
+  border: 1px solid var(--rule);
+  border-radius: 12px;
+  background: var(--paper-2);
+  padding: 12px 14px;
+  min-width: 0;
+}
+.billing-metric-label {
+  font: 400 var(--fs-label)/1.4 var(--mono);
+  letter-spacing: .08em;
+  color: var(--ink-3);
+}
+.billing-metric-value {
+  margin-top: 6px;
+  font: 500 var(--fs-sm)/1.5 var(--sans);
+  color: var(--ink);
+  font-variant-numeric: tabular-nums;
+  word-break: break-word;
+}
+.billing-metric-value b { font-weight: 600; }
+.billing-metric-sub {
+  margin-top: 4px;
+  font: 400 var(--fs-label)/1.5 var(--sans);
+  color: var(--ink-3);
+  word-break: break-word;
+}
+.billing-budget { margin-top: 16px; }
+.billing-budget-head {
+  display: flex;
+  justify-content: space-between;
+  gap: 12px;
+  flex-wrap: wrap;
+  font: 400 var(--fs-sm)/1.6 var(--sans);
+  color: var(--ink-2);
+  margin-bottom: 7px;
+}
+.billing-budget-head .num { font-variant-numeric: tabular-nums; color: var(--ink); }
+.billing-bar {
+  height: 6px;
+  border-radius: 999px;
+  background: var(--rule-soft);
+  overflow: hidden;
+}
+.billing-bar span { display: block; height: 100%; width: 0; background: var(--seal); }
+.billing-bar.over span { background: var(--bad); }
+.table-scroll { width: 100%; overflow-x: auto; -webkit-overflow-scrolling: touch; }
+.billing-table { min-width: 640px; }
+.billing-table th, .billing-table td { white-space: nowrap; }
+.billing-task-name {
+  max-width: 240px;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+.invite-code {
+  font: 400 var(--fs-sm)/1.5 var(--mono);
+  background: var(--paper-2);
+  border: 1px solid var(--rule);
+  border-radius: 6px;
+  padding: 2px 6px;
+  word-break: break-all;
+}
+.billing-invite-result { margin: 10px 0; display: flex; flex-wrap: wrap; align-items: center; gap: 8px; }
+@media (max-width: 640px) {
+  .billing-metrics { grid-template-columns: 1fr 1fr; }
+}
