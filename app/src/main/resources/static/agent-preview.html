@@ -1,0 +1,275 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>录音纪要 · Agent</title>
+<style>
+  :root{
+    --paper:#f5f2ea;--surface:#fffdf8;--surface-2:#faf7ef;
+    --ink:#1d1b18;--ink-2:#403b34;--muted:#7c7569;
+    --line:#e3dccf;--line-soft:#eee7da;
+    --primary:#a14d2f;--primary-2:#7f3a24;--primary-soft:#f2e2d8;
+    --amber:#b8742b;--amber-soft:#f5e8d4;
+    --shadow:0 18px 48px rgba(35,30,25,.08);--shadow-soft:0 6px 18px rgba(35,30,25,.05);
+    --sans:"Noto Sans SC","PingFang SC","Microsoft YaHei","Hiragino Sans GB",sans-serif;
+    --serif:"Noto Serif SC","Songti SC","SimSun",serif;
+    --mono:"SFMono-Regular","JetBrains Mono","Cascadia Mono",monospace;
+  }
+  *{box-sizing:border-box}
+  html,body{margin:0;padding:0;height:100%}
+  body{
+    background:
+      radial-gradient(1000px 520px at 82% -8%, rgba(161,77,47,.07), transparent 60%),
+      radial-gradient(720px 420px at -6% 30%, rgba(184,116,43,.05), transparent 62%),
+      var(--paper);
+    color:var(--ink);font-family:var(--sans);-webkit-font-smoothing:antialiased;
+    display:flex;min-height:100vh;
+  }
+  button{font-family:inherit}
+  a{color:inherit}
+
+  /* sidebar */
+  .sidebar{width:228px;flex:0 0 228px;padding:26px 18px 20px;display:flex;flex-direction:column;gap:26px;border-right:1px solid var(--line-soft);background:rgba(255,253,248,.55);position:sticky;top:0;height:100vh}
+  .brand{display:flex;align-items:center;gap:11px;padding:0 8px;text-decoration:none}
+  .brand-mark{width:34px;height:34px;border-radius:10px;background:var(--primary);display:grid;place-items:center;box-shadow:inset 0 0 0 1px rgba(255,255,255,.12)}
+  .brand-mark svg{width:19px;height:19px}
+  .brand-name{font-family:var(--serif);font-weight:700;font-size:21px;letter-spacing:.5px}
+  .brand-sub{font-size:9px;letter-spacing:2.4px;color:var(--muted);margin-top:2px;text-transform:uppercase}
+  .nav{display:flex;flex-direction:column;gap:4px}
+  .nav-label{font-size:10px;letter-spacing:2px;color:#9a9f99;padding:0 10px;margin-bottom:6px;text-transform:uppercase}
+  .nav-item{display:flex;align-items:center;gap:11px;padding:11px 12px;border-radius:12px;color:#5c655e;text-decoration:none;font-size:13.5px;font-weight:500;border:1px solid transparent;background:transparent;cursor:pointer;width:100%;text-align:left;transition:background .18s,border-color .18s,color .18s}
+  .nav-item svg{width:17px;height:17px;flex:0 0 17px;opacity:.82}
+  .nav-item:hover{background:rgba(255,255,255,.72);border-color:var(--line-soft);color:var(--ink)}
+  .nav-item.active{background:var(--surface);border-color:var(--line);color:var(--ink);box-shadow:var(--shadow-soft);cursor:default}
+  .nav-item.agent-nav .dot{width:6px;height:6px;border-radius:50%;background:var(--amber);margin-left:auto;box-shadow:0 0 0 3px var(--amber-soft)}
+  .sidebar-foot{margin-top:auto;display:flex;flex-direction:column;gap:12px}
+  .quota{background:var(--surface-2);border:1px solid var(--line-soft);border-radius:14px;padding:12px 13px}
+  .quota-top{display:flex;justify-content:space-between;font-size:11px;color:var(--muted)}
+  .quota-bar{height:5px;border-radius:99px;background:#e7e1d4;margin:9px 0 7px;overflow:hidden}
+  .quota-bar i{display:block;height:100%;width:42%;background:var(--primary);border-radius:99px}
+  .quota-note{font-size:10.5px;color:#8a908a}
+  .user{display:flex;align-items:center;gap:10px;padding:7px 6px;border-radius:12px}
+  .avatar{width:32px;height:32px;border-radius:50%;background:linear-gradient(145deg,#d8c3a3,#a77f53);color:#fff;display:grid;place-items:center;font-size:12px;font-weight:700}
+  .user-name{font-size:12.5px;font-weight:600}
+  .user-role{font-size:10.5px;color:var(--muted);margin-top:1px}
+
+  /* main */
+  .agent-main{flex:1;min-width:0;display:flex;flex-direction:column;height:100vh;padding:22px 34px 20px;max-width:1280px;margin:0 auto}
+  .topbar{display:flex;align-items:center;gap:14px;flex:0 0 auto;margin-bottom:12px}
+  .crumb{font-size:12px;color:var(--muted);letter-spacing:.4px}
+  .crumb b{color:var(--ink);font-weight:600}
+  .top-actions{margin-left:auto;display:flex;gap:8px;align-items:center}
+  .btn{display:inline-flex;align-items:center;justify-content:center;gap:7px;border-radius:10px;border:1px solid var(--line);background:transparent;color:var(--ink-2);cursor:pointer;font-size:12px;font-weight:600;height:36px;padding:0 13px;transition:background .18s,border-color .18s,transform .15s}
+  .btn:hover{background:var(--surface)}
+  .btn:active{transform:translateY(1px)}
+  .btn svg{width:14px;height:14px}
+  .beta{font-family:var(--mono);font-size:8px;letter-spacing:1.3px;color:var(--amber);background:var(--amber-soft);border:1px solid #e6cfb4;border-radius:4px;padding:3px 5px}
+
+  .stage{flex:1;min-height:0;overflow:auto;display:flex;flex-direction:column}
+  .empty{flex:1;display:flex;flex-direction:column;align-items:center;justify-content:center;text-align:center;padding:2vh 0 10vh}
+  .agent-orb{width:58px;height:58px;border-radius:18px;background:radial-gradient(circle at 30% 20%,#c56a45,#8b3c24 70%);display:grid;place-items:center;box-shadow:0 12px 30px rgba(161,77,47,.22);margin-bottom:18px;position:relative}
+  .agent-orb:after{content:"";position:absolute;inset:-7px;border:1px solid rgba(161,77,47,.2);border-radius:23px;transform:rotate(8deg)}
+  .agent-orb svg{width:26px;height:26px}
+  .empty h1{font-family:var(--serif);font-size:clamp(28px,3vw,40px);font-weight:700;letter-spacing:.2px;margin:0 0 10px}
+  .empty h1 em{font-style:normal;color:var(--primary)}
+  .empty p{font-size:13px;line-height:1.8;color:var(--muted);max-width:560px;margin:0}
+  .suggest{display:grid;grid-template-columns:1fr 1fr;gap:9px;margin-top:28px;max-width:760px;width:100%}
+  .suggest button{display:flex;align-items:center;gap:10px;text-align:left;background:var(--surface);border:1px solid var(--line);border-radius:13px;padding:12px 13px;cursor:pointer;color:var(--ink-2);font-size:12px;line-height:1.45;box-shadow:var(--shadow-soft);transition:transform .16s,border-color .16s}
+  .suggest button:hover{transform:translateY(-1px);border-color:#d3c8b6}
+  .suggest .s-icon{width:28px;height:28px;flex:0 0 28px;border-radius:8px;background:var(--primary-soft);color:var(--primary);display:grid;place-items:center}
+  .suggest .s-icon.amber{background:var(--amber-soft);color:var(--amber)}
+  .suggest .s-icon.grey{background:#eee9df;color:#756c5d}
+  .suggest svg{width:14px;height:14px}
+
+  .chat{display:none;flex-direction:column;gap:18px;max-width:820px;width:100%;margin:0 auto;padding:18px 0 26px}
+  .chat.on{display:flex}
+  .empty.hide{display:none}
+  .msg{display:flex;gap:10px;max-width:100%}
+  .msg.user{justify-content:flex-end}
+  .msg-avatar{width:28px;height:28px;flex:0 0 28px;border-radius:9px;background:var(--primary);color:#f6d7bd;display:grid;place-items:center;font-family:var(--mono);font-size:9px;font-weight:700;margin-top:2px}
+  .msg.user .msg-avatar{order:2;background:#e9e2d4;color:#716756}
+  .bubble{max-width:min(680px,82%);font-size:12.5px;line-height:1.75;color:var(--ink-2)}
+  .msg.user .bubble{background:var(--surface-2);border:1px solid var(--line);border-radius:14px 4px 14px 14px;padding:10px 13px;color:var(--ink)}
+  .msg.agent .bubble{background:transparent;padding:2px 0}
+  .msg.agent .bubble b{color:var(--ink)}
+  .cand-list{display:flex;flex-direction:column;gap:7px;margin-top:10px}
+  .cand{background:var(--surface);border:1px solid var(--line);border-radius:12px;padding:10px 11px;display:flex;gap:9px;align-items:flex-start;box-shadow:var(--shadow-soft)}
+  .cand-check{width:16px;height:16px;flex:0 0 16px;border:1px solid #cfc6b7;border-radius:5px;margin-top:2px;background:#fffdf8;display:grid;place-items:center;cursor:pointer}
+  .cand-check.on{background:var(--primary);border-color:var(--primary);color:#fff}
+  .cand-check svg{width:10px;height:10px;opacity:0}
+  .cand-check.on svg{opacity:1}
+  .cand .what{font-size:12px;line-height:1.55;color:var(--ink)}
+  .cand .meta{font-size:10px;color:var(--muted);margin-top:3px}
+  .cand .src{font-size:9.5px;color:var(--amber);margin-top:3px}
+  .reply-actions{display:flex;gap:7px;margin-top:10px;flex-wrap:wrap}
+  .mini{height:30px;font-size:11px;padding:0 10px;border-radius:8px}
+  .mini.primary{background:var(--primary);border-color:var(--primary);color:#fff}
+  .mini.primary:hover{background:var(--primary-2)}
+  .typing{display:flex;gap:4px;padding:6px 0}
+  .typing i{width:5px;height:5px;border-radius:50%;background:#b8ad9e;animation:bounce 1.2s infinite}
+  .typing i:nth-child(2){animation-delay:.15s}.typing i:nth-child(3){animation-delay:.3s}
+  @keyframes bounce{0%,60%,100%{transform:translateY(0);opacity:.45}30%{transform:translateY(-3px);opacity:1}}
+
+  .composer-wrap{flex:0 0 auto;max-width:820px;width:100%;margin:0 auto;padding-top:7px}
+  .context-bar{display:flex;align-items:center;gap:7px;flex-wrap:wrap;margin-bottom:8px;font-size:10px;color:var(--muted)}
+  .ctx-pill{background:rgba(255,253,248,.75);border:1px solid var(--line-soft);border-radius:99px;padding:4px 8px;display:inline-flex;align-items:center;gap:5px}
+  .ctx-pill b{color:var(--ink-2);font-weight:600}
+  .composer{background:var(--surface);border:1px solid var(--line);border-radius:18px;box-shadow:var(--shadow);padding:11px 12px 10px}
+  .composer textarea{width:100%;border:0;background:transparent;outline:none;resize:none;font-family:inherit;font-size:13px;line-height:1.65;color:var(--ink);height:54px;padding:2px 2px 6px}
+  .composer textarea::placeholder{color:#a39a8b}
+  .composer-foot{display:flex;align-items:center;gap:6px;border-top:1px solid var(--line-soft);padding-top:8px;margin-top:2px}
+  .attach{display:inline-flex;align-items:center;gap:5px;font-size:10.5px;color:var(--ink-2);background:transparent;border:1px solid var(--line-soft);border-radius:8px;padding:5px 8px;cursor:pointer}
+  .attach:hover{background:var(--surface-2)}
+  .attach svg{width:12px;height:12px;opacity:.75}
+  .send{margin-left:auto;width:32px;height:32px;border:0;border-radius:10px;background:var(--primary);color:#fff;display:grid;place-items:center;cursor:pointer;flex:0 0 32px}
+  .send:hover{background:var(--primary-2)}
+  .send svg{width:15px;height:15px}
+  .foot-note{text-align:center;font-size:9.5px;color:#a09686;margin-top:7px;line-height:1.5}
+  .toast{position:fixed;left:50%;bottom:22px;transform:translate(-50%,16px);background:var(--ink);color:#fff;font-size:11.5px;padding:9px 14px;border-radius:9px;opacity:0;pointer-events:none;transition:.2s;z-index:30;box-shadow:0 10px 30px rgba(0,0,0,.18)}
+  .toast.on{opacity:1;transform:translate(-50%,0)}
+  .hide{display:none!important}
+
+  @media (max-width:900px){
+    .sidebar{width:76px;flex-basis:76px;padding:22px 10px}
+    .brand-name,.brand-sub,.nav-label,.nav-item span,.quota,.user-text{display:none}
+    .brand{justify-content:center;padding:0}
+    .nav-item{justify-content:center;padding:12px 0}
+    .nav-item.agent-nav .dot{position:absolute;margin:0 0 16px 18px}
+    .agent-main{padding:18px 20px}
+  }
+  @media (max-width:640px){
+    .agent-main{padding:14px 12px 14px}
+    .empty{padding-bottom:6vh}
+    .empty h1{font-size:27px}
+    .suggest{grid-template-columns:1fr;gap:7px;margin-top:18px}
+    .suggest button{padding:10px 11px}
+    .topbar .crumb{font-size:11px}
+    .btn{height:32px;padding:0 10px;font-size:11px}
+    .chat{padding:10px 0 16px}
+    .bubble{max-width:88%}
+    .composer textarea{height:46px}
+    .attach{padding:4px 6px;font-size:9.5px}
+  }
+</style>
+</head>
+<body>
+<aside class="sidebar">
+  <a class="brand" href="workbench-preview.html" aria-label="返回工作台">
+    <div class="brand-mark"><svg viewBox="0 0 24 24" fill="none" stroke="#e6b17b" stroke-width="1.8" stroke-linecap="round"><path d="M4 14v-4M8 18V6M12 15V9M16 19V5M20 13v-2"/></svg></div>
+    <div><div class="brand-name">录音纪要</div><div class="brand-sub">Sound Notes</div></div>
+  </a>
+  <nav class="nav">
+    <div class="nav-label">Workspace</div>
+    <a class="nav-item" href="workbench-preview.html"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7"><rect x="3" y="3" width="7" height="7" rx="1.5"/><rect x="14" y="3" width="7" height="7" rx="1.5"/><rect x="3" y="14" width="7" height="7" rx="1.5"/><rect x="14" y="14" width="7" height="7" rx="1.5"/></svg><span>工作台</span></a>
+    <div class="nav-item active agent-nav" aria-current="page"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7"><path d="M12 3l1.7 5.3L19 10l-5.3 1.7L12 17l-1.7-5.3L5 10l5.3-1.7z"/><path d="M19 16l.9 2.1L22 19l-2.1.9L19 22l-.9-2.1L16 19l2.1-.9z"/></svg><span>Agent</span><i class="dot"></i></div>
+  </nav>
+  <div class="sidebar-foot">
+    <div class="quota"><div class="quota-top"><span>本月 Agent</span><span>12 / 30</span></div><div class="quota-bar"><i></i></div><div class="quota-note">免费额度 · 任务与对话合计</div></div>
+    <div class="user"><div class="avatar">李</div><div class="user-text"><div class="user-name">李航</div><div class="user-role">个人工作区</div></div></div>
+  </div>
+</aside>
+
+<main class="agent-main">
+  <div class="topbar">
+    <div class="crumb">Agent <b>/ 新对话</b></div>
+    <div class="top-actions"><span class="beta">BETA</span><button class="btn" id="newChat"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8"><path d="M12 5v14M5 12h14"/></svg>新对话</button></div>
+  </div>
+
+  <section class="stage" id="stage">
+    <div class="empty" id="empty">
+      <div class="agent-orb"><svg viewBox="0 0 24 24" fill="none" stroke="#f6d7bd" stroke-width="1.6"><path d="M12 3l1.7 5.3L19 10l-5.3 1.7L12 17l-1.7-5.3L5 10l5.3-1.7z"/><path d="M19 16l.9 2.1L22 19l-2.1.9L19 22l-.9-2.1L16 19l2.1-.9z"/></svg></div>
+      <h1>Hi，我是 <em>录音纪要 Agent</em></h1>
+      <p>基于你的会议、课程和访谈材料，找行动项、做周报、出复习计划。候选会先等你确认，再进待办。</p>
+      <div class="suggest" id="suggest">
+        <button data-q="整理这周会议里的待办，按负责人分组"><span class="s-icon"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8"><path d="M5 5h14v14H5z"/><path d="M8 9h8M8 13h8M8 17h5"/></svg></span><span>整理这周会议里的待办，按负责人分组</span></button>
+        <button data-q="把上次没做完的事带过来，标一下来源"><span class="s-icon amber"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8"><path d="M10 13a5 5 0 0 0 7 0l2-2a5 5 0 0 0-7-7l-1 1"/><path d="M14 11a5 5 0 0 0-7 0l-2 2a5 5 0 0 0 7 7l1-1"/></svg></span><span>把上次没做完的事带过来，标一下来源</span></button>
+        <button data-q="把这门课的材料变成一个复习计划"><span class="s-icon grey"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8"><path d="M3 6l9-3 9 3-9 3z"/><path d="M6 8v7c0 1.7 3 3 6 3s6-1.3 6-3V8"/></svg></span><span>把这门课的材料变成一个复习计划</span></button>
+        <button data-q="从最近的访谈里提炼用户需求变化"><span class="s-icon"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8"><circle cx="12" cy="8" r="3.2"/><path d="M5 20c0-3.6 3-6 7-6s7 2.4 7 6"/></svg></span><span>从最近的访谈里提炼用户需求变化</span></button>
+      </div>
+    </div>
+
+    <div class="chat" id="chat" aria-live="polite"></div>
+  </section>
+
+  <div class="composer-wrap">
+    <div class="context-bar"><span class="ctx-pill"><b>上下文</b> 最近 5 条材料</span><span class="ctx-pill">同场景优先</span><span class="ctx-pill">不读原文正文</span></div>
+    <div class="composer">
+      <textarea id="input" placeholder="向 Agent 提问，比如：把这场会的待办按负责人分组…"></textarea>
+      <div class="composer-foot">
+        <button class="attach" data-toast="原型：选择材料作为上下文"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8"><path d="M4 7h16v12H4z"/><path d="M8 7V4h8v3"/></svg>材料</button>
+        <button class="attach" data-toast="原型：选择已有笔记"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8"><path d="M6 3h12v18H6z"/><path d="M9 7h6M9 11h6M9 15h4"/></svg>笔记</button>
+        <button class="attach" data-toast="原型：选择指令模板"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8"><path d="M4 6h16M4 12h10M4 18h7"/></svg>指令</button>
+        <button class="send" id="send" aria-label="发送"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.9"><path d="M4 12l16-8-6 16-3-6z"/></svg></button>
+      </div>
+    </div>
+    <div class="foot-note">候选行动项需你确认后才会写入待办 · 跨材料建议会标明来源</div>
+  </div>
+</main>
+
+<div class="toast" id="toast"></div>
+<script>
+  const empty = document.getElementById('empty');
+  const chat = document.getElementById('chat');
+  const input = document.getElementById('input');
+  const toastEl = document.getElementById('toast');
+  let timer;
+  function toast(msg){
+    toastEl.textContent = msg; toastEl.classList.add('on');
+    clearTimeout(timer); timer = setTimeout(()=>toastEl.classList.remove('on'), 2100);
+  }
+  function esc(s){ return String(s).replace(/[&<>"']/g, c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c])); }
+  function addUser(text){
+    const el = document.createElement('div');
+    el.className = 'msg user';
+    el.innerHTML = '<div class="msg-avatar">你</div><div class="bubble">'+esc(text)+'</div>';
+    chat.appendChild(el);
+  }
+  function addTyping(){
+    const el = document.createElement('div');
+    el.className = 'msg agent'; el.id = 'typing';
+    el.innerHTML = '<div class="msg-avatar">AI</div><div class="bubble"><div class="typing"><i></i><i></i><i></i></div></div>';
+    chat.appendChild(el);
+  }
+  function addReply(){
+    document.getElementById('typing')?.remove();
+    const el = document.createElement('div');
+    el.className = 'msg agent';
+    el.innerHTML = `
+      <div class="msg-avatar">AI</div>
+      <div class="bubble">
+        我看了最近 5 条材料，找到 <b>3 条候选行动项</b>。其中一条是从上次增长会带过来的未完成项，需要你判断是否还相关。
+        <div class="cand-list">
+          <div class="cand"><button class="cand-check on" aria-label="勾选"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="3"><path d="M4 12l5 5L20 6"/></svg></button><div><div class="what">砍掉两个低效投放渠道，下周一前给出保留清单</div><div class="meta">王琳 · 下周一前 · 置信度 0.86</div><div class="src">来源：Q4 增长复盘会</div></div></div>
+          <div class="cand"><button class="cand-check" aria-label="勾选"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="3"><path d="M4 12l5 5L20 6"/></svg></button><div><div class="what">把新客首单成本拆到渠道级，补一张对比表</div><div class="meta">李航 · 本周五 · 置信度 0.78</div><div class="src">来源：Q4 增长复盘会</div></div></div>
+          <div class="cand"><button class="cand-check" aria-label="勾选"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="3"><path d="M4 12l5 5L20 6"/></svg></button><div><div class="what">回访两位首日体验受访者，补齐“导入后下一步”的原话</div><div class="meta">李航 · 本周内 · 置信度 0.72</div><div class="src">来源：产品访谈 · 跨材料（上次未完成）</div></div></div>
+        </div>
+        <div class="reply-actions"><button class="btn mini primary" id="confirm">加入待办</button><button class="btn mini" id="more">再找找</button></div>
+      </div>`;
+    chat.appendChild(el);
+    el.querySelectorAll('.cand-check').forEach(b=>b.addEventListener('click',()=>{
+      b.classList.toggle('on'); toast(b.classList.contains('on')?'已选中候选':'已取消选中');
+    }));
+    el.querySelector('#confirm').addEventListener('click',()=>toast('原型演示：确认后才写入待办'));
+    el.querySelector('#more').addEventListener('click',()=>toast('原型演示：继续从材料里找'));
+    chat.scrollTop = chat.scrollHeight;
+  }
+  function send(text){
+    const value = (text ?? input.value).trim();
+    if(!value){ toast('先写一句想让 Agent 做什么'); input.focus(); return; }
+    empty.classList.add('hide'); chat.classList.add('on');
+    addUser(value); input.value = '';
+    addTyping();
+    setTimeout(addReply, 650);
+    chat.scrollTop = chat.scrollHeight;
+  }
+  document.getElementById('send').addEventListener('click',()=>send());
+  input.addEventListener('keydown',e=>{ if(e.key==='Enter' && !e.shiftKey){ e.preventDefault(); send(); } });
+  document.querySelectorAll('#suggest button').forEach(b=>b.addEventListener('click',()=>send(b.dataset.q)));
+  document.querySelectorAll('[data-toast]').forEach(b=>b.addEventListener('click',()=>toast(b.dataset.toast)));
+  document.getElementById('newChat').addEventListener('click',()=>{
+    chat.innerHTML=''; chat.classList.remove('on'); empty.classList.remove('hide'); input.value=''; input.focus(); toast('已开始新对话');
+  });
+</script>
+</body>
+</html>
