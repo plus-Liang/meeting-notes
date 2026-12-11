@@ -10,6 +10,7 @@ import org.springframework.stereotype.Component;
 
 import java.math.BigDecimal;
 import java.time.OffsetDateTime;
+import java.util.ArrayList;
 import java.util.List;
 
 /**
@@ -29,6 +30,8 @@ import java.util.List;
  *       scene_output/created_at} 同源同义；</li>
  *   <li>**绝不返回 transcript 全文**：上面两段 SQL 都不 select transcript/transcript_punctuated；
  *       siblings 只回 task_id/scene/summary/todos/created_at。</li>
+ *   <li>P6-C1 {@link #materials}：只回本用户 DONE 材料的摘要/要点/片段/待办；片段取
+ *       {@code task_result.segments}（结构化 text/start/end），同样**不读也绝不回** transcript 全文。</li>
  * </ul>
  */
 @Component
@@ -36,6 +39,10 @@ public class AgentInternalController {
 
     /** siblings 默认条数（卡面：默认 5，合法区间 1..5）。 */
     static final int DEFAULT_SIBLINGS_LIMIT = 5;
+    /** P6-C1 materials 默认条数（卡面：默认 20，合法区间 1..100）。 */
+    static final int DEFAULT_MATERIALS_LIMIT = 20;
+    /** P6-C1 materials 条数上限。 */
+    static final int MAX_MATERIALS_LIMIT = 100;
 
     private final JdbcTemplate jdbc;
     private final ObjectMapper mapper;
@@ -80,6 +87,28 @@ public class AgentInternalController {
             String summary,
             List<TodoItemView> todos,
             OffsetDateTime createdAt) {
+    }
+
+    /**
+     * P6-C1：结构化片段视图（元素 = 既有 task_result.segments 的 text/start/end）。
+     * 只回片段，不回整段 transcript；缺失字段为 null 不炸序列化。
+     */
+    public record SnippetView(String text, Double start, Double end) {
+    }
+
+    /** P6-C1：材料列表条目——只含 B 侧检索所需的摘要/要点/片段/待办与最小元数据。 */
+    public record MaterialView(
+            long taskId,
+            String scene,
+            String summary,
+            List<KeypointView> keypoints,
+            List<SnippetView> snippets,
+            List<TodoItemView> todos,
+            OffsetDateTime updatedAt) {
+    }
+
+    /** P6-C1：材料列表响应外壳；无结果时 {@code items} 为空数组（不是 404）。 */
+    public record MaterialsView(List<MaterialView> items) {
     }
 
     /** X-User-Id 对应用户必须存在；不存在 → 404（与任务不存在同码，不泄露存在性）。 */
@@ -164,6 +193,43 @@ public class AgentInternalController {
                 userId, scene, taskId, limit);
     }
 
+    /**
+     * P6-C1：该用户的 **DONE** 材料列表（跨场景，可选 scene 过滤），按 {@code updated_at DESC, id DESC}。
+     *
+     * <p>隐私边界：不 select transcript/transcript_punctuated/raw_text；{@code snippets} 只取既有
+     * {@code task_result.segments}（句子级结构化片段 text/start/end），不是整段转写。
+     * 结果行缺失（LEFT JOIN 无 task_result）→ summary null、keypoints/snippets/todos 空数组，不 500。
+     *
+     * @param scene 已由过滤器校验并归一化；null = 全部场景
+     */
+    public MaterialsView materials(long userId, String scene, int limit) {
+        StringBuilder sql = new StringBuilder("""
+                SELECT t.id AS task_id, t.scene, r.summary, r.keypoints, r.segments, r.todos, t.updated_at
+                FROM task t
+                LEFT JOIN task_result r ON r.task_id = t.id
+                WHERE t.user_id = ? AND t.status = 'DONE' AND t.deleted_at IS NULL
+                """);
+        List<Object> args = new ArrayList<>();
+        args.add(userId);
+        if (scene != null) {
+            sql.append(" AND t.scene = ?");
+            args.add(scene);
+        }
+        sql.append(" ORDER BY t.updated_at DESC, t.id DESC LIMIT ?");
+        args.add(limit);
+        List<MaterialView> items = jdbc.query(sql.toString(),
+                (rs, i) -> new MaterialView(
+                        rs.getLong("task_id"),
+                        rs.getString("scene"),
+                        rs.getString("summary"),
+                        emptyIfNull(keypoints(rs.getString("keypoints"))),
+                        snippets(rs.getString("segments")),
+                        emptyIfNull(todos(rs.getString("todos"))),
+                        rs.getObject("updated_at", OffsetDateTime.class)),
+                args.toArray());
+        return new MaterialsView(items);
+    }
+
     private static ApiException taskNotFound(long taskId) {
         return new ApiException(404, "TASK_NOT_FOUND", "任务 " + taskId + " 不存在");
     }
@@ -187,5 +253,28 @@ public class AgentInternalController {
     private List<KeypointView> keypoints(String raw) {
         JsonNode node = jsonOrNull(raw);
         return node != null && node.isArray() ? KeypointView.listFrom(node) : null;
+    }
+
+    /** segments → snippets；列缺失/坏 JSON/非数组 → 空数组（不是 null，B 可直接遍历）。 */
+    private List<SnippetView> snippets(String raw) {
+        JsonNode node = jsonOrNull(raw);
+        if (node == null || !node.isArray()) {
+            return List.of();
+        }
+        List<SnippetView> out = new ArrayList<>();
+        for (JsonNode item : node) {
+            out.add(new SnippetView(item.path("text").asText(null),
+                    numberOrNull(item, "start"), numberOrNull(item, "end")));
+        }
+        return out;
+    }
+
+    private static Double numberOrNull(JsonNode node, String field) {
+        JsonNode value = node.get(field);
+        return value != null && value.isNumber() ? value.doubleValue() : null;
+    }
+
+    private static <T> List<T> emptyIfNull(List<T> list) {
+        return list == null ? List.of() : list;
     }
 }

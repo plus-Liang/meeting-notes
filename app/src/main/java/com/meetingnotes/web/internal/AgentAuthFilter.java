@@ -4,6 +4,7 @@ import com.fasterxml.jackson.databind.JsonNode;
 import com.fasterxml.jackson.databind.ObjectMapper;
 import com.meetingnotes.common.ApiException;
 import com.meetingnotes.config.AgentInternalProperties;
+import com.meetingnotes.scene.Scene;
 import com.meetingnotes.web.ErrorResponse;
 import jakarta.servlet.FilterChain;
 import jakarta.servlet.ServletException;
@@ -41,11 +42,11 @@ import java.util.regex.Pattern;
  *   <li>P5-C6：{@code POST /api/v1/internal/agent/candidates}（存候选）与
  *       {@code POST /api/v1/internal/agent/todos}（人工确认后幂等写回）复用同一道闸，
  *       body 里的 {@code user_id} 必须与 {@code X-User-Id} 一致；**其它 internal 路径仍只接受 GET**；</li>
+ *   <li>P6-C1：{@code GET /api/v1/internal/agent/materials?scene=&limit=} 复用同一道闸，只回本用户 DONE 材料；</li>
  *   <li>只作用于 {@code /api/v1/internal/**}，**短路**在公开过滤器链之前：internal 请求不会流进
  *       {@code ApiTokenFilter}（公开面零改动、零放行名单），公开端点也不经过本过滤器；</li>
  *   <li>token/Key/对话正文不进日志/异常/响应（本类所有日志与错误文案都不含这些内容）。</li>
  * </ol>
- *
  * <p>@Order(HIGHEST_PRECEDENCE + 20)：在 {@code RequestIdFilter}（+10）之后（401/403 日志也带 requestId），
  * 且早于默认顺序的 {@code ApiTokenFilter}。因为本过滤器对 internal 请求直接写响应、不调 {@code chain.doFilter}，
  * internal 请求在容器过滤链上到此为止——这正是"独立于 ApiTokenFilter"的落地方式。
@@ -67,7 +68,6 @@ public class AgentAuthFilter extends OncePerRequestFilter {
     static final String CODE_INTERNAL_ERROR = "INTERNAL_ERROR";
     /** chat 请求体上限（20×8000 字符的硬上限之外再兜一层，防被当通用代理灌大 body）。 */
     static final int MAX_CHAT_BODY_BYTES = 1_000_000;
-
     private static final Logger log = LoggerFactory.getLogger(AgentAuthFilter.class);
 
     private static final Pattern CHAT = Pattern.compile("^/api/v1/internal/agent/chat$");
@@ -78,6 +78,8 @@ public class AgentAuthFilter extends OncePerRequestFilter {
     private static final Pattern TASK = Pattern.compile("^/api/v1/internal/agent/tasks/([^/]+)$");
     private static final Pattern RESULT = Pattern.compile("^/api/v1/internal/agent/tasks/([^/]+)/result$");
     private static final Pattern SIBLINGS = Pattern.compile("^/api/v1/internal/agent/tasks/([^/]+)/siblings$");
+    /** P6-C1：本用户 DONE 材料列表（GET，scene/limit 可选）。 */
+    private static final Pattern MATERIALS = Pattern.compile("^/api/v1/internal/agent/materials$");
     /** 数字 ID 形状：≤19 位（Long.MAX 是 19 位；19 位超上界由 parseLong 兜住 → 400，K-76）。 */
     private static final Pattern ID_DIGITS = Pattern.compile("^\\d{1,19}$");
 
@@ -194,18 +196,25 @@ public class AgentAuthFilter extends OncePerRequestFilter {
         String uri = request.getRequestURI();
         Matcher matcher = TASK.matcher(uri);
         if (matcher.matches()) {
-            writeJson(response, 200, controller.task(parseTaskId(matcher.group(1)), userId));
+            writeJson(response, 200, controller.task(parseId(matcher.group(1), "任务 id"), userId));
             return;
         }
         matcher = RESULT.matcher(uri);
         if (matcher.matches()) {
-            writeJson(response, 200, controller.result(parseTaskId(matcher.group(1)), userId));
+            writeJson(response, 200, controller.result(parseId(matcher.group(1), "任务 id"), userId));
             return;
         }
         matcher = SIBLINGS.matcher(uri);
         if (matcher.matches()) {
-            int limit = parseLimit(request.getParameter("limit"));
-            writeJson(response, 200, controller.siblings(parseTaskId(matcher.group(1)), userId, limit));
+            int limit = parseSiblingsLimit(request.getParameter("limit"));
+            writeJson(response, 200, controller.siblings(parseId(matcher.group(1), "任务 id"), userId, limit));
+            return;
+        }
+        matcher = MATERIALS.matcher(uri);
+        if (matcher.matches()) {
+            writeJson(response, 200, controller.materials(userId,
+                    parseMaterialsScene(request.getParameter("scene")),
+                    parseMaterialsLimit(request.getParameter("limit"))));
             return;
         }
         writeError(response, 404, CODE_ENDPOINT_NOT_FOUND, "内部端点不存在");
@@ -216,10 +225,6 @@ public class AgentAuthFilter extends OncePerRequestFilter {
             throw new ApiException(400, CODE_INVALID_PARAM, "缺少 X-User-Id");
         }
         return parseId(raw, "X-User-Id");
-    }
-
-    private static long parseTaskId(String raw) {
-        return parseId(raw, "任务 id");
     }
 
     /** 纯数字且 ≤19 位才解析；0/超长/非数字 → 400（绝不让 NumberFormatException 冒泡成 500）。 */
@@ -235,7 +240,7 @@ public class AgentAuthFilter extends OncePerRequestFilter {
     }
 
     /** limit 缺省 5；只接受 1..5 的整数，其余（0/6/负数/非数字/超长）→ 400。 */
-    private static int parseLimit(String raw) {
+    private static int parseSiblingsLimit(String raw) {
         if (raw == null || raw.isEmpty()) {
             return AgentInternalController.DEFAULT_SIBLINGS_LIMIT;
         }
@@ -245,6 +250,33 @@ public class AgentAuthFilter extends OncePerRequestFilter {
         int limit = Integer.parseInt(raw);
         if (limit < 1 || limit > AgentInternalController.DEFAULT_SIBLINGS_LIMIT) {
             throw new ApiException(400, CODE_INVALID_PARAM, "limit 必须是 1..5 的整数");
+        }
+        return limit;
+    }
+
+    /** P6-C1 materials：scene 缺省/空白 = 全部；否则只认 4 个场景（大小写不敏感），非法 → 400。 */
+    private static String parseMaterialsScene(String raw) {
+        if (raw == null || raw.isBlank()) {
+            return null;
+        }
+        Scene scene = Scene.fromApi(raw);
+        if (scene == null) {
+            throw new ApiException(400, CODE_INVALID_PARAM, "scene 只支持 meeting/course/shortvideo/generic");
+        }
+        return scene.code();
+    }
+
+    /** P6-C1 materials：limit 缺省 20；只接受 1..100 的整数，其余 → 400。 */
+    private static int parseMaterialsLimit(String raw) {
+        if (raw == null || raw.isEmpty()) {
+            return AgentInternalController.DEFAULT_MATERIALS_LIMIT;
+        }
+        if (!raw.matches("\\d{1,3}")) {
+            throw new ApiException(400, CODE_INVALID_PARAM, "limit 必须是 1..100 的整数");
+        }
+        int limit = Integer.parseInt(raw);
+        if (limit < 1 || limit > AgentInternalController.MAX_MATERIALS_LIMIT) {
+            throw new ApiException(400, CODE_INVALID_PARAM, "limit 必须是 1..100 的整数");
         }
         return limit;
     }
