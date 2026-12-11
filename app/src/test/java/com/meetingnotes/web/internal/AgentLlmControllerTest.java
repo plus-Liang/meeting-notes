@@ -43,8 +43,9 @@ import static org.mockito.Mockito.when;
 /**
  * P5-C2：内部 LLM 代理的**编排行为矩阵**（真 H2 SQL + mock 模型/Key 提供方）。
  *
- * <p>覆盖：平台 Key / 用户 Key 路由与 {@code funded_by}、用户 Key 失败不回退平台、免费 30 次/月的
- * 调用前拦截（只数 source='agent' 本月行）、套餐/ADMIN 不限、任务归属 404、模型/温度/最大 token 透传、
+ * <p>覆盖：平台 Key / 用户 Key 路由与 {@code funded_by}、用户 Key 失败不回退平台、免费用户
+ * 「任务 + chat 共享 30 次/月总池」的调用前拦截（任务级按任务去重、chat 行逐次计入且不抬高
+ * 任务去重计数）、套餐/ADMIN 不限、任务归属 404、模型/温度/最大 token 透传、
  * 缺 usage 时估算、失败路径不记账。
  *
  * <p>真实 model_catalog 快照落库在 {@link AgentUsageRecorderDbTest}；完整链路（真 PG + stub LLM）在隔离栈。
@@ -254,8 +255,32 @@ class AgentLlmControllerTest {
     }
 
     @Test
-    void freeUserAtThirtyIs429BeforeCallingModel() throws Exception {
-        insertUsage(USER, "agent", 30, true);
+    void freeUserAtThirtyCombinedTaskAndChatIs429BeforeCallingModel() throws Exception {
+        insertTaskLevelUsage(USER, 20, true);   // 20 个任务的任务级 LLM 用量（DISTINCT task_id = 20）
+        insertUsage(USER, "agent", 10, true);   // 10 次 chat → 合计 30
+
+        ApiException e = assertThrows(ApiException.class, () -> controller.chat(USER, body(USER, TASK)));
+
+        assertEquals(429, e.getStatus());
+        assertEquals("AGENT_QUOTA_EXCEEDED", e.getCode());
+        assertTrue(e.getMessage().contains("30/30 次"), e.getMessage());
+        assertTrue(e.getMessage().contains("任务+对话合计"), e.getMessage());
+        verifyNoInteractions(platformModel, recorder);
+    }
+
+    @Test
+    void freeUserAtTwentyNineCombinedIsAllowed() throws Exception {
+        insertTaskLevelUsage(USER, 19, true);   // 19 个任务
+        insertUsage(USER, "agent", 10, true);   // + 10 次 chat = 29 < 30
+        when(platformModel.call(any(Prompt.class))).thenReturn(response("ok", "deepseek-flash", 1, 1));
+
+        assertEquals("platform", controller.chat(USER, body(USER, TASK)).fundedBy());
+        verify(platformModel).call(any(Prompt.class));
+    }
+
+    @Test
+    void freeUserAtThirtyChatRowsAloneIs429() throws Exception {
+        insertUsage(USER, "agent", 30, true);   // 0 个任务、30 次 chat：原行为仍是 429
 
         ApiException e = assertThrows(ApiException.class, () -> controller.chat(USER, body(USER, TASK)));
 
@@ -265,18 +290,52 @@ class AgentLlmControllerTest {
     }
 
     @Test
-    void quotaOnlyCountsAgentSourceInCurrentMonth() throws Exception {
-        insertUsage(USER, "agent", 29, true);
-        insertUsage(USER, "agent", 7, false);   // 上上个月，不计
-        insertUsage(USER, "task", 50, true);    // 任务主链路，不计
+    void quotaMessageMentionsCombinedTaskAndChatPool() throws Exception {
+        insertUsage(USER, "agent", 30, true);
+
+        ApiException e = assertThrows(ApiException.class, () -> controller.chat(USER, body(USER, TASK)));
+
+        assertTrue(e.getMessage().contains("本月 Agent 已用 30/30 次"), e.getMessage());
+        assertTrue(e.getMessage().contains("任务+对话合计"), e.getMessage());
+    }
+
+    @Test
+    void quotaCountsCombinedPoolOnlyInCurrentMonth() throws Exception {
+        insertUsage(USER, "agent", 29, true);            // 本月 29 次 chat
+        insertUsage(USER, "agent", 7, false);            // 上上个月，不计
+        insertTaskLevelUsage(USER, 50, false);           // 上上个月 50 个任务，不计
         when(platformModel.call(any(Prompt.class))).thenReturn(response("ok", "deepseek-flash", 1, 1));
 
         assertEquals("platform", controller.chat(USER, body(USER, TASK)).fundedBy());
     }
 
     @Test
+    void currentMonthTaskLevelUsageConsumesTheSharedPool() throws Exception {
+        insertUsage(USER, "agent", 29, true);   // 29 次 chat
+        insertTaskLevelUsage(USER, 1, true);    // + 本月 1 个任务 = 30 → 下一次 chat 429
+
+        ApiException e = assertThrows(ApiException.class, () -> controller.chat(USER, body(USER, TASK)));
+
+        assertEquals(429, e.getStatus());
+        assertEquals("AGENT_QUOTA_EXCEEDED", e.getCode());
+    }
+
+    @Test
+    void chatRowsCountOnceWithoutInflatingDistinctTaskCount() throws Exception {
+        insertTaskLevelUsage(USER, 25, true);            // 25 个任务
+        insertChatUsageOnTask(USER, 1_000L, 10, true);   // 10 次 chat 全落在第 1 个任务上
+        // 正确口径：25 个任务 + 10 次 chat = 35；若把 chat 行算进 DISTINCT task_id 则仍是 25 < 30（漏拦）。
+
+        ApiException e = assertThrows(ApiException.class, () -> controller.chat(USER, body(USER, TASK)));
+
+        assertEquals(429, e.getStatus());
+        assertTrue(e.getMessage().contains("35/30 次"), e.getMessage());
+    }
+
+    @Test
     void byokSubscriptionAndAdminAreUnlimited() throws Exception {
         for (long userId : new long[]{BYOK_USER, SUB_USER, ADMIN}) {
+            insertTaskLevelUsage(userId, 40, true);
             insertUsage(userId, "agent", 40, true);
         }
         long[] tasks = {20L, 21L, 22L};
@@ -321,12 +380,31 @@ class AgentLlmControllerTest {
 
     private void insertUsage(long userId, String source, int rows, boolean currentMonth) {
         for (int i = 0; i < rows; i++) {
-            if (currentMonth) {
-                jdbc.update("INSERT INTO usage_record (task_id, user_id, source) VALUES (1, ?, ?)", userId, source);
-            } else {
-                jdbc.update("INSERT INTO usage_record (task_id, user_id, source, created_at)"
-                        + " VALUES (1, ?, ?, DATEADD('MONTH', -2, CURRENT_TIMESTAMP))", userId, source);
-            }
+            insertUsageRow(userId, 1L, "llm", source, currentMonth);
+        }
+    }
+
+    /** 任务级 Agent 用量：每个任务 id 1 条 llm 行（COUNT(DISTINCT task_id) 口径），1000+ 与 chat 夹具隔开。 */
+    private void insertTaskLevelUsage(long userId, int tasks, boolean currentMonth) {
+        for (int i = 0; i < tasks; i++) {
+            insertUsageRow(userId, 1_000L + i, "llm", "task", currentMonth);
+        }
+    }
+
+    /** chat 行全部落在同一任务上：验证逐次计入总池、但不抬高 DISTINCT task_id 计数。 */
+    private void insertChatUsageOnTask(long userId, long taskId, int rows, boolean currentMonth) {
+        for (int i = 0; i < rows; i++) {
+            insertUsageRow(userId, taskId, "llm", "agent", currentMonth);
+        }
+    }
+
+    private void insertUsageRow(long userId, long taskId, String kind, String source, boolean currentMonth) {
+        if (currentMonth) {
+            jdbc.update("INSERT INTO usage_record (task_id, user_id, kind, source) VALUES (?, ?, ?, ?)",
+                    taskId, userId, kind, source);
+        } else {
+            jdbc.update("INSERT INTO usage_record (task_id, user_id, kind, source, created_at)"
+                    + " VALUES (?, ?, ?, ?, DATEADD('MONTH', -2, CURRENT_TIMESTAMP))", taskId, userId, kind, source);
         }
     }
 
@@ -354,7 +432,8 @@ class AgentLlmControllerTest {
                 "CREATE TABLE user_model_key (user_id BIGINT NOT NULL, provider VARCHAR(16) NOT NULL, "
                         + "status VARCHAR(16) NOT NULL)",
                 "CREATE TABLE usage_record (id BIGINT GENERATED BY DEFAULT AS IDENTITY PRIMARY KEY, "
-                        + "task_id BIGINT NOT NULL, user_id BIGINT NOT NULL, source VARCHAR(16) NOT NULL, "
+                        + "task_id BIGINT NOT NULL, user_id BIGINT NOT NULL, "
+                        + "kind VARCHAR(16) NOT NULL DEFAULT 'llm', source VARCHAR(16) NOT NULL, "
                         + "created_at TIMESTAMP WITH TIME ZONE NOT NULL DEFAULT now())"
         };
     }

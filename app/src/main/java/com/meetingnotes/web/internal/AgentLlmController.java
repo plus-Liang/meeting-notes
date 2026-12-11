@@ -33,16 +33,19 @@ import java.util.List;
  * <p>口径（写死，验收逐条对照）：
  * <ol>
  *   <li>任务归属：{@code task_id} 必须存在、未软删、且属于 {@code X-User-Id}，否则 404 {@code TASK_NOT_FOUND}；</li>
- *   <li>免费额度：{@code plan='free'} 且非 ADMIN，按 {@code usage_record(source='agent')} 本月行数
- *       ≥ {@code FREE_AGENT_CALLS_PER_MONTH}（默认 30）→ 429 {@code AGENT_QUOTA_EXCEEDED}；**调用前检查**；
- *       byok/subscription/ADMIN 不限；</li>
+ *   <li>免费额度（2026-12 拍板：任务 + chat **共享** 30 次总池，不是两类各 30）：
+ *       {@code plan='free'} 且非 ADMIN，本月【任务级 Agent 用量
+ *       {@code COUNT(DISTINCT task_id) WHERE kind='llm' AND source<>'agent'}
+ *       + chat 调用 {@code COUNT(*) WHERE source='agent'}】≥ {@code FREE_AGENT_CALLS_PER_MONTH}
+ *       （默认 30）→ 429 {@code AGENT_QUOTA_EXCEEDED}；**调用前检查**，失败不写 usage；
+ *       byok/subscription/ADMIN 不限；上限 ≤0 不限；</li>
  *   <li>Key 路由：用户对 deepseek 有 active Key → 只用 P4-C3b 的一次性用户 Key 模型（不缓存、用完即弃），
  *       失败 → 503 {@code BYOK_UNAVAILABLE} 固定文案，**绝不回退平台 Key**；无 Key → 平台
  *       {@code openAiChatModel}，模型取 {@code spring.ai.openai.chat.options.model}（空则任务默认）；</li>
  *   <li>记账：**仅调用成功**写 1 行 {@code usage_record(source='agent', kind='llm')}，units 取真实 usage，
  *       缺失按字符估算并 {@code estimated=true}，单价取 catalog 快照；失败/4xx 不写；</li>
  *   <li>安全：token/Key/用户消息正文不进日志与响应；不把 A 变成无约束通用代理
- *       （task 归属 + 月 30 次 + max_tokens 4096 + temperature 0.7 + messages 20×8000）。</li>
+ *       （task 归属 + 月 30 次（任务+对话合计）+ max_tokens 4096 + temperature 0.7 + messages 20×8000）。</li>
  * </ol>
  */
 @Component
@@ -60,9 +63,20 @@ public class AgentLlmController {
     static final String SELECT_ACCOUNT = "SELECT plan, role FROM app_user WHERE id = ?";
     static final String SELECT_ACTIVE_USER_KEY = "SELECT COUNT(*) FROM user_model_key"
             + " WHERE user_id = ? AND provider = 'deepseek' AND status = 'active'";
-    /** 免费额度计数口径（卡面逐字）：source='agent' 的**当月行数**，每次成功调用恰好 1 行。 */
-    static final String COUNT_AGENT_ROWS = "SELECT COUNT(*) FROM usage_record"
-            + " WHERE source = 'agent' AND user_id = ? AND created_at >= ?";
+    /**
+     * 免费额度计数口径（2026-12 拍板：任务 + chat **共享** 30 次总池，不是两类各 30）：
+     * <ul>
+     *   <li>任务级 = {@code COUNT(DISTINCT task_id) WHERE kind='llm' AND source<>'agent'}
+     *       —— P4 的任务级 Agent 用量；排除 {@code source='agent'}，否则 chat 行会被再算成任务；</li>
+     *   <li>chat = {@code COUNT(*) WHERE source='agent'} —— C2 每次成功调用恰好 1 行。</li>
+     * </ul>
+     * 两项都限定 {@code user_id} + 本月窗口（{@link QuotaWindow#at}，Asia/Shanghai 月初）。
+     */
+    static final String COUNT_TOTAL_AGENT_CALLS = "SELECT "
+            + "(SELECT COUNT(DISTINCT task_id) FROM usage_record"
+            + " WHERE kind = 'llm' AND source <> 'agent' AND user_id = ? AND created_at >= ?)"
+            + " + (SELECT COUNT(*) FROM usage_record"
+            + " WHERE source = 'agent' AND user_id = ? AND created_at >= ?)";
 
     private final JdbcTemplate jdbc;
     private final ObjectProvider<ChatModel> platformModel;
@@ -166,7 +180,10 @@ public class AgentLlmController {
     private record OwnedTask(long userId, String llmModel) {
     }
 
-    /** 调用前预检：free 且非 ADMIN，本月 source='agent' 行数 ≥ 上限 → 429；其它套餐/ADMIN/上限≤0 不限。 */
+    /**
+     * 调用前预检：free 且非 ADMIN，本月【任务级 Agent 用量 + chat 调用】合计 ≥ 上限 → 429；
+     * 其它套餐/ADMIN/上限≤0 不限。调用失败不写 usage，因此本检查就是「已发生调用」的准绳。
+     */
     private void checkQuota(long userId) {
         if (agentCallsPerMonth <= 0) {
             return;
@@ -180,11 +197,12 @@ public class AgentLlmController {
         if (ROLE_ADMIN.equalsIgnoreCase(account.role()) || !PLAN_FREE.equals(account.plan())) {
             return;
         }
-        Long used = jdbc.queryForObject(COUNT_AGENT_ROWS, Long.class, userId, QuotaWindow.at(clock).monthStart());
+        Long used = jdbc.queryForObject(COUNT_TOTAL_AGENT_CALLS, Long.class,
+                userId, QuotaWindow.at(clock).monthStart(), userId, QuotaWindow.at(clock).monthStart());
         long usedCalls = used == null ? 0L : used;
         if (usedCalls >= agentCallsPerMonth) {
             throw new ApiException(429, CODE_AGENT_QUOTA, "本月 Agent 已用 " + usedCalls + "/" + agentCallsPerMonth
-                    + " 次（免费额度），本次调用被拒绝；下月 1 日（Asia/Shanghai）重置");
+                    + " 次（任务+对话合计，免费额度），本次调用被拒绝；下月 1 日（Asia/Shanghai）重置");
         }
     }
 
