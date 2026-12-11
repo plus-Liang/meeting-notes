@@ -114,6 +114,9 @@ services:
       ASR_BASE_URL: http://asr:8000
       # T3.0/D-067：与 postgres 同时区，配额日切/Retry-After 才与"本地明天"一致
       TZ: ${TZ:-Asia/Shanghai}
+      # P5-C1：internal Agent 接口的服务间 token / 允许网段（空 token = 整面禁用）
+      AGENT_INTERNAL_TOKEN: ${AGENT_INTERNAL_TOKEN:-}
+      AGENT_ALLOWED_CIDRS: ${AGENT_ALLOWED_CIDRS:-10.0.0.0/8,172.16.0.0/12,127.0.0.1}
     depends_on:
       postgres:
         condition: service_healthy
