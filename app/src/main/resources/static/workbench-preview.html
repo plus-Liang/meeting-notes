@@ -128,7 +128,7 @@
   .quick{display:grid;grid-template-columns:repeat(4,minmax(0,1fr));gap:13px;margin-bottom:25px}
   .quick-card{
     position:relative;text-align:left;border:1px solid var(--line);background:var(--surface);
-    border-radius:var(--r-lg);padding:18px 17px 16px;min-height:150px;cursor:pointer;
+    border-radius:var(--r-lg);padding:18px 17px 16px;min-height:150px;cursor:pointer;text-decoration:none;color:inherit;
     display:flex;flex-direction:column;justify-content:flex-start;gap:15px;
     box-shadow:var(--shadow-soft);transition:transform .18s,border-color .18s,box-shadow .18s;
     overflow:hidden;
@@ -334,7 +334,7 @@
     <nav class="nav">
       <div class="nav-label">Workspace</div>
       <div class="nav-item active" aria-current="page"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7"><rect x="3" y="3" width="7" height="7" rx="1.5"/><rect x="14" y="3" width="7" height="7" rx="1.5"/><rect x="3" y="14" width="7" height="7" rx="1.5"/><rect x="14" y="14" width="7" height="7" rx="1.5"/></svg><span>工作台</span></div>
-      <button class="nav-item agent-nav" data-agent-open><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7"><path d="M12 3l1.7 5.3L19 10l-5.3 1.7L12 17l-1.7-5.3L5 10l5.3-1.7z"/><path d="M19 16l.9 2.1L22 19l-2.1.9L19 22l-.9-2.1L16 19l2.1-.9z"/></svg><span>Agent</span><i class="dot"></i></button>
+      <a class="nav-item agent-nav" href="agent-preview.html"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7"><path d="M12 3l1.7 5.3L19 10l-5.3 1.7L12 17l-1.7-5.3L5 10l5.3-1.7z"/><path d="M19 16l.9 2.1L22 19l-2.1.9L19 22l-.9-2.1L16 19l2.1-.9z"/></svg><span>Agent</span><i class="dot"></i></a>
     </nav>
 
     <div class="sidebar-foot">
@@ -377,11 +377,11 @@
         <div class="quick-head"><div class="q-icon amber"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8"><path d="M10 13a5 5 0 0 0 7 0l2-2a5 5 0 0 0-7-7l-1 1"/><path d="M14 11a5 5 0 0 0-7 0l-2 2a5 5 0 0 0 7 7l1-1"/></svg></div></div>
         <div><div class="q-title">导入链接</div><p class="q-desc">贴一条视频或播客，抓取后自动整理。</p></div>
       </button>
-      <button class="quick-card agent" data-agent-open>
+      <a class="quick-card agent" href="agent-preview.html">
         <svg class="agent-wave" viewBox="0 0 200 200" aria-hidden="true"><path d="M20 120c30-60 60 60 90 0s60 60 80 0"/><path d="M20 140c30-60 60 60 90 0s60 60 80 0"/><path d="M20 100c30-60 60 60 90 0s60 60 80 0"/></svg>
         <div class="quick-head"><div class="q-icon"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7"><path d="M12 3l1.7 5.3L19 10l-5.3 1.7L12 17l-1.7-5.3L5 10l5.3-1.7z"/><path d="M19 16l.9 2.1L22 19l-2.1.9L19 22l-.9-2.1L16 19l2.1-.9z"/></svg></div><span class="beta">BETA</span></div>
         <div><div class="q-title">Agent 整理</div><p class="q-desc">从材料里找行动项，跨材料带入上次没做完的事。</p></div>
-      </button>
+      </a>
     </section>
 
     <div class="workspace">
@@ -449,51 +449,13 @@
               <div class="cand-src"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8"><path d="M10 13a5 5 0 0 0 7 0l2-2a5 5 0 0 0-7-7l-1 1"/><path d="M14 11a5 5 0 0 0-7 0l-2 2a5 5 0 0 0 7 7l1-1"/></svg>来自产品访谈 · 跨材料</div>
             </div>
           </div>
-          <button class="btn btn-primary rail-btn" data-agent-open>打开 Agent 工作台</button>
+          <a class="btn btn-primary rail-btn" href="agent-preview.html">打开 Agent 工作台</a>
         </section>
 
         </aside>
     </div>
   </main>
 </div>
-
-<!-- agent drawer -->
-<div class="drawer-mask" data-agent-close></div>
-<aside class="drawer" aria-label="Agent 工作台">
-  <div class="drawer-head">
-    <div class="drawer-mark"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7"><path d="M12 3l1.7 5.3L19 10l-5.3 1.7L12 17l-1.7-5.3L5 10l5.3-1.7z"/><path d="M19 16l.9 2.1L22 19l-2.1.9L19 22l-.9-2.1L16 19l2.1-.9z"/></svg></div>
-    <div><div class="drawer-title">Agent 工作台 <span class="beta" style="background:var(--amber-soft);color:var(--amber);border-color:#e6cfb4">BETA</span></div><div class="drawer-sub">基于材料生成候选行动项 · 需你确认</div></div>
-    <button class="drawer-close" data-agent-close aria-label="关闭"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M5 5l14 14M19 5L5 19"/></svg></button>
-  </div>
-  <div class="drawer-body">
-    <div class="context-box">
-      <div class="context-label">当前上下文</div>
-      <div class="context-main">Q4 增长复盘会 · 会议</div>
-      <div class="context-chips"><span class="ctx-chip">同场景最近 5 条</span><span class="ctx-chip">含 1 条跨材料建议</span><span class="ctx-chip">不读原文正文</span></div>
-    </div>
-    <div class="msg">
-      <div class="msg-avatar">AI</div>
-      <div class="msg-bubble">我看了这场复盘会的摘要和待办，找到 <b>3 条候选行动项</b>。其中一条是从上次增长会带过来的未完成项，需要你判断是否还相关。</div>
-    </div>
-    <div class="cand-list">
-      <div class="cand-item"><div class="what">砍掉两个低效投放渠道，下周一前给出保留清单</div><div class="meta">王琳 · 下周一前 · 置信度 0.86</div><div class="src">来源：Q4 增长复盘会</div></div>
-      <div class="cand-item"><div class="what">把新客首单成本拆到渠道级，补一张对比表</div><div class="meta">李航 · 本周五 · 置信度 0.78</div><div class="src">来源：Q4 增长复盘会</div></div>
-      <div class="cand-item"><div class="what">回访两位首日体验受访者，补齐“导入后下一步”的原话</div><div class="meta">李航 · 本周内 · 置信度 0.72</div><div class="src">来源：产品访谈 · 跨材料（上次未完成）</div></div>
-    </div>
-    <div class="suggest" style="margin-top:14px">
-      <button data-fill="把上次没做完的事带过来，标一下来源">把上次没做完的事带过来，标一下来源</button>
-      <button data-fill="只看会议材料，整理本周待办">只看会议材料，整理本周待办</button>
-      <button data-fill="从课程材料里出 3 道复习题">从课程材料里出 3 道复习题</button>
-    </div>
-  </div>
-  <div class="drawer-foot">
-    <div class="agent-input">
-      <textarea id="agentInput" placeholder="向 Agent 提问，比如：把这场会的待办按负责人分组…"></textarea>
-      <button class="send" id="agentSend" aria-label="发送"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.9"><path d="M4 12l16-8-6 16-3-6z"/></svg></button>
-    </div>
-    <div class="drawer-note">候选行动项需你确认后才会写入待办 · 跨材料建议会标明来源</div>
-  </div>
-</aside>
 
 <div class="toast" id="toast"></div>
 
@@ -507,12 +469,6 @@
     clearTimeout(toastTimer);
     toastTimer = setTimeout(()=>toast.classList.remove('on'), 2200);
   }
-  document.querySelectorAll('[data-agent-open]').forEach(el=>el.addEventListener('click',()=>{
-    body.classList.add('agent-open');
-    setTimeout(()=>document.getElementById('agentInput').focus(), 260);
-  }));
-  document.querySelectorAll('[data-agent-close]').forEach(el=>el.addEventListener('click',()=>body.classList.remove('agent-open')));
-  document.addEventListener('keydown',e=>{ if(e.key==='Escape') body.classList.remove('agent-open'); });
   document.querySelectorAll('[data-toast]').forEach(el=>el.addEventListener('click',()=>showToast(el.dataset.toast)));
   document.querySelectorAll('.filter').forEach(el=>el.addEventListener('click',()=>{
     document.querySelectorAll('.filter').forEach(x=>x.classList.remove('active'));
@@ -522,21 +478,6 @@
   document.querySelectorAll('.check').forEach(el=>el.addEventListener('click',()=>{
     el.classList.toggle('on');
     showToast(el.classList.contains('on') ? '已选中候选，确认后才会写入待办' : '已取消选中');
-  }));
-  document.querySelectorAll('[data-fill]').forEach(el=>el.addEventListener('click',()=>{
-    document.getElementById('agentInput').value = el.dataset.fill;
-    document.getElementById('agentInput').focus();
-  }));
-  function send(){
-    const input = document.getElementById('agentInput');
-    if(!input.value.trim()){ showToast('先写一句想让 Agent 做什么'); return; }
-    showToast('原型演示：这里会生成候选行动项，需你勾选确认');
-    input.value = '';
-  }
-  document.getElementById('agentSend').addEventListener('click', send);
-  document.getElementById('agentInput').addEventListener('keydown', e=>{
-    if(e.key==='Enter' && !e.shiftKey){ e.preventDefault(); send(); }
-  });
-</script>
+  }));</script>
 </body>
 </html>
