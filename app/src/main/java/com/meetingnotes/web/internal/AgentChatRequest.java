@@ -15,8 +15,12 @@ import java.util.Set;
  *   <li>{@code user_id} 必须是正整数且**等于**调用方的 {@code X-User-Id}（不一致 400，防代理串号）；</li>
  *   <li>{@code task_id} 必须是正整数（归属校验在 controller，跨用户/不存在 → 404）；</li>
  *   <li>{@code messages} 1..20 条；每条 role ∈ {system,user,assistant}，content 非空且 ≤8000 字符；</li>
- *   <li>{@code max_tokens} 整数 1..4096；{@code temperature} 数值 0..0.7（含端点）。</li>
+ *   <li>{@code max_tokens} 整数 1..8192；{@code temperature} 数值 0..0.7（含端点）。</li>
  * </ul>
+ *
+ * <p>{@code max_tokens} 上限：用户 2026-12-11 批准从 4096 放宽到 8192——deepseek-flash 是推理模型，
+ * 推理 token 与正文共享额度，4096 会被思考链占满导致 JSON 截断（{@code finish_reason=length}）；
+ * 8192 与云档默认值一致（D-071）。只放宽**上限**，下限与整数校验不变。
  *
  * <p>本类是不碰 Spring/DB 的纯函数，便于把边界矩阵直接钉死在单测里；未知字段忽略，不做宽松兼容
  * （B 侧契约见任务卡，宁缺毋滥）。错误文案固定，不回显任何请求内容（避免把用户输入带进日志/响应）。
@@ -25,7 +29,8 @@ final class AgentChatRequest {
 
     static final int MAX_MESSAGES = 20;
     static final int MAX_CONTENT_CHARS = 8000;
-    static final int MAX_TOKENS_LIMIT = 4096;
+    /** 用户 2026-12-11 批准从 4096 放宽到 8192：推理 token 会占满 4096 导致 JSON 截断。 */
+    static final int MAX_TOKENS_LIMIT = 8192;
     static final double MAX_TEMPERATURE = 0.7;
     static final Set<String> ROLES = Set.of("system", "user", "assistant");
 

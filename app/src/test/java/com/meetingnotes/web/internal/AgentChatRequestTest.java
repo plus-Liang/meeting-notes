@@ -12,7 +12,9 @@ import static org.junit.jupiter.api.Assertions.assertThrows;
  * P5-C2：内部 LLM 代理请求体的边界矩阵（纯解析，不碰 DB/模型）。
  *
  * <p>覆盖卡面写死的每一项：user_id 一致性、task_id 形状、messages 1..20、role 白名单、
- * content 非空且 ≤8000、max_tokens 1..4096、temperature 0..0.7；非法一律 400 {@code INVALID_PARAM}。
+ * content 非空且 ≤8000、max_tokens 1..8192、temperature 0..0.7；非法一律 400 {@code INVALID_PARAM}。
+ * max_tokens 上限 8192：用户 2026-12-11 批准从 4096 放宽（推理 token 占满 4096 会截断 JSON），
+ * 边界用例固定为 8192 允许、8193 拒绝。
  */
 class AgentChatRequestTest {
 
@@ -29,14 +31,14 @@ class AgentChatRequestTest {
                  "messages":[{"role":"system","content":"你是助手"},
                              {"role":"user","content":"总结这场会"},
                              {"role":"assistant","content":"好的"}],
-                 "max_tokens":4096,"temperature":0.7}
+                 "max_tokens":8192,"temperature":0.7}
                 """, USER);
 
         assertEquals(USER, parsed.userId());
         assertEquals(TASK, parsed.taskId());
         assertEquals(3, parsed.messages().size());
         assertEquals("system", parsed.messages().get(0).role());
-        assertEquals(4096, parsed.maxTokens());
+        assertEquals(8192, parsed.maxTokens());
         assertEquals(0.7, parsed.temperature(), 1e-9);
     }
 
@@ -48,7 +50,8 @@ class AgentChatRequestTest {
         assertEquals(1, parsed.maxTokens());
         assertEquals(0, parsed.temperature(), 1e-9);
 
-        AgentChatRequest.Parsed max = parse(body(USER, TASK, messages(1, "x".repeat(8000)), 4096, 0.7), USER);
+        AgentChatRequest.Parsed max = parse(body(USER, TASK, messages(1, "x".repeat(8000)), 8192, 0.7), USER);
+        assertEquals(8192, max.maxTokens());
         assertEquals(8000, max.messages().get(0).content().length());
     }
 
@@ -114,7 +117,7 @@ class AgentChatRequestTest {
 
     @Test
     void maxTokensMustBeIntegerInRange() throws Exception {
-        for (String value : new String[]{"0", "-1", "4097", "1.5", "\"10\"", "null"}) {
+        for (String value : new String[]{"0", "-1", "8193", "1.5", "\"10\"", "null"}) {
             assertInvalid("{\"user_id\":2,\"task_id\":9,\"messages\":[{\"role\":\"user\",\"content\":\"x\"}],"
                     + "\"max_tokens\":" + value + ",\"temperature\":0}", null);
         }
