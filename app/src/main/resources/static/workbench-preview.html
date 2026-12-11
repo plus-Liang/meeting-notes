@@ -1,0 +1,542 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>录音纪要 · 工作台</title>
+<style>
+  :root{
+    --paper:#f5f2ea;
+    --surface:#fffdf8;
+    --surface-2:#faf7ef;
+    --ink:#1d1b18;
+    --ink-2:#403b34;
+    --muted:#7c7569;
+    --line:#e3dccf;
+    --line-soft:#eee7da;
+    --primary:#a14d2f;
+    --primary-2:#7f3a24;
+    --primary-soft:#f2e2d8;
+    --amber:#b8742b;
+    --amber-soft:#f5e8d4;
+    --red:#a34c3b;
+    --red-soft:#f6e4df;
+    --shadow:0 14px 40px rgba(35,30,25,.07);
+    --shadow-soft:0 6px 18px rgba(35,30,25,.05);
+    --r-lg:22px;
+    --r-md:16px;
+    --r-sm:11px;
+    --sans:"Noto Sans SC","PingFang SC","Microsoft YaHei","Hiragino Sans GB",sans-serif;
+    --serif:"Noto Serif SC","Songti SC","SimSun",serif;
+    --mono:"SFMono-Regular","JetBrains Mono","Cascadia Mono",monospace;
+  }
+  *{box-sizing:border-box}
+  html,body{margin:0;padding:0}
+  body{
+    background:
+      radial-gradient(1000px 520px at 82% -8%, rgba(161,77,47,.08), transparent 60%),
+      radial-gradient(720px 420px at -6% 30%, rgba(184,116,43,.06), transparent 62%),
+      var(--paper);
+      color:var(--ink);
+    font-family:var(--sans);
+    -webkit-font-smoothing:antialiased;
+    min-height:100vh;
+  }
+  button{font-family:inherit}
+  .app{display:flex;min-height:100vh}
+
+  /* ---------- sidebar ---------- */
+  .sidebar{
+    width:228px;flex:0 0 228px;
+    padding:26px 18px 20px;
+    display:flex;flex-direction:column;gap:26px;
+    border-right:1px solid var(--line-soft);
+    background:rgba(255,253,248,.55);
+    position:sticky;top:0;height:100vh;
+  }
+  .brand{display:flex;align-items:center;gap:11px;padding:0 8px;text-decoration:none;color:inherit}
+  .brand-mark{width:34px;height:34px;border-radius:10px;background:var(--primary);display:grid;place-items:center;box-shadow:inset 0 0 0 1px rgba(255,255,255,.12)}
+  .brand-mark svg{width:19px;height:19px}
+  .brand-name{font-family:var(--serif);font-weight:700;font-size:21px;letter-spacing:.5px}
+  .brand-sub{font-size:9px;letter-spacing:2.4px;color:var(--muted);margin-top:2px;text-transform:uppercase}
+  .nav{display:flex;flex-direction:column;gap:4px}
+  .nav-label{font-size:10px;letter-spacing:2px;color:#9a9f99;padding:0 10px;margin-bottom:6px;text-transform:uppercase}
+  .nav-item{
+    display:flex;align-items:center;gap:11px;
+    padding:11px 12px;border-radius:12px;
+    color:#5c655e;text-decoration:none;font-size:13.5px;font-weight:500;
+    border:1px solid transparent;background:transparent;cursor:pointer;width:100%;text-align:left;
+    transition:background .18s,border-color .18s,color .18s;
+  }
+  .nav-item svg{width:17px;height:17px;flex:0 0 17px;opacity:.82}
+  .nav-item:hover{background:rgba(255,255,255,.72);border-color:var(--line-soft);color:var(--ink)}
+  .nav-item.active{background:var(--surface);border-color:var(--line);color:var(--ink);box-shadow:var(--shadow-soft);cursor:default}
+  .nav-item.agent-nav .dot{width:6px;height:6px;border-radius:50%;background:var(--amber);margin-left:auto;box-shadow:0 0 0 3px var(--amber-soft)}
+  .sidebar-foot{margin-top:auto;display:flex;flex-direction:column;gap:12px}
+  .quota{background:var(--surface-2);border:1px solid var(--line-soft);border-radius:14px;padding:12px 13px}
+  .quota-top{display:flex;justify-content:space-between;font-size:11px;color:var(--muted)}
+  .quota-bar{height:5px;border-radius:99px;background:#e7e1d4;margin:9px 0 7px;overflow:hidden}
+  .quota-bar i{display:block;height:100%;width:42%;background:var(--primary);border-radius:99px}
+  .quota-note{font-size:10.5px;color:#8a908a}
+  .user{display:flex;align-items:center;gap:10px;padding:7px 6px;border-radius:12px}
+  
+  .avatar{width:32px;height:32px;border-radius:50%;background:linear-gradient(145deg,#d8c3a3,#a77f53);color:#fff;display:grid;place-items:center;font-size:12px;font-weight:700}
+  .user-name{font-size:12.5px;font-weight:600}
+  .user-role{font-size:10.5px;color:var(--muted);margin-top:1px}
+
+  /* ---------- main ---------- */
+  .main{flex:1;min-width:0;padding:22px 30px 40px;max-width:1260px;margin:0 auto}
+  .topbar{display:flex;align-items:center;gap:16px;margin-bottom:26px}
+  .proto-note{margin-left:auto;font-family:var(--mono);font-size:9px;letter-spacing:1.4px;color:#a39a8b;border:1px solid var(--line);border-radius:99px;padding:6px 10px;background:rgba(255,253,248,.6)}
+  .crumb{font-size:12px;color:var(--muted);letter-spacing:.4px;white-space:nowrap}
+  .crumb b{color:var(--ink);font-weight:600}
+  .search{
+    margin-left:6px;flex:1;max-width:470px;height:40px;
+    background:rgba(255,253,248,.78);border:1px solid var(--line);border-radius:12px;
+    display:flex;align-items:center;gap:9px;padding:0 13px;color:#98a09a;font-size:12.5px;
+  }
+  .search svg{width:15px;height:15px;opacity:.8}
+  .top-actions{display:flex;align-items:center;gap:9px;margin-left:auto}
+  .btn{
+    display:inline-flex;align-items:center;justify-content:center;gap:7px;
+    border-radius:11px;border:1px solid transparent;cursor:pointer;
+    font-size:12.5px;font-weight:600;height:38px;padding:0 14px;transition:transform .15s,background .18s,border-color .18s;
+  }
+  .btn:active{transform:translateY(1px)}
+  .btn svg{width:14px;height:14px}
+  .btn-ghost{background:transparent;border-color:var(--line);color:var(--ink-2)}
+  .btn-ghost:hover{background:rgba(255,255,255,.7)}
+  .btn-dark{background:var(--ink);color:#fff}
+  .btn-dark:hover{background:#3a332b}
+  .btn-primary{background:var(--primary);color:#fff}
+  .btn-primary:hover{background:#7f3a24}
+  .icon-btn{width:38px;height:38px;border-radius:11px;border:1px solid var(--line);background:rgba(255,253,248,.7);display:grid;place-items:center;cursor:pointer;color:var(--ink-2)}
+  .icon-btn:hover{background:#fff}
+
+  /* ---------- hero ---------- */
+  .hero{display:flex;align-items:flex-end;justify-content:space-between;gap:22px;margin-bottom:22px}
+  .hello{font-family:var(--serif);font-size:clamp(27px,3vw,38px);line-height:1.17;font-weight:700;letter-spacing:.2px;margin:0 0 9px}
+  .hello em{font-style:normal;color:var(--primary)}
+  .hello-sub{color:var(--muted);font-size:13px;line-height:1.7;max-width:560px}
+  .week-stats{display:flex;gap:22px;padding:4px 2px 3px;flex:0 0 auto}
+  .stat{text-align:right}
+  .stat b{display:block;font-family:var(--serif);font-size:24px;line-height:1;color:var(--ink);font-weight:700}
+  .stat span{display:block;font-size:10.5px;color:var(--muted);margin-top:6px;letter-spacing:.4px}
+  .stat-div{width:1px;background:var(--line);align-self:stretch}
+
+  /* ---------- quick cards ---------- */
+  .quick{display:grid;grid-template-columns:repeat(4,minmax(0,1fr));gap:13px;margin-bottom:25px}
+  .quick-card{
+    position:relative;text-align:left;border:1px solid var(--line);background:var(--surface);
+    border-radius:var(--r-lg);padding:18px 17px 16px;min-height:150px;cursor:pointer;
+    display:flex;flex-direction:column;justify-content:flex-start;gap:15px;
+    box-shadow:var(--shadow-soft);transition:transform .18s,border-color .18s,box-shadow .18s;
+    overflow:hidden;
+  }
+  .quick-card:hover{transform:translateY(-2px);border-color:#d3ccbc;box-shadow:var(--shadow)}
+  .quick-head{display:flex;align-items:flex-start;justify-content:space-between;gap:10px}
+  .q-icon{width:36px;height:36px;border-radius:11px;background:var(--primary-soft);display:grid;place-items:center;color:var(--primary)}
+  .q-icon.amber{background:var(--amber-soft);color:var(--amber)}
+  .q-icon.grey{background:#eeece5;color:#5d665e}
+  .q-icon svg{width:17px;height:17px}
+  .q-title{font-size:15px;font-weight:700;margin:13px 0 5px;letter-spacing:.1px}
+  .q-desc{font-size:11.5px;line-height:1.65;color:var(--muted);margin:0}
+  .q-foot{display:flex;align-items:center;justify-content:space-between;gap:8px}
+  .q-link{font-size:11.5px;font-weight:600;color:var(--primary);display:inline-flex;align-items:center;gap:4px}
+  .q-link svg{width:12px;height:12px}
+  .quick-card.agent{
+    background:
+      radial-gradient(340px 160px at 100% 0%, rgba(255,255,255,.14), transparent 70%),
+      linear-gradient(145deg,#28231e,#191612);
+    color:#f5f2e8;border-color:rgba(255,255,255,.1);
+  }
+  .quick-card.agent .q-desc{color:rgba(245,242,232,.7)}
+  .quick-card.agent .q-icon{background:rgba(255,255,255,.12);color:#edc79b}
+  .quick-card.agent .q-link{color:#e6b17b}
+  .quick-card.agent .q-title{color:#fffdf6}
+  .beta{font-family:var(--mono);font-size:8.5px;letter-spacing:1.4px;background:rgba(230,177,123,.16);color:#e6b17b;border:1px solid rgba(230,177,123,.3);padding:4px 6px;border-radius:5px}
+  .agent-wave{position:absolute;right:-28px;bottom:-32px;width:150px;height:150px;opacity:.16}
+  .agent-wave path{fill:none;stroke:#e6b17b;stroke-width:1.2}
+
+  /* ---------- workspace ---------- */
+  .workspace{display:grid;grid-template-columns:minmax(0,1fr) 292px;gap:20px;align-items:start}
+  .panel{background:var(--surface);border:1px solid var(--line);border-radius:var(--r-lg);box-shadow:var(--shadow-soft)}
+  .panel-head{display:flex;align-items:center;justify-content:space-between;gap:12px;padding:18px 19px 13px}
+  .panel-title{font-size:14px;font-weight:700;display:flex;align-items:center;gap:8px}
+  .panel-title .count{font-family:var(--mono);font-size:10px;color:var(--muted);background:var(--surface-2);border:1px solid var(--line-soft);border-radius:99px;padding:2px 7px}
+  .panel-more{font-size:11.5px;color:var(--muted);background:none;border:0;cursor:pointer;display:flex;align-items:center;gap:4px}
+  .filters{display:flex;gap:6px;padding:0 19px 13px;flex-wrap:wrap}
+  .filter{font-size:11px;border:1px solid var(--line-soft);background:transparent;color:var(--muted);border-radius:99px;padding:5px 10px;cursor:pointer}
+  .filter.active{background:var(--ink);color:#fff;border-color:var(--ink)}
+  .note-list{display:flex;flex-direction:column}
+  .note{
+    display:grid;grid-template-columns:40px minmax(0,1fr) auto;gap:13px;align-items:start;
+    padding:15px 19px;border-top:1px solid var(--line-soft);
+    transition:background .15s;
+  }
+  
+  .note-icon{width:36px;height:36px;border-radius:11px;display:grid;place-items:center;background:var(--primary-soft);color:var(--primary);margin-top:2px}
+  .note-icon.course{background:#e7ecf1;color:#3d5f7a}
+  .note-icon.video{background:var(--amber-soft);color:var(--amber)}
+  .note-icon.generic{background:#efeae0;color:#716a5b}
+  .note-icon svg{width:16px;height:16px}
+  .note-top{display:flex;align-items:center;gap:8px;flex-wrap:wrap}
+  .note-title{font-size:13.5px;font-weight:600;color:var(--ink);letter-spacing:.1px}
+  .tag{font-size:9.5px;padding:3px 7px;border-radius:5px;letter-spacing:.5px;font-weight:600}
+  .tag.meeting{background:var(--primary-soft);color:var(--primary)}
+  .tag.course{background:#e7ecf1;color:#3d5f7a}
+  .tag.video{background:var(--amber-soft);color:var(--amber)}
+  .tag.generic{background:#efeae0;color:#6c6557}
+  .note-sum{font-size:11.5px;color:var(--muted);line-height:1.6;margin-top:5px;display:-webkit-box;-webkit-line-clamp:1;-webkit-box-orient:vertical;overflow:hidden}
+  .note-meta{display:flex;align-items:center;gap:10px;margin-top:8px;font-size:10.5px;color:#979d97;flex-wrap:wrap}
+  .note-meta .status{display:inline-flex;align-items:center;gap:4px}
+  .status .dot{width:5px;height:5px;border-radius:50%;background:#b08a64}
+  .status.warn .dot{background:var(--amber)}
+  .status.doing .dot{background:#5d86a6;box-shadow:0 0 0 3px rgba(93,134,166,.12)}
+  .progress{width:74px;height:4px;background:#e8e3d7;border-radius:99px;overflow:hidden;margin-top:2px}
+  .progress i{display:block;height:100%;width:68%;background:#5d86a6;border-radius:99px}
+  .note-side{display:flex;flex-direction:column;align-items:flex-end;gap:10px;padding-top:2px}
+  .note-time{font-size:10.5px;color:#9aa09a;white-space:nowrap}
+  .more{width:26px;height:26px;border:0;background:transparent;border-radius:7px;color:#9aa09a;cursor:pointer;display:grid;place-items:center}
+  .more:hover{background:#f1ede3;color:var(--ink)}
+  .more svg{width:14px;height:14px}
+
+  /* ---------- right rail ---------- */
+  .rail{display:flex;flex-direction:column;gap:14px}
+  .rail-card{padding:16px}
+  .rail-title{display:flex;align-items:center;justify-content:space-between;font-size:12.5px;font-weight:700;margin-bottom:12px}
+  .rail-title span{font-family:var(--mono);font-size:9px;color:var(--muted);letter-spacing:1px}
+  .candidate{display:flex;gap:9px;padding:10px 0;border-top:1px solid var(--line-soft)}
+  .candidate:first-of-type{border-top:0;padding-top:2px}
+  .check{width:16px;height:16px;flex:0 0 16px;border:1px solid #cfc8b9;border-radius:5px;margin-top:2px;cursor:pointer;display:grid;place-items:center;background:#fffdf8}
+  .check.on{background:var(--primary);border-color:var(--primary);color:#fff}
+  .check svg{width:10px;height:10px;opacity:0}
+  .check.on svg{opacity:1}
+  .cand-main{min-width:0}
+  .cand-what{font-size:11.5px;line-height:1.55;color:var(--ink-2)}
+  .cand-meta{font-size:10px;color:var(--muted);margin-top:3px}
+  .cand-src{font-size:9.5px;color:var(--amber);margin-top:4px;display:flex;align-items:center;gap:4px}
+  .cand-src svg{width:10px;height:10px}
+  .rail-btn{width:100%;margin-top:12px;height:34px;font-size:11.5px}
+  .bars{display:flex;flex-direction:column;gap:9px}
+  .bar-row{display:grid;grid-template-columns:48px 1fr 22px;align-items:center;gap:8px;font-size:10.5px;color:var(--muted)}
+  .bar-track{height:6px;border-radius:99px;background:#eee7da;overflow:hidden}
+  .bar-fill{height:100%;border-radius:99px;background:var(--primary)}
+  .bar-fill.course{background:#5d86a6}.bar-fill.video{background:var(--amber)}.bar-fill.generic{background:#a8a08d}
+  .bar-num{text-align:right;font-family:var(--mono);font-size:9.5px;color:#8f958e}
+  .tip{background:var(--surface-2);border:1px solid var(--line-soft);border-radius:14px;padding:13px;font-size:10.5px;line-height:1.7;color:#7d847d}
+  .tip b{color:var(--ink-2)}
+
+  /* ---------- agent drawer ---------- */
+  .drawer-mask{position:fixed;inset:0;background:rgba(29,27,24,.3);backdrop-filter:blur(2px);opacity:0;pointer-events:none;transition:opacity .22s;z-index:40}
+  .drawer{position:fixed;top:12px;right:12px;bottom:12px;width:min(430px,calc(100vw - 24px));background:var(--surface);border:1px solid var(--line);border-radius:24px;box-shadow:0 30px 90px rgba(25,22,19,.22);transform:translateX(calc(100% + 30px));transition:transform .28s cubic-bezier(.2,.8,.2,1);z-index:41;display:flex;flex-direction:column;overflow:hidden}
+  body.agent-open .drawer-mask{opacity:1;pointer-events:auto}
+  body.agent-open .drawer{transform:translateX(0)}
+  .drawer-head{display:flex;align-items:center;gap:10px;padding:17px 18px;border-bottom:1px solid var(--line-soft)}
+  .drawer-mark{width:32px;height:32px;border-radius:10px;background:var(--primary);display:grid;place-items:center;color:#e6b17b}
+  .drawer-mark svg{width:16px;height:16px}
+  .drawer-title{font-size:13.5px;font-weight:700;display:flex;align-items:center;gap:6px}
+  .drawer-sub{font-size:10px;color:var(--muted);margin-top:2px}
+  .drawer-close{margin-left:auto;width:30px;height:30px;border:1px solid var(--line);background:transparent;border-radius:9px;color:var(--muted);cursor:pointer;display:grid;place-items:center}
+  .drawer-close:hover{background:var(--surface-2);color:var(--ink)}
+  .drawer-close svg{width:13px;height:13px}
+  .drawer-body{flex:1;overflow:auto;padding:16px 18px 10px}
+  .context-box{background:var(--surface-2);border:1px solid var(--line-soft);border-radius:14px;padding:11px 12px;margin-bottom:14px}
+  .context-label{font-size:9px;letter-spacing:1.4px;color:#9a9f99;text-transform:uppercase;margin-bottom:6px}
+  .context-main{font-size:11.5px;font-weight:600;color:var(--ink-2)}
+  .context-chips{display:flex;gap:5px;flex-wrap:wrap;margin-top:7px}
+  .ctx-chip{font-size:9.5px;color:#6d746d;background:#fffdf8;border:1px solid var(--line-soft);padding:3px 7px;border-radius:5px}
+  .msg{display:flex;gap:9px;margin-bottom:14px}
+  .msg-avatar{width:24px;height:24px;flex:0 0 24px;border-radius:8px;background:var(--primary);color:#e6b17b;display:grid;place-items:center;font-family:var(--mono);font-size:9px;font-weight:700}
+  .msg-bubble{background:#f4f0e6;border:1px solid var(--line-soft);border-radius:4px 14px 14px 14px;padding:10px 11px;font-size:11.5px;line-height:1.65;color:var(--ink-2)}
+  .msg-bubble b{color:var(--ink)}
+  .cand-list{display:flex;flex-direction:column;gap:7px;margin-top:9px}
+  .cand-item{background:#fffdf8;border:1px solid var(--line);border-radius:10px;padding:8px 9px}
+  .cand-item .what{font-size:11px;line-height:1.5;color:var(--ink)}
+  .cand-item .meta{font-size:9.5px;color:var(--muted);margin-top:3px}
+  .cand-item .src{font-size:9px;color:var(--amber);margin-top:3px}
+  .suggest{display:flex;flex-direction:column;gap:7px;margin:4px 0 12px}
+  .suggest button{text-align:left;font-size:11px;line-height:1.5;color:var(--ink-2);background:transparent;border:1px dashed #d7d0c1;border-radius:10px;padding:9px 10px;cursor:pointer}
+  .suggest button:hover{background:var(--surface-2);border-color:#c4baa7}
+  .drawer-foot{border-top:1px solid var(--line-soft);padding:11px 14px 14px;background:rgba(255,253,248,.9)}
+  .agent-input{display:flex;align-items:flex-end;gap:8px;background:#fbf8f0;border:1px solid var(--line);border-radius:14px;padding:9px 10px}
+  .agent-input textarea{flex:1;border:0;background:transparent;resize:none;outline:none;font-family:inherit;font-size:11.5px;line-height:1.5;color:var(--ink);height:38px;padding:2px 0}
+  .agent-input textarea::placeholder{color:#a3a9a2}
+  .send{width:30px;height:30px;border:0;border-radius:9px;background:var(--primary);color:#fff;display:grid;place-items:center;cursor:pointer;flex:0 0 30px}
+  .send svg{width:14px;height:14px}
+  .drawer-note{font-size:9.5px;color:#9aa09a;line-height:1.5;margin-top:8px;text-align:center}
+
+  .toast{position:fixed;left:50%;bottom:26px;transform:translate(-50%,20px);background:var(--ink);color:#fff;font-size:11.5px;padding:10px 15px;border-radius:10px;opacity:0;pointer-events:none;transition:.22s;z-index:60;box-shadow:0 10px 30px rgba(0,0,0,.18)}
+  .toast.on{opacity:1;transform:translate(-50%,0)}
+
+  @media (max-width:1180px){
+    .main{padding:20px 22px 34px}
+    .workspace{grid-template-columns:minmax(0,1fr)}
+    .rail{display:grid;grid-template-columns:1fr 1fr;gap:14px}
+    .rail .tip{grid-column:1/-1}
+  }
+  @media (max-width:900px){
+    .sidebar{width:76px;flex-basis:76px;padding:22px 10px}
+    .brand-name,.brand-sub,.nav-label,.nav-item span,.quota,.user-text{display:none}
+    .brand{justify-content:center;padding:0}
+    .nav-item{justify-content:center;padding:12px 0}
+    .nav-item svg{width:19px;height:19px;flex-basis:19px}
+    .nav-item.agent-nav .dot{position:absolute;margin:0 0 16px 18px}
+    .quick{grid-template-columns:repeat(2,minmax(0,1fr))}
+    .hero{align-items:flex-start;flex-direction:column}
+    .week-stats{align-self:flex-start;padding-top:2px}
+    .topbar .search{max-width:none}
+  }
+  @media (max-width:640px){
+    .main{padding:16px 14px 30px}
+    .hello{font-size:27px}
+    .week-stats{display:none}
+    .top-actions .btn-ghost{display:none}
+    .sidebar{position:fixed;left:0;top:0;bottom:0;z-index:30;background:var(--surface);border-right:1px solid var(--line)}
+    .app{padding-left:76px}
+    .quick{grid-template-columns:1fr 1fr;gap:9px}
+    .quick-card{min-height:132px;padding:14px}
+    .q-title{font-size:13px}
+    .workspace{gap:12px}
+    .rail{grid-template-columns:1fr}
+    .note{grid-template-columns:34px minmax(0,1fr);padding:13px 14px}
+    .note-side{display:none}
+    .week-stats{gap:14px}
+    .stat b{font-size:20px}
+    .topbar{flex-wrap:wrap;gap:10px}
+    .topbar .search{order:3;flex-basis:100%}
+    .top-actions{margin-left:auto}
+    .drawer{top:6px;right:6px;bottom:6px;width:calc(100vw - 12px)}
+  }
+@media (max-width:520px){
+    .quick{grid-template-columns:1fr}
+    .quick-card{min-height:auto}
+    .hero{margin-bottom:18px}
+  }
+</style>
+</head>
+<body>
+<div class="app">
+  <!-- sidebar -->
+  <aside class="sidebar">
+    <a class="brand" href="#" aria-label="录音纪要">
+      <div class="brand-mark">
+        <svg viewBox="0 0 24 24" fill="none" stroke="#e6b17b" stroke-width="1.8" stroke-linecap="round">
+          <path d="M4 14v-4M8 18V6M12 15V9M16 19V5M20 13v-2"/>
+        </svg>
+      </div>
+      <div>
+        <div class="brand-name">录音纪要</div>
+        <div class="brand-sub">Sound Notes</div>
+      </div>
+    </a>
+
+    <nav class="nav">
+      <div class="nav-label">Workspace</div>
+      <div class="nav-item active" aria-current="page"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7"><rect x="3" y="3" width="7" height="7" rx="1.5"/><rect x="14" y="3" width="7" height="7" rx="1.5"/><rect x="3" y="14" width="7" height="7" rx="1.5"/><rect x="14" y="14" width="7" height="7" rx="1.5"/></svg><span>工作台</span></div>
+      <button class="nav-item agent-nav" data-agent-open><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7"><path d="M12 3l1.7 5.3L19 10l-5.3 1.7L12 17l-1.7-5.3L5 10l5.3-1.7z"/><path d="M19 16l.9 2.1L22 19l-2.1.9L19 22l-.9-2.1L16 19l2.1-.9z"/></svg><span>Agent</span><i class="dot"></i></button>
+    </nav>
+
+    <div class="sidebar-foot">
+      <div class="quota">
+        <div class="quota-top"><span>本月 Agent</span><span>12 / 30</span></div>
+        <div class="quota-bar"><i></i></div>
+        <div class="quota-note">免费额度 · 任务与对话合计</div>
+      </div>
+      <div class="user">
+        <div class="avatar">李</div>
+        <div class="user-text"><div class="user-name">李航</div><div class="user-role">个人工作区</div></div>
+      </div>
+    </div>
+  </aside>
+
+  <!-- main -->
+  <main class="main">
+    <div class="topbar">
+      <div class="crumb">工作台 <b>/ 今天</b></div>
+      <div class="proto-note">原型演示 · 不接真实数据</div>
+    </div>
+
+    <section class="hero">
+      <div>
+        <h1 class="hello">下午好，李航。<br>今天有 <em>3 条材料</em> 可以整理。</h1>
+        <p class="hello-sub">录音、课程和访谈都在这里收口。需要行动项时，叫 Agent 一起看；候选会先等你确认，再进待办。</p>
+      </div>
+    </section>
+
+    <section class="quick" aria-label="快捷入口">
+      <button class="quick-card" data-toast="上传录音：拖入音频，自动转写并整理">
+        <div class="quick-head"><div class="q-icon"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8"><path d="M12 16V4M7 9l5-5 5 5"/><path d="M4 15v4h16v-4"/></svg></div></div>
+        <div><div class="q-title">上传录音</div><p class="q-desc">会议、课程、采访，拖进来就能转写。</p></div>
+      </button>
+      <button class="quick-card" data-toast="粘贴文本：已有转写稿或聊天记录，直接结构化">
+        <div class="quick-head"><div class="q-icon grey"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8"><path d="M8 4h8v4H8z"/><path d="M6 8h12v12H6z"/><path d="M9 12h6M9 16h4"/></svg></div></div>
+        <div><div class="q-title">粘贴文本</div><p class="q-desc">现成的转写稿、聊天记录，直接进模板。</p></div>
+      </button>
+      <button class="quick-card" data-toast="导入链接：视频/播客链接，抓取后走同一条处理链路">
+        <div class="quick-head"><div class="q-icon amber"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8"><path d="M10 13a5 5 0 0 0 7 0l2-2a5 5 0 0 0-7-7l-1 1"/><path d="M14 11a5 5 0 0 0-7 0l-2 2a5 5 0 0 0 7 7l1-1"/></svg></div></div>
+        <div><div class="q-title">导入链接</div><p class="q-desc">贴一条视频或播客，抓取后自动整理。</p></div>
+      </button>
+      <button class="quick-card agent" data-agent-open>
+        <svg class="agent-wave" viewBox="0 0 200 200" aria-hidden="true"><path d="M20 120c30-60 60 60 90 0s60 60 80 0"/><path d="M20 140c30-60 60 60 90 0s60 60 80 0"/><path d="M20 100c30-60 60 60 90 0s60 60 80 0"/></svg>
+        <div class="quick-head"><div class="q-icon"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7"><path d="M12 3l1.7 5.3L19 10l-5.3 1.7L12 17l-1.7-5.3L5 10l5.3-1.7z"/><path d="M19 16l.9 2.1L22 19l-2.1.9L19 22l-.9-2.1L16 19l2.1-.9z"/></svg></div><span class="beta">BETA</span></div>
+        <div><div class="q-title">Agent 整理</div><p class="q-desc">从材料里找行动项，跨材料带入上次没做完的事。</p></div>
+      </button>
+    </section>
+
+    <div class="workspace">
+      <section class="panel">
+        <div class="panel-head">
+          <div class="panel-title">最近材料 <span class="count">04</span></div>
+        </div>
+        <div class="note-list">
+          <article class="note">
+            <div class="note-icon meeting"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7"><path d="M4 4h16v12H8l-4 4z"/><path d="M8 9h8M8 12h5"/></svg></div>
+            <div>
+              <div class="note-top"><span class="note-title">Q4 增长复盘会</span><span class="tag meeting">会议</span></div>
+              <div class="note-sum">三条增长线里，老客复购最稳；新客首单成本偏高，决定先砍两个投放渠道，下周复盘。</div>
+              <div class="note-meta"><span class="status"><i class="dot"></i>已整理</span><span>今天 14:20</span><span>42 分钟</span><span>3 条待办</span></div>
+            </div>
+            <div class="note-side"><span class="note-time">已同步</span></div>
+          </article>
+          <article class="note">
+            <div class="note-icon course"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7"><path d="M3 6l9-3 9 3-9 3z"/><path d="M6 8v7c0 1.7 3 3 6 3s6-1.3 6-3V8"/></svg></div>
+            <div>
+              <div class="note-top"><span class="note-title">《数据结构》第 6 讲：图与遍历</span><span class="tag course">课程</span></div>
+              <div class="note-sum">BFS/DFS 的适用边界讲得很清楚；课后练习第 3 题需要手写邻接表，标了易错点。</div>
+              <div class="note-meta"><span class="status"><i class="dot"></i>已整理</span><span>昨天 20:10</span><span>58 分钟</span><span>自测题 5 道</span></div>
+            </div>
+            <div class="note-side"><span class="note-time">已同步</span></div>
+          </article>
+          <article class="note">
+            <div class="note-icon video"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7"><rect x="3" y="5" width="14" height="14" rx="2"/><path d="M17 10l4-2v8l-4-2z"/></svg></div>
+            <div>
+              <div class="note-top"><span class="note-title">退款流程口播稿</span><span class="tag video">短视频</span></div>
+              <div class="note-sum">开头先讲“退款慢”的真实场景，再拆三步操作；结尾避免“收藏”类结论，改成“先存下流程”。</div>
+              <div class="note-meta"><span class="status doing"><i class="dot"></i>转写中 68%</span><span>12月9日 16:05</span><span>3 分钟</span></div>
+              <div class="progress"><i></i></div>
+            </div>
+            <div class="note-side"><span class="note-time">预计 1 分钟</span></div>
+          </article>
+          <article class="note">
+            <div class="note-icon generic"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7"><circle cx="12" cy="8" r="3.2"/><path d="M5 20c0-3.6 3-6 7-6s7 2.4 7 6"/></svg></div>
+            <div>
+              <div class="note-top"><span class="note-title">产品访谈：新用户首日体验</span><span class="tag generic">通用</span></div>
+              <div class="note-sum">受访者卡在“导入后不知道下一步”；Agent 建议补一条首次使用引导，并回访两位受访者。</div>
+              <div class="note-meta"><span class="status warn"><i class="dot"></i>待确认 3 条建议</span><span>12月8日 11:40</span><span>36 分钟</span></div>
+            </div>
+            <div class="note-side"><span class="note-time">需要你</span></div>
+          </article>
+        </div>
+      </section>
+
+      <aside class="rail">
+        <section class="panel rail-card">
+          <div class="rail-title">Agent 待确认 <span>2 ITEMS</span></div>
+          <div class="candidate">
+            <button class="check on" aria-label="勾选"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="3"><path d="M4 12l5 5L20 6"/></svg></button>
+            <div class="cand-main">
+              <div class="cand-what">砍掉两个低效投放渠道，下周一前给出保留清单</div>
+              <div class="cand-meta">王琳 · 下周一前</div>
+              <div class="cand-src"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8"><path d="M10 13a5 5 0 0 0 7 0l2-2a5 5 0 0 0-7-7l-1 1"/><path d="M14 11a5 5 0 0 0-7 0l-2 2a5 5 0 0 0 7 7l1-1"/></svg>来自 Q4 增长复盘会</div>
+            </div>
+          </div>
+          <div class="candidate">
+            <button class="check" aria-label="勾选"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="3"><path d="M4 12l5 5L20 6"/></svg></button>
+            <div class="cand-main">
+              <div class="cand-what">回访两位首日体验受访者，补齐“导入后下一步”的原话</div>
+              <div class="cand-meta">李航 · 本周内</div>
+              <div class="cand-src"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8"><path d="M10 13a5 5 0 0 0 7 0l2-2a5 5 0 0 0-7-7l-1 1"/><path d="M14 11a5 5 0 0 0-7 0l-2 2a5 5 0 0 0 7 7l1-1"/></svg>来自产品访谈 · 跨材料</div>
+            </div>
+          </div>
+          <button class="btn btn-primary rail-btn" data-agent-open>打开 Agent 工作台</button>
+        </section>
+
+        </aside>
+    </div>
+  </main>
+</div>
+
+<!-- agent drawer -->
+<div class="drawer-mask" data-agent-close></div>
+<aside class="drawer" aria-label="Agent 工作台">
+  <div class="drawer-head">
+    <div class="drawer-mark"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7"><path d="M12 3l1.7 5.3L19 10l-5.3 1.7L12 17l-1.7-5.3L5 10l5.3-1.7z"/><path d="M19 16l.9 2.1L22 19l-2.1.9L19 22l-.9-2.1L16 19l2.1-.9z"/></svg></div>
+    <div><div class="drawer-title">Agent 工作台 <span class="beta" style="background:var(--amber-soft);color:var(--amber);border-color:#e6cfb4">BETA</span></div><div class="drawer-sub">基于材料生成候选行动项 · 需你确认</div></div>
+    <button class="drawer-close" data-agent-close aria-label="关闭"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M5 5l14 14M19 5L5 19"/></svg></button>
+  </div>
+  <div class="drawer-body">
+    <div class="context-box">
+      <div class="context-label">当前上下文</div>
+      <div class="context-main">Q4 增长复盘会 · 会议</div>
+      <div class="context-chips"><span class="ctx-chip">同场景最近 5 条</span><span class="ctx-chip">含 1 条跨材料建议</span><span class="ctx-chip">不读原文正文</span></div>
+    </div>
+    <div class="msg">
+      <div class="msg-avatar">AI</div>
+      <div class="msg-bubble">我看了这场复盘会的摘要和待办，找到 <b>3 条候选行动项</b>。其中一条是从上次增长会带过来的未完成项，需要你判断是否还相关。</div>
+    </div>
+    <div class="cand-list">
+      <div class="cand-item"><div class="what">砍掉两个低效投放渠道，下周一前给出保留清单</div><div class="meta">王琳 · 下周一前 · 置信度 0.86</div><div class="src">来源：Q4 增长复盘会</div></div>
+      <div class="cand-item"><div class="what">把新客首单成本拆到渠道级，补一张对比表</div><div class="meta">李航 · 本周五 · 置信度 0.78</div><div class="src">来源：Q4 增长复盘会</div></div>
+      <div class="cand-item"><div class="what">回访两位首日体验受访者，补齐“导入后下一步”的原话</div><div class="meta">李航 · 本周内 · 置信度 0.72</div><div class="src">来源：产品访谈 · 跨材料（上次未完成）</div></div>
+    </div>
+    <div class="suggest" style="margin-top:14px">
+      <button data-fill="把上次没做完的事带过来，标一下来源">把上次没做完的事带过来，标一下来源</button>
+      <button data-fill="只看会议材料，整理本周待办">只看会议材料，整理本周待办</button>
+      <button data-fill="从课程材料里出 3 道复习题">从课程材料里出 3 道复习题</button>
+    </div>
+  </div>
+  <div class="drawer-foot">
+    <div class="agent-input">
+      <textarea id="agentInput" placeholder="向 Agent 提问，比如：把这场会的待办按负责人分组…"></textarea>
+      <button class="send" id="agentSend" aria-label="发送"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.9"><path d="M4 12l16-8-6 16-3-6z"/></svg></button>
+    </div>
+    <div class="drawer-note">候选行动项需你确认后才会写入待办 · 跨材料建议会标明来源</div>
+  </div>
+</aside>
+
+<div class="toast" id="toast"></div>
+
+<script>
+  const body = document.body;
+  const toast = document.getElementById('toast');
+  let toastTimer;
+  function showToast(msg){
+    toast.textContent = msg;
+    toast.classList.add('on');
+    clearTimeout(toastTimer);
+    toastTimer = setTimeout(()=>toast.classList.remove('on'), 2200);
+  }
+  document.querySelectorAll('[data-agent-open]').forEach(el=>el.addEventListener('click',()=>{
+    body.classList.add('agent-open');
+    setTimeout(()=>document.getElementById('agentInput').focus(), 260);
+  }));
+  document.querySelectorAll('[data-agent-close]').forEach(el=>el.addEventListener('click',()=>body.classList.remove('agent-open')));
+  document.addEventListener('keydown',e=>{ if(e.key==='Escape') body.classList.remove('agent-open'); });
+  document.querySelectorAll('[data-toast]').forEach(el=>el.addEventListener('click',()=>showToast(el.dataset.toast)));
+  document.querySelectorAll('.filter').forEach(el=>el.addEventListener('click',()=>{
+    document.querySelectorAll('.filter').forEach(x=>x.classList.remove('active'));
+    el.classList.add('active');
+    showToast('筛选：'+el.textContent+'（原型演示）');
+  }));
+  document.querySelectorAll('.check').forEach(el=>el.addEventListener('click',()=>{
+    el.classList.toggle('on');
+    showToast(el.classList.contains('on') ? '已选中候选，确认后才会写入待办' : '已取消选中');
+  }));
+  document.querySelectorAll('[data-fill]').forEach(el=>el.addEventListener('click',()=>{
+    document.getElementById('agentInput').value = el.dataset.fill;
+    document.getElementById('agentInput').focus();
+  }));
+  function send(){
+    const input = document.getElementById('agentInput');
+    if(!input.value.trim()){ showToast('先写一句想让 Agent 做什么'); return; }
+    showToast('原型演示：这里会生成候选行动项，需你勾选确认');
+    input.value = '';
+  }
+  document.getElementById('agentSend').addEventListener('click', send);
+  document.getElementById('agentInput').addEventListener('keydown', e=>{
+    if(e.key==='Enter' && !e.shiftKey){ e.preventDefault(); send(); }
+  });
+</script>
+</body>
+</html>
