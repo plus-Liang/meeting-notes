@@ -45,7 +45,9 @@ import java.util.List;
  *   <li>记账：**仅调用成功**写 1 行 {@code usage_record(source='agent', kind='llm')}，units 取真实 usage，
  *       缺失按字符估算并 {@code estimated=true}，单价取 catalog 快照；失败/4xx 不写；</li>
  *   <li>安全：token/Key/用户消息正文不进日志与响应；不把 A 变成无约束通用代理
- *       （task 归属 + 月 30 次（任务+对话合计）+ max_tokens 4096 + temperature 0.7 + messages 20×8000）。</li>
+ *       （task 归属 + 月 30 次（任务+对话合计）+ max_tokens 8192 + temperature 0.7 + messages 20×8000）；
+ *       {@code max_tokens} 上限由 {@link AgentChatRequest} 校验（2026-12-11 用户批准从 4096 放宽到 8192，
+ *       避免推理 token 占满额度导致 JSON 截断）。</li>
  * </ol>
  */
 @Component
