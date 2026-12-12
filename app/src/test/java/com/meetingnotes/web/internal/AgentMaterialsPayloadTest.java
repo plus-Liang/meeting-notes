@@ -36,7 +36,7 @@ class AgentMaterialsPayloadTest extends AgentFilterTestSupport {
         when(controller.materials(USER_ID, "meeting", 50)).thenReturn(new AgentInternalController.MaterialsView(List.of(
                 new AgentInternalController.MaterialView(926, "meeting", "摘要",
                         List.of(new KeypointView("要点", "说明")),
-                        List.of(new AgentInternalController.SnippetView("结构化片段", 0.0, 10.0)),
+                        List.of(new AgentInternalController.SnippetView("结构化片段", "张三", 1, 0.0, 10.0, false)),
                         List.of(new TodoItemView("待办", "张三", "周五", false)), time()))));
         mvc.perform(authedGet(url() + "?scene=meeting&limit=50"))
                 .andExpect(status().isOk())
@@ -45,6 +45,8 @@ class AgentMaterialsPayloadTest extends AgentFilterTestSupport {
                 .andExpect(jsonPath("$.items[0].summary").value("摘要"))
                 .andExpect(jsonPath("$.items[0].keypoints[0].title").value("要点"))
                 .andExpect(jsonPath("$.items[0].snippets[0].text").value("结构化片段"))
+                .andExpect(jsonPath("$.items[0].snippets[0].speaker").value("张三"))
+                .andExpect(jsonPath("$.items[0].snippets[0].line").value(1))
                 .andExpect(jsonPath("$.items[0].snippets[0].start").value(0.0))
                 .andExpect(jsonPath("$.items[0].snippets[0].end").value(10.0))
                 .andExpect(jsonPath("$.items[0].todos[0].action").value("待办"))
