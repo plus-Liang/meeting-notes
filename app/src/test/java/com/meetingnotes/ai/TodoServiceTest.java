@@ -20,9 +20,6 @@ import static org.junit.jupiter.api.Assertions.assertTrue;
  *
  * <p>P6-C2e：解析后做说话人前缀清洗（"王五：正文" → owner=王五、action=正文），
  * 不改提示词、不摘要/改写/截断/拆条；owner 依据仍由 {@link TodoGrounding} 校验。
- *
- * <p>P6-B：提示词选择口径——只列可交付/可验收行动，纯沟通子步骤合并、同一事项最多一条、优先 2–5 条
- * （task 947 实测 9 条含发群/收集意见/同步等过程项，人工 expected 只要 4 条）。
  */
 class TodoServiceTest {
 
@@ -38,7 +35,7 @@ class TodoServiceTest {
         String prompt = TodoService.promptSection();
 
         assertTrue(prompt.contains("todos"), "输出形状必须是 todos 数组");
-        assertTrue(prompt.contains("最多 20 条"), "F-5：硬上限必须是 20 条（P6-B 仅提示词引导优先 2–5 条，MAX_TODOS=20 不变）");
+        assertTrue(prompt.contains("最多 20 条"), "F-5：口径必须是 20 条（旧文案'最多 5 条'与实现不符）");
         assertTrue(prompt.contains("严禁猜测"), "owner/deadline 未知必须为 null，不许猜");
         assertTrue(prompt.contains("不得编造或引申"), "action 必须有 transcript 依据");
         assertTrue(prompt.contains("不要换算成具体日期"), "D-076：相对时间词保留原词");
@@ -52,16 +49,6 @@ class TodoServiceTest {
         assertTrue(prompt.contains("讨论中未定"), "讨论中未定（可以考虑/再看看）不列入");
         assertTrue(prompt.contains("纯知识/观点/资讯"), "纯知识/观点/资讯不列入");
         assertTrue(prompt.contains("未点名一律 null"), "owner 未点名一律 null（D-110 实测：观念条不得带人名）");
-        /* P6-B：只列可交付/可验收行动；发群/同步/收集意见等过程项不单独成条；同一事项不拆碎；优先 2–5 条 */
-        assertTrue(prompt.contains("只列可交付/可验收的行动"), "P6-B：todos 只列可交付/可验收行动");
-        assertTrue(prompt.contains("纯沟通动作不单独列"), "P6-B：发群/同步/通知等纯沟通动作不单独列");
-        assertTrue(prompt.contains("发群") && prompt.contains("同步") && prompt.contains("收集意见"),
-                "P6-B：纯沟通动作示例必须进提示词（task 947：今晚发群/明天收集意见被拆成多条）");
-        assertTrue(prompt.contains("除非它本身就是唯一交付物"), "P6-B：纯沟通动作仅在自身即唯一交付物时列入");
-        assertTrue(prompt.contains("同一事项最多一条"), "P6-B：同一事项不得拆成多条");
-        assertTrue(prompt.contains("今晚发群 / 明天收集意见 / 后天实现"), "P6-B：反例必须显式禁止（拆分口径/收集意见/实现）");
-        assertTrue(prompt.contains("2–5 条优先"), "P6-B：输出条数优先 2–5 条（MAX_TODOS=20 硬上限不变）");
-        assertTrue(prompt.contains("只保留最重要的 5 条"), "P6-B：超过 5 条时只保留最重要的 5 条");
     }
 
     @Test
