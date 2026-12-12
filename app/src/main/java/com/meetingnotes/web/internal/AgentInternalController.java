@@ -2,6 +2,7 @@ package com.meetingnotes.web.internal;
 
 import com.fasterxml.jackson.databind.JsonNode;
 import com.fasterxml.jackson.databind.ObjectMapper;
+import com.meetingnotes.ai.TranscriptSegmenter;
 import com.meetingnotes.common.ApiException;
 import com.meetingnotes.web.KeypointView;
 import com.meetingnotes.web.TodoItemView;
@@ -30,8 +31,10 @@ import java.util.List;
  *       scene_output/created_at} 同源同义；</li>
  *   <li>**绝不返回 transcript 全文**：上面两段 SQL 都不 select transcript/transcript_punctuated；
  *       siblings 只回 task_id/scene/summary/todos/created_at。</li>
- *   <li>P6-C1 {@link #materials}：只回本用户 DONE 材料的摘要/要点/片段/待办；片段取
- *       {@code task_result.segments}（结构化 text/start/end），同样**不读也绝不回** transcript 全文。</li>
+ *   <li>P6-C1 {@link #materials}：只回本用户 DONE 材料的摘要/要点/片段/待办；片段优先取
+ *       {@code task_result.segments}（结构化 text/start/end），同样**绝不回** transcript 全文。</li>
+ *   <li>P6-S2A：PASTE 任务 segments 为 null/空数组时，用 {@link TranscriptSegmenter} 从 transcript
+ *       **派生**带 speaker/line 的行级 snippets（时间 null，不编）；只进响应，**不写 task_result/不改库**。</li>
  * </ul>
  */
 @Component
@@ -90,10 +93,12 @@ public class AgentInternalController {
     }
 
     /**
-     * P6-C1：结构化片段视图（元素 = 既有 task_result.segments 的 text/start/end）。
+     * P6-C1/P6-S2A：结构化片段视图。音频任务 = 既有 segments 的 text/start/end（speaker/line 为 null）；
+     * PASTE 任务 = 由 transcript 派生的 text/speaker/line（start/end 为 null，不编时间）。
      * 只回片段，不回整段 transcript；缺失字段为 null 不炸序列化。
      */
-    public record SnippetView(String text, Double start, Double end) {
+    public record SnippetView(String text, String speaker, Integer line,
+                              Double start, Double end, Boolean truncated) {
     }
 
     /** P6-C1：材料列表条目——只含 B 侧检索所需的摘要/要点/片段/待办与最小元数据。 */
@@ -196,15 +201,17 @@ public class AgentInternalController {
     /**
      * P6-C1：该用户的 **DONE** 材料列表（跨场景，可选 scene 过滤），按 {@code updated_at DESC, id DESC}。
      *
-     * <p>隐私边界：不 select transcript/transcript_punctuated/raw_text；{@code snippets} 只取既有
-     * {@code task_result.segments}（句子级结构化片段 text/start/end），不是整段转写。
+     * <p>隐私边界：不原样返回 transcript/transcript_punctuated/raw_text；{@code snippets} 优先取既有
+     * {@code task_result.segments}（句子级结构化片段 text/start/end）。PASTE 任务 segments 为 null/空数组时，
+     * 读 transcript 仅用于**派生**行级片段（text/speaker/line，时间 null），派生结果只进响应、不写库。
      * 结果行缺失（LEFT JOIN 无 task_result）→ summary null、keypoints/snippets/todos 空数组，不 500。
      *
      * @param scene 已由过滤器校验并归一化；null = 全部场景
      */
     public MaterialsView materials(long userId, String scene, int limit) {
         StringBuilder sql = new StringBuilder("""
-                SELECT t.id AS task_id, t.scene, r.summary, r.keypoints, r.segments, r.todos, t.updated_at
+                SELECT t.id AS task_id, t.scene, r.summary, r.keypoints, r.segments, r.transcript, r.todos,
+                       t.updated_at
                 FROM task t
                 LEFT JOIN task_result r ON r.task_id = t.id
                 WHERE t.user_id = ? AND t.status = 'DONE' AND t.deleted_at IS NULL
@@ -223,7 +230,7 @@ public class AgentInternalController {
                         rs.getString("scene"),
                         rs.getString("summary"),
                         emptyIfNull(keypoints(rs.getString("keypoints"))),
-                        snippets(rs.getString("segments")),
+                        snippets(rs.getString("segments"), rs.getString("transcript")),
                         emptyIfNull(todos(rs.getString("todos"))),
                         rs.getObject("updated_at", OffsetDateTime.class)),
                 args.toArray());
@@ -255,18 +262,30 @@ public class AgentInternalController {
         return node != null && node.isArray() ? KeypointView.listFrom(node) : null;
     }
 
-    /** segments → snippets；列缺失/坏 JSON/非数组 → 空数组（不是 null，B 可直接遍历）。 */
-    private List<SnippetView> snippets(String raw) {
-        JsonNode node = jsonOrNull(raw);
-        if (node == null || !node.isArray()) {
+    /**
+     * snippets 装配：segments 非空 → 原映射（text/start/end，speaker/line 为 null）；
+     * segments 为 null/空数组且 transcript 非空 → {@link TranscriptSegmenter} 派生（text/speaker/line，时间 null）。
+     * 只读、只进响应，不写 task_result。坏 JSON/缺列 → 空数组（不是 null，B 可直接遍历）。
+     */
+    private List<SnippetView> snippets(String segmentsRaw, String transcript) {
+        JsonNode node = jsonOrNull(segmentsRaw);
+        if (node != null && node.isArray() && !node.isEmpty()) {
+            List<SnippetView> out = new ArrayList<>();
+            for (JsonNode item : node) {
+                out.add(new SnippetView(item.path("text").asText(null), null, null,
+                        numberOrNull(item, "start"), numberOrNull(item, "end"), null));
+            }
+            return out;
+        }
+        if (transcript == null || transcript.isBlank()) {
             return List.of();
         }
-        List<SnippetView> out = new ArrayList<>();
-        for (JsonNode item : node) {
-            out.add(new SnippetView(item.path("text").asText(null),
-                    numberOrNull(item, "start"), numberOrNull(item, "end")));
+        List<SnippetView> derived = new ArrayList<>();
+        for (TranscriptSegmenter.Segment segment : TranscriptSegmenter.segment(transcript)) {
+            derived.add(new SnippetView(segment.text(), segment.speaker(), segment.line(),
+                    null, null, segment.truncated()));
         }
-        return out;
+        return derived;
     }
 
     private static Double numberOrNull(JsonNode node, String field) {
