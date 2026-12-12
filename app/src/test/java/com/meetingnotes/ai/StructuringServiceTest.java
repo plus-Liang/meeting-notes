@@ -313,22 +313,48 @@ class StructuringServiceTest {
 
     @Test
     void todosTruncatedTo20WhenModelOverProduces() {
+        // P6-P0C：排序层会合并同主题（2-gram Jaccard ≥0.65）条目，夹具必须用 25 条互不同主题的 action；
+        // 同时每条 action 都要在 transcript 里有依据（D-076），否则会先被 grounding 过滤，测不到 F-5 截断。
+        String[] actions = {"整理材料", "整理方案", "整理报告", "整理纪要", "整理预算",
+                "整理排期", "整理名单", "整理合同", "整理发票", "整理报价",
+                "整理渠道", "整理文案", "整理配图", "整理脚本", "整理工单",
+                "整理需求", "整理数据", "整理表格", "整理日志", "整理视频",
+                "整理封面", "整理标题", "整理评论", "整理问卷", "整理库存"};
         StringBuilder todos = new StringBuilder("[");
-        for (int i = 1; i <= 25; i++) {
-            todos.append(i == 1 ? "" : ",").append("{\"action\":\"整理材料").append(i).append("\"}");
+        for (int i = 0; i < actions.length; i++) {
+            todos.append(i == 0 ? "" : ",").append("{\"action\":\"").append(actions[i]).append("\"}");
         }
         todos.append("]");
+        String transcript = String.join("、", actions) + "，下周三截止。";
         String json = "{\"summary\":\"会议\",\"keywords\":[],\"todos\":" + todos + "}";
         when(cloudProvider.getIfAvailable()).thenReturn(cloudModel);
         when(cloudModel.call(any(Prompt.class))).thenReturn(response(json, "stop"));
 
-        newService(true).structure(18L, TRANSCRIPT);
+        newService(true).structure(18L, transcript);
 
         ArgumentCaptor<String> todosJson = ArgumentCaptor.forClass(String.class);
         verify(jdbc).update(contains("UPDATE task_result"), anyString(), anyString(), todosJson.capture(),
                 isNull(), eq("CLOUD"), eq("meeting"), eq(18L));
         assertEquals(20, todosJson.getValue().split("action", -1).length - 1,
                 "F-5：代码层截断 20 条，实际：" + todosJson.getValue());
+    }
+
+    /** P6-P0C 集成：落库前按可交付性排序——模型先输出的纯沟通项必须排到可交付项之后。 */
+    @Test
+    void persistedTodosAreRankedByDeliverability() {
+        when(cloudProvider.getIfAvailable()).thenReturn(cloudModel);
+        when(cloudModel.call(any(Prompt.class))).thenReturn(response(
+                "{\"summary\":\"会议\",\"keywords\":[],\"todos\":["
+                        + "{\"action\":\"群里同步进度\"},"
+                        + "{\"action\":\"整理材料\",\"owner\":\"张三\",\"deadline\":\"下周三\"}]}", "stop"));
+
+        newService(true).structure(20L, "群里同步进度。张三负责整理材料，下周三截止。");
+
+        ArgumentCaptor<String> todosJson = ArgumentCaptor.forClass(String.class);
+        verify(jdbc).update(contains("UPDATE task_result"), anyString(), anyString(), todosJson.capture(),
+                isNull(), eq("CLOUD"), eq("meeting"), eq(20L));
+        assertTrue(todosJson.getValue().indexOf("整理材料") < todosJson.getValue().indexOf("群里同步进度"),
+                "排序在落库收口生效，可交付项在前，实际：" + todosJson.getValue());
     }
 
     @Test
