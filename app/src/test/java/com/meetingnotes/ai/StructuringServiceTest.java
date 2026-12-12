@@ -125,6 +125,24 @@ class StructuringServiceTest {
                 eq("CLOUD"), eq("meeting"), eq(7L));
     }
 
+    /** P6-P0：任务 944 形状——LLM 洗掉"张三："前缀且 owner=null，落库前必须由说话人行回补 owner。 */
+    @Test
+    void speakerOwnerBackfilledBeforePersist() {
+        String transcript = "张三：明天下午三点前把方案发到群里。\n李四：收到，我先把数据整理一下。";
+        String json = "{\"summary\":\"会议安排\",\"keywords\":[\"方案\"],"
+                + "\"todos\":[{\"action\":\"把方案发到群里\",\"owner\":null,\"deadline\":\"明天下午三点前\"}]}";
+        when(cloudProvider.getIfAvailable()).thenReturn(cloudModel);
+        when(cloudModel.call(any(Prompt.class))).thenReturn(response(json, "stop"));
+
+        assertTrue(newService(true).structure(944L, transcript));
+
+        ArgumentCaptor<String> todos = ArgumentCaptor.forClass(String.class);
+        verify(jdbc).update(contains("UPDATE task_result"), eq("会议安排"), eq("[\"方案\"]"),
+                todos.capture(), isNull(), eq("CLOUD"), eq("meeting"), eq(944L));
+        assertEquals("[{\"action\":\"把方案发到群里\",\"owner\":\"张三\",\"deadline\":\"明天下午三点前\"}]",
+                todos.getValue(), "落库的 todos 必须已带 owner（任务结果 / internal materials / B 同一份数据）");
+    }
+
     @Test
     void singleMergedPromptCarriesSummaryKeywordsTodosAndKeypointsAtOnce() {
         when(cloudProvider.getIfAvailable()).thenReturn(cloudModel);

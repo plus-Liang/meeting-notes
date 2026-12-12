@@ -53,8 +53,9 @@ public class TodoService {
             Pattern.compile("(?s)^\\s*([\\p{IsHan}A-Za-z]{2,4})\\s*[：:]\\s*(.+)$");
 
     /** P6-C2e：长得像"人名前缀"但其实是提示语/标签的词、以及代词——不得当 owner。
-     *  这是**黑名单兜底**（不做 NER）：宁可漏搬，也不能把"注意/待办/我们"写成负责人。 */
-    private static final Set<String> NON_PERSON_PREFIXES = Set.of(
+     *  这是**黑名单兜底**（不做 NER）：宁可漏搬，也不能把"注意/待办/我们"写成负责人。
+     *  P6-P0：{@link TodoOwnerResolver} 复用同一份名单，避免两处口径漂移。 */
+    static final Set<String> NON_PERSON_PREFIXES = Set.of(
             "注意", "备注", "待办", "提示", "说明", "补充", "小结", "总结", "结论", "建议", "要点", "重点",
             "事项", "任务", "提醒", "行动", "安排", "问题", "会议",
             "我们", "大家", "你们", "他们", "咱们",
@@ -95,7 +96,7 @@ public class TodoService {
      * <ul>
      *   <li>已有非空 owner → 一个字不动；</li>
      *   <li>前缀必须 2–4 个汉字/英文字母（数字、单字不处理，如"1："、"王："）；</li>
-     *   <li>前缀命中 {@link #NON_PERSON_PREFIXES}（注意/待办/TODO/Note…）→ 不处理；</li>
+     *   <li>前缀命中 {@link #NON_PERSON_PREFIXES}（注意/待办/Note 这类标签）→ 不处理；</li>
      *   <li>冒号后无正文 → 不处理；</li>
      *   <li>不做摘要/改写/截断/拆条，正文保持原样（含标点、多句、多行）。</li>
      * </ul>

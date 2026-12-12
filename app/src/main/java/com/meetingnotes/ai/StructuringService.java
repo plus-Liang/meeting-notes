@@ -245,11 +245,11 @@ public class StructuringService {
         }
         return keywords;
     }
-    /** ⑨ 三档统一：owner/deadline 无依据置 null，action 无依据整条丢弃（D-076）；keypoints/scene_output 原样透传。 */
+    /** ⑨ 三档统一：owner/deadline 无依据置 null，action 无依据整条丢弃（D-076）；P6-P0 落库前再按说话人行回补 null owner；keypoints/scene_output 原样透传。 */
     private static StructuringResult withGroundedTodos(StructuringResult result, String transcript) {
         return new StructuringResult(result.summary(), result.keywords(),
-                TodoGrounding.validate(result.todos(), transcript), result.keypoints(),
-                result.sceneOutput(), result.aiTier());
+                TodoOwnerResolver.resolve(transcript, TodoGrounding.validate(result.todos(), transcript)),
+                result.keypoints(), result.sceneOutput(), result.aiTier());
     }
     /** 读提交时落库的模板（T3.9）：COALESCE 兜 NULL（旧任务）→ meeting；查不到行同样按 meeting。 */
     private String templateOf(long taskId) {
