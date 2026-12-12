@@ -5,6 +5,10 @@ import org.springframework.stereotype.Service;
 
 import java.util.ArrayList;
 import java.util.List;
+import java.util.Locale;
+import java.util.Set;
+import java.util.regex.Matcher;
+import java.util.regex.Pattern;
 
 /**
  * 待办解析（T3.2 → T3.3 收编）：合并调用里 {@code todos} 一节的提示词口径、解析、截断。
@@ -15,6 +19,7 @@ import java.util.List;
  * <p>宁缺毋滥：owner/deadline 未知必须 null 严禁编造；action 为空的条目不进入结果。
  * F-5：提示词口径"最多 20 条"，并在解析后**代码层截断 20 条**（防 JSON 过长被 finish_reason=length 截断）。
  * 依据校验（D-076，owner/deadline/action 必须回原文）由 {@link TodoGrounding} 统一做。
+ * P6-C2e：解析后做说话人前缀清洗（"王五：正文" → owner=王五、action=正文），不改提示词、不做摘要改写。
  */
 @Service
 public class TodoService {
@@ -42,8 +47,23 @@ public class TodoService {
                    owner 只有原文明确点名负责人才填，未点名一律 null。""";
     }
 
+    /** P6-C2e：action 形如"{@code 王五：正文}"的说话人前缀——2–4 个汉字或英文字母 + 冒号（全/半角）。
+     *  {@code (?s)} 让正文可跨行；正文整段保留（多句仍是一条，不拆条）。 */
+    private static final Pattern SPEAKER_PREFIX =
+            Pattern.compile("(?s)^\\s*([\\p{IsHan}A-Za-z]{2,4})\\s*[：:]\\s*(.+)$");
+
+    /** P6-C2e：长得像"人名前缀"但其实是提示语/标签的词、以及代词——不得当 owner。
+     *  这是**黑名单兜底**（不做 NER）：宁可漏搬，也不能把"注意/待办/我们"写成负责人。 */
+    private static final Set<String> NON_PERSON_PREFIXES = Set.of(
+            "注意", "备注", "待办", "提示", "说明", "补充", "小结", "总结", "结论", "建议", "要点", "重点",
+            "事项", "任务", "提醒", "行动", "安排", "问题", "会议",
+            "我们", "大家", "你们", "他们", "咱们",
+            "todo", "note", "also", "next", "ps", "fyi", "tip");
+
     /**
      * 解析合并 JSON 的 {@code todos} 数组（F-5：截断 20 条）。
+     *
+     * <p>P6-C2e：每条先做说话人前缀清洗（{@link #normalizeSpeakerPrefix}），再入结果。
      *
      * @throws IllegalArgumentException 缺 todos 字段或不是数组——由上层按"解析失败 → 三字段一起留空"处理
      */
@@ -60,11 +80,41 @@ public class TodoService {
             if (action == null || action.isBlank()) {
                 continue;
             }
-            todos.add(new TodoItem(action.trim(),
+            todos.add(normalizeSpeakerPrefix(action.trim(),
                     blankToNull(item.path("owner").asText(null)),
                     blankToNull(item.path("deadline").asText(null))));
         }
         return todos;
+    }
+
+    /**
+     * P6-C2e 说话人前缀后处理：{@code owner} 为空且 {@code action} 形如"王五：正文"时，
+     * 把前缀搬成 owner、正文留作 action（task 947 实测形状）。
+     *
+     * <p>边界（刻意保守，只搬前缀）：
+     * <ul>
+     *   <li>已有非空 owner → 一个字不动；</li>
+     *   <li>前缀必须 2–4 个汉字/英文字母（数字、单字不处理，如"1："、"王："）；</li>
+     *   <li>前缀命中 {@link #NON_PERSON_PREFIXES}（注意/待办/TODO/Note…）→ 不处理；</li>
+     *   <li>冒号后无正文 → 不处理；</li>
+     *   <li>不做摘要/改写/截断/拆条，正文保持原样（含标点、多句、多行）。</li>
+     * </ul>
+     * owner 是否真有依据仍由 {@link TodoGrounding} 校验（前缀不在 transcript 会被置 null）。
+     */
+    private static TodoItem normalizeSpeakerPrefix(String action, String owner, String deadline) {
+        if (owner != null) {
+            return new TodoItem(action, owner, deadline);
+        }
+        Matcher matcher = SPEAKER_PREFIX.matcher(action);
+        if (!matcher.matches()) {
+            return new TodoItem(action, null, deadline);
+        }
+        String candidate = matcher.group(1);
+        String body = matcher.group(2).trim();
+        if (body.isBlank() || NON_PERSON_PREFIXES.contains(candidate.toLowerCase(Locale.ROOT))) {
+            return new TodoItem(action, null, deadline);
+        }
+        return new TodoItem(body, candidate, deadline);
     }
 
     static String blankToNull(String s) {
