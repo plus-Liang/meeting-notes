@@ -245,11 +245,15 @@ public class StructuringService {
         }
         return keywords;
     }
-    /** ⑨ 三档统一：owner/deadline 无依据置 null，action 无依据整条丢弃（D-076）；P6-P0 落库前再按说话人行回补 null owner；keypoints/scene_output 原样透传。 */
+    /** ⑨ 三档统一：owner/deadline 无依据置 null，action 无依据整条丢弃（D-076）；P6-P0 落库前再按说话人行回补 null owner；
+     *  P6-P0C 最后做确定性排序/合并（不改提示词、不新增调用），让 B 截前 5 条时优先拿到可交付行动；日志只记条数、不写正文。 */
     private static StructuringResult withGroundedTodos(StructuringResult result, String transcript) {
+        List<TodoService.TodoItem> grounded =
+                TodoOwnerResolver.resolve(transcript, TodoGrounding.validate(result.todos(), transcript));
+        List<TodoService.TodoItem> ranked = TodoRanker.rank(grounded);
+        log.info("待办排序/合并：{} → {} 条（P6-P0C）", grounded.size(), ranked.size());
         return new StructuringResult(result.summary(), result.keywords(),
-                TodoOwnerResolver.resolve(transcript, TodoGrounding.validate(result.todos(), transcript)),
-                result.keypoints(), result.sceneOutput(), result.aiTier());
+                ranked, result.keypoints(), result.sceneOutput(), result.aiTier());
     }
     /** 读提交时落库的模板（T3.9）：COALESCE 兜 NULL（旧任务）→ meeting；查不到行同样按 meeting。 */
     private String templateOf(long taskId) {
