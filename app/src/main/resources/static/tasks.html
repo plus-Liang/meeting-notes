@@ -1,45 +1,103 @@
 <!DOCTYPE html>
-<html lang="zh-CN">
+<html lang="zh-CN" data-theme="app">
 <head>
 <meta charset="UTF-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
 <meta name="description" content="查看转写任务：按状态筛选，进行中任务自动刷新，失败任务可批量重试。">
-<title>任务台账 · 录音纪要平台</title>
+<title>任务台账 · 录音纪要</title>
 <link rel="icon" href="data:image/svg+xml,%3Csvg xmlns=%27http://www.w3.org/2000/svg%27 viewBox=%270 0 16 16%27%3E%3Ctext y=%2713%27 font-size=%2713%27%3E%E2%96%B6%3C/text%3E%3C/svg%3E">
 <link rel="stylesheet" href="tokens.css">
 <link rel="stylesheet" href="components.css">
 <link rel="stylesheet" href="style.css">
+<!-- P6 UI S1：暖米工作台变量桥 -->
+<link rel="stylesheet" href="theme-app.css">
+<!-- P6 UI S2：共享工作区壳（侧栏 228 / 顶栏 / 移动端汉堡） -->
+<link rel="stylesheet" href="shell-app.css">
 </head>
 <body>
-<div class="wrap">
+<div class="shell-app">
 
-  <header class="top">
-    <a class="brand" href="index.html">录音纪要平台<em>transcript &amp; minutes</em></a>
-    <nav class="nav">
-      <a href="index.html">提交</a>
-      <a href="tasks.html" aria-current="page">任务台账</a>
-      <a href="settings.html">设置</a>
+  <!-- ===== 工作区侧栏：品牌 / 导航 / 当前用户（与工作台同一份壳） ===== -->
+  <aside class="sidebar" id="mnSidebar" aria-label="工作区导航">
+    <a class="side-brand" href="index.html" aria-label="录音纪要 工作台">
+      <span class="brand-mark" aria-hidden="true">
+        <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round">
+          <path d="M4 14v-4M8 18V6M12 15V9M16 19V5M20 13v-2"/>
+        </svg>
+      </span>
+      <span class="brand-text">
+        <span class="brand-name">录音纪要</span>
+        <span class="brand-sub">Sound Notes</span>
+      </span>
+    </a>
+
+    <nav class="side-nav" aria-label="主导航">
+      <div class="side-label">Workspace</div>
+      <a class="side-item" href="index.html">
+        <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7" aria-hidden="true"><rect x="3" y="3" width="7" height="7" rx="1.5"/><rect x="14" y="3" width="7" height="7" rx="1.5"/><rect x="3" y="14" width="7" height="7" rx="1.5"/><rect x="14" y="14" width="7" height="7" rx="1.5"/></svg>
+        <span>工作台</span>
+      </a>
+      <a class="side-item" href="tasks.html" aria-current="page">
+        <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" aria-hidden="true"><path d="M9 6h11M9 12h11M9 18h11"/><path d="M4 6h.01M4 12h.01M4 18h.01"/></svg>
+        <span>任务台账</span>
+      </a>
+      <a class="side-item" href="settings.html">
+        <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" aria-hidden="true"><path d="M4 7h10M18 7h2M4 17h4M12 17h8"/><circle cx="16" cy="7" r="2"/><circle cx="10" cy="17" r="2"/></svg>
+        <span>设置</span>
+      </a>
+      <a class="side-item agent-nav" href="agent-preview.html">
+        <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M12 3l1.7 5.3L19 10l-5.3 1.7L12 17l-1.7-5.3L5 10l5.3-1.7z"/><path d="M19 16l.9 2.1L22 19l-2.1.9L19 22l-.9-2.1L16 19l2.1-.9z"/></svg>
+        <span>Agent</span>
+        <i class="dot" aria-hidden="true"></i>
+      </a>
     </nav>
-    <span class="who mn-userbar" data-mn-userbar></span>
-  </header>
 
-  <section class="mast">
-    <h1>任务台账</h1>
-    <dl class="meta">
-      <div><dt>全部</dt><dd class="big" id="mastTotal">—</dd></div>
-      <div><dt>进行中</dt><dd id="mastActive">—</dd></div>
-      <div><dt>已完成</dt><dd id="mastDone">—</dd></div>
-      <div><dt>失败</dt><dd id="mastDead">—</dd></div>
-    </dl>
-  </section>
-
-  <main>
-    <div class="search-box">
-      <input type="search" id="searchInput" maxlength="100" placeholder="按文件名或任务编号搜索" aria-label="搜索任务（服务端搜索）">
-      <p class="search-note" id="searchNote"></p>
+    <div class="side-foot">
+      <div class="side-user">
+        <span class="side-avatar" data-shell-avatar aria-hidden="true">你</span>
+        <span class="side-user-body">
+          <span class="mn-userbar" data-mn-userbar></span>
+          <span class="side-user-role">个人工作区</span>
+        </span>
+      </div>
     </div>
-    <div class="filter-bar" id="filterBar"></div>
-    <div class="active-chips" id="activeChips"></div> <!-- T4.42：已选条件胶囊（可单个移除）+ 清除筛选 -->
+  </aside>
+
+  <div class="side-backdrop" id="mnSideBackdrop" aria-hidden="true"></div>
+
+  <!-- ===== 主区 ===== -->
+  <main class="main">
+
+    <div class="topbar">
+      <button type="button" class="nav-toggle" id="mnNavToggle" aria-controls="mnSidebar" aria-expanded="false" aria-label="打开工作区导航">
+        <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" aria-hidden="true"><path d="M4 6h16M4 12h16M4 18h16"/></svg>
+      </button>
+      <div class="crumb">任务台账 <b>/ 全部记录</b></div>
+    </div>
+
+    <!-- 刊头：衬线标题 + 真实计数（沿用原 mast meta 的四个 id） -->
+    <section class="hero tasks-hero" aria-labelledby="tasksTitle">
+      <div class="hero-copy">
+        <h1 class="hello" id="tasksTitle">任务<em>台账</em></h1>
+        <p class="hello-sub">录音、课程与访谈都在这里；按状态、时间或标签筛选，失败任务可批量重试。</p>
+      </div>
+      <dl class="hero-stats" aria-label="任务统计">
+        <div><dt>全部</dt><dd class="big" id="mastTotal">—</dd></div>
+        <div><dt>进行中</dt><dd id="mastActive">—</dd></div>
+        <div><dt>已完成</dt><dd id="mastDone">—</dd></div>
+        <div><dt>失败</dt><dd id="mastDead">—</dd></div>
+      </dl>
+    </section>
+
+    <section class="tasks-toolbar" aria-label="搜索与筛选">
+      <div class="search-box">
+        <input type="search" id="searchInput" maxlength="100" placeholder="按文件名或任务编号搜索" aria-label="搜索任务（服务端搜索）">
+        <p class="search-note" id="searchNote"></p>
+      </div>
+      <div class="filter-bar" id="filterBar"></div>
+      <div class="active-chips" id="activeChips"></div> <!-- T4.42：已选条件胶囊（可单个移除）+ 清除筛选 -->
+    </section>
+
     <div class="retry-bar" id="retryBar" style="display:none;">
       <label><input type="checkbox" id="checkAll"> 全选当前筛选</label> <!-- T4.53 缺陷3：全选=当前筛选内全部 -->
       <span class="batch-actions">
@@ -53,22 +111,26 @@
       <span id="retryResult" class="hint"></span>
     </div>
     <p class="result-count" id="resultCount" style="display:none;"></p> <!-- T4.42：共 N 条 · 已加载 M 条 -->
-    <div id="list" aria-live="polite">
+
+    <div id="list" class="ledger-list" aria-live="polite">
       <div class="skeleton-row"><div class="skeleton skeleton-line" style="width:45%"></div><div class="skeleton skeleton-line" style="width:88px"></div></div>
       <div class="skeleton-row"><div class="skeleton skeleton-line" style="width:60%"></div><div class="skeleton skeleton-line" style="width:88px"></div></div>
       <div class="skeleton-row"><div class="skeleton skeleton-line" style="width:38%"></div><div class="skeleton skeleton-line" style="width:88px"></div></div>
       <div class="skeleton-row"><div class="skeleton skeleton-line" style="width:52%"></div><div class="skeleton skeleton-line" style="width:88px"></div></div>
       <div class="skeleton-row"><div class="skeleton skeleton-line" style="width:30%"></div><div class="skeleton skeleton-line" style="width:88px"></div></div>
     </div>
-    <p><button id="moreBtn" class="btn-secondary" style="display:none;">加载更多</button></p>
+    <p class="tasks-more"><button id="moreBtn" class="btn-secondary" style="display:none;">加载更多</button></p>
+
   </main>
 </div>
-    <script src="auth.js"></script>
-    <script src="app.js"></script>
+
+<script src="auth.js"></script>
+<script src="app.js"></script>
 <script src="escape.js"></script>
-    <script src="confirm.js"></script>
-    <script src="drawer.js"></script>
+<script src="confirm.js"></script>
+<script src="drawer.js"></script>
 <script src="tasks-page.js"></script>
+<script src="shell-app.js"></script>
 <script src="notify.js"></script>
 </body>
 </html>

@@ -387,6 +387,8 @@
     return getJson(url);
   }
 
+  /* P6 UI S4a：行 → 行卡片。数据字段仍与原 7 列网格一一对应（勾选 / 编号 / 名称 / 时长 / 时间 / 状态 / 操作），
+     只重排展示位置；.task-row[data-id] / .task-name / .task-title / .row-check / .task-side 等 JS 钩子类一律保留。 */
   function rowHtml(item) {
     var name = displayTitle(item);
     /* T4.29：星标 + 标签 chips（favorite/labels 为列表接口只增字段） */
@@ -403,18 +405,22 @@
         '<button type="button" class="linkish js-trash-purge" data-id="' + item.id + '" aria-label="彻底删除任务 #' + item.id + '">彻底删除</button>'
       : '<a href="task.html?id=' + item.id + '" class="task-detail-link" data-task-id="' + item.id + '" data-task-name="' + escapeHtml(name).replace(/"/g, '&quot;') +
         '" aria-label="查看任务 #' + item.id + ' 详情">详情</a><button type="button" class="linkish js-rename" data-rename-id="' + item.id + '" aria-label="重命名任务 #' + item.id + '">重命名</button>';
-    return '<div class="task-row" data-id="' + item.id + '">' + checkbox +
+    var subHtml = identityHtml(item);
+    /* T4.97/C2 回收站说明行（days_left 缺失不夸口） */
+    var trashNote = state.trash ? (typeof item.days_left !== 'number' ? '<span class="trash-note">回收站内</span>'
+      : '<span class="trash-note">回收站内 · 剩余 ' + Number(item.days_left) + ' 天自动清理</span>') : '';
+    return '<article class="task-row" data-id="' + item.id + '">' + checkbox +
+      '<div class="task-main">' +
+      '<div class="task-head"><span class="task-name">' + star + titleHtml + queueReasonHtml(item) + '</span>' +
+      '<span class="st"><i class="st-dot ' + stDotClass(item.status) + '"></i>' + statusText(item.status) + '</span></div>' +
+      (subHtml ? '<div class="task-sub">' + subHtml + '</div>' : '') +
+      summaryHtml(item) + failureReasonHtml(item) + trashNote +
+      '<div class="task-meta">' +
       '<span class="task-no">#' + item.id + '</span>' +
-      '<span class="task-name">' + star + titleHtml +
-      '<span class="task-sub">' + identityHtml(item) + '</span>' +
-      summaryHtml(item) + failureReasonHtml(item) + queueReasonHtml(item) + /* T4.112：排队副行跟在原因副行后（同格内，不占 grid 列） */
-      /* T4.97/C2 回收站说明行（days_left 缺失不夸口） */
-      (state.trash ? (typeof item.days_left !== 'number' ? '<span class="trash-note">回收站内</span>'
-        : '<span class="trash-note">回收站内 · 剩余 ' + Number(item.days_left) + ' 天自动清理</span>') : '') + '</span>' +
       '<span class="cell-num cell-dur">' + fmtDuration(item.duration_sec) + '</span>' +
       '<span class="cell-num cell-time">' + fmtClockShort(item.created_at) + '</span>' +
-      '<span class="st"><i class="st-dot ' + stDotClass(item.status) + '"></i>' + statusText(item.status) + '</span>' +
-      '<span class="task-side">' + sideHtml + '</span></div>';
+      '</div></div>' +
+      '<span class="task-side">' + sideHtml + '</span></article>';
   }
 
   var EMPTY_ICON = '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">' +
@@ -644,11 +650,12 @@
     listEl.innerHTML = index.length
       ? '<p class="hint">服务暂时不可用，以下为本浏览器上次提交的缓存：</p>' +
         index.map(function (item) {
-          return '<div class="task-row task-row-lite"><span class="task-no">#' + item.id + '</span>' +
+          return '<article class="task-row task-row-lite"><div class="task-main">' +
             '<span class="task-name"><span class="task-title"><a href="task.html?id=' + item.id + '" class="task-detail-link" data-task-id="' + item.id +
             '" data-task-name="' + escapeHtml(item.name).replace(/"/g, '&quot;') + '">' + escapeHtml(item.name) + '</a></span></span>' +
+            '<div class="task-meta"><span class="task-no">#' + item.id + '</span></div></div>' +
             '<span class="task-side"><a href="task.html?id=' + item.id + '" class="task-detail-link" data-task-id="' + item.id +
-            '" data-task-name="' + escapeHtml(item.name).replace(/"/g, '&quot;') + '">详情</a></span></div>';
+            '" data-task-name="' + escapeHtml(item.name).replace(/"/g, '&quot;') + '">详情</a></span></article>';
         }).join('')
       : emptyOfflineHtml();
   }
