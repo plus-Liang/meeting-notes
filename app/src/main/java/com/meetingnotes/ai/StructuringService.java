@@ -68,15 +68,16 @@ public class StructuringService {
     /** @return true = 结果已写入 task_result；false = 空 transcript 跳过或降级链耗尽（字段一起留空，任务仍 DONE） */
     public boolean structure(long taskId, String transcript) { return structure(taskId, transcript, null); }
     /** 重跑入口（T4.26/F-17）：explicitTemplate 非空时直接用（调用方已 validateExplicit），否则读落库模板。
-     *  P3-C2：再按 task.scene 路由 scene_template——course/shortvideo 覆盖摘要模板（场景比文件名信号更强），
-     *  schema 非空时提示词追加 scene_output 字段清单；meeting/旧任务提示词与 C2 之前逐字节一致。 */
+     *  P3-C2：再按 task.scene 路由 scene_template；P6 内容优先：content 首次（非显式）跳过路由——
+     *  不换提示词、不产 scene_output，避免被自动识别的 course/shortvideo 覆盖；显式模板仍走 P3-C2。 */
     public boolean structure(long taskId, String transcript, String explicitTemplate) {
         if (transcript == null || transcript.isBlank()) {
             log.info("transcript 为空（D-048 无语音内容），跳过结构化，ai_tier 留 null");
             return false;
         }
         String template = explicitTemplate != null ? explicitTemplate : templateOf(taskId);
-        SceneTemplateRouter.Binding binding = sceneRouter.resolve(taskId);
+        boolean contentFirstRun = explicitTemplate == null && TemplatePrompts.CONTENT.equals(template);
+        SceneTemplateRouter.Binding binding = contentFirstRun ? null : sceneRouter.resolve(taskId);
         if (binding != null && binding.promptTemplate() != null && explicitTemplate == null) {
             template = binding.promptTemplate();
         }
@@ -89,15 +90,14 @@ public class StructuringService {
         GlossaryTermSource.GlossaryInjection injection = userId == null ? empty : termSource.inject(userId);
         injection = injection == null || injection.termCount() <= 0 ? empty : injection;
         log.info("术语注入：{} 条（≤20）/ 长度 {} 字（userId={}）", injection.termCount(), injection.text().length(), userId);
-        StructuredModelRunner.Plan plan = runner.plan(jdbc, taskId);
-        log.info("结构化执行计划：{}", plan.describe());
+        StructuredModelRunner.Plan plan = runner.plan(jdbc, taskId); log.info("结构化执行计划：{}", plan.describe());
         if (plan.offline()) {
             // P2-C3 纯离线：即便平台 Key 可用也不发起任何 LLM 调用，直接抽取式兜底
             log.info("任务 {} 选型为纯离线（task.llm_model=NULL），不发起 LLM 调用，直接走抽取式", taskId);
             return persistExtractive(taskId, transcript, userId, template, binding);
         }
         if (longTranscriptChars > 0 && transcript.length() > longTranscriptChars) {
-            return structureLong(taskId, transcript, userId, plan, binding); // T4.115/C8：超长稿分段
+            return structureLong(taskId, transcript, userId, plan, binding, template); // T4.115/C8：超长稿分段
         }
         if (plan.legacy()) {
             return structureByTiers(taskId, transcript, injection.text(), template, userId, schema, binding);
@@ -111,10 +111,7 @@ public class StructuringService {
         log.info("结构化首选档：{}", tier);
         while (tier != null) {
             StructuringResult result = attempt(tier, transcript, glossaryText, template, userId, schema);
-            if (result != null) {
-                persist(taskId, result, template, binding);
-                return true;
-            }
+            if (result != null) { persist(taskId, result, template, binding); return true; }
             AiTier next = router.nextTier(tier);
             if (next != null) {
                 log.warn("{} 档未产出可用结果，降级到 {} 档重试（换方法，不重复同一调用）", tier, next);
@@ -129,10 +126,7 @@ public class StructuringService {
                                           Long userId, StructuredModelRunner.Plan plan,
                                           SceneOutputSchema schema, SceneTemplateRouter.Binding binding) {
         StructuringResult result = runner.attemptModels(plan, transcript, glossaryText, template, schema);
-        if (result != null) {
-            persist(taskId, result, template, binding);
-            return true;
-        }
+        if (result != null) { persist(taskId, result, template, binding); return true; }
         log.warn("任务模型降级链耗尽（{}），降级到 EXTRACTIVE", plan.models());
         return persistExtractive(taskId, transcript, userId, template, binding);
     }
@@ -150,7 +144,7 @@ public class StructuringService {
     /** T4.115/C8：分段摘要——逐段沿档位降级（段失败跳过 + WARN）只取 summary/keywords → 合并一次。
      *  全段失败 → 既有 extractive 兜底；合并失败 → 拼接截 200 字 + 关键词前 10 去重。任务永不因此失败。 */
     private boolean structureLong(long taskId, String transcript, Long userId, StructuredModelRunner.Plan plan,
-                                  SceneTemplateRouter.Binding binding) {
+                                  SceneTemplateRouter.Binding binding, String template) {
         LongTranscriptSplitter.Split split = LongTranscriptSplitter.splitWithFlag(transcript, (int) longTranscriptChars);
         if (split.truncated()) { log.warn("长稿分段超过 {} 段上限，余下内容已并入最后一段", LongTranscriptSplitter.MAX_PARTS); }
         log.info("长稿分段摘要：{} 字 → {} 段（每段调用 1 次 + 合并 1 次）", transcript.length(), split.parts().size());
@@ -171,7 +165,7 @@ public class StructuringService {
                 log.warn("长稿分段摘要全部失败且 extractive 兜底关闭，字段留空，任务仍 DONE");
                 return false;
             }
-            persist(taskId, fallback, templateOf(taskId), binding);
+            persist(taskId, fallback, template, binding);
             return true;
         }
         StructuringResult merged = runner.attemptWithPlan(plan,
@@ -181,7 +175,7 @@ public class StructuringService {
             AiTier fallbackTier = plan.legacy() ? router.preferredTier() : AiTier.CLOUD;
             merged = new StructuringResult(truncateSummary(String.join("\n", summaries)), keywords, List.of(), null, null, fallbackTier);
         }
-        persist(taskId, withGroundedTodos(merged, transcript), templateOf(taskId), binding); /* 返工 B2：合并与主路径同过 D-076 */
+        persist(taskId, withGroundedTodos(merged, transcript), template, binding); /* 返工 B2：合并与主路径同过 D-076 */
         return true;
     }
     /** 各段摘要序列化为 JSON 数组喂给合并调用（mapper 失败降级为换行拼接，仍可读）。 */
@@ -255,12 +249,13 @@ public class StructuringService {
         return new StructuringResult(result.summary(), result.keywords(),
                 ranked, result.keypoints(), result.sceneOutput(), result.aiTier());
     }
-    /** 读提交时落库的模板（T3.9）：COALESCE 兜 NULL（旧任务）→ meeting；查不到行同样按 meeting。 */
+    /** 读提交时落库的模板（T3.9）：COALESCE 兜 NULL（旧任务）→ meeting；查不到行同样按 meeting。
+     *  P6 内容优先只改**新任务**默认（TemplateResolver → content），旧任务/缺行仍回落历史 meeting，不改老行为。 */
     private String templateOf(long taskId) {
         List<String> rows = jdbc.query("SELECT COALESCE(template, 'meeting') FROM task_result WHERE task_id = ?",
                 (rs, i) -> rs.getString(1), taskId);
         return rows == null || rows.isEmpty() || rows.get(0) == null || rows.get(0).isBlank()
-                ? TemplatePrompts.DEFAULT_TEMPLATE : rows.get(0);
+                ? TemplatePrompts.LEGACY_TEMPLATE : rows.get(0);
     }
     private void persist(long taskId, StructuringResult result, String template,
                          SceneTemplateRouter.Binding binding) {

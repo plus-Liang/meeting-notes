@@ -182,7 +182,7 @@ class E2ETest {
         assertTrue(detail.get("todos").isArray(), "todos 是数组");
         assertTrue(List.of("CLOUD", "LOCAL", "EXTRACTIVE").contains(detail.get("ai_tier").asText()),
                 "ai_tier 三选一：" + detail.get("ai_tier"));
-        assertEquals("meeting", detail.get("template").asText(), "未指定模板默认 meeting");
+        assertEquals("content", detail.get("template").asText(), "未指定模板默认 content（P6 内容优先）");
         assertTrue(detail.get("error_code").isNull());
         // T4.21：列表元素键集只增（原 6 键 + keywords/summary_head/template，D-114；详情 14 键不受影响）
         HttpResponse<String> listResp = send("GET", "/api/v1/tasks?limit=1", null, null);
@@ -272,7 +272,7 @@ class E2ETest {
         assertEquals(400, badTemplate.statusCode(), "非法 template → 400");
         JsonNode err = M.readTree(badTemplate.body());
         assertEquals("INVALID_PARAM", err.get("code").asText());
-        assertEquals("template 只支持 meeting/course/interview/podcast/shortvideo",
+        assertEquals("template 只支持 content/meeting/course/interview/podcast/shortvideo",
                 err.get("message").asText(), "message 逐字固定（D-085），实际：" + err.get("message"));
 
         HttpResponse<String> plain = send("POST", "/api/v1/tasks", "纯文本提交", "text/plain");

@@ -116,7 +116,7 @@
   }
 
   /* T4.41：台账行 = 编号 / 文件名+模板·标签 / 时长 / 提交时间 / 状态圆点 / 详情（原字段口径不变） */
-  var TEMPLATE_SHORT = { meeting: '会议', course: '课程', interview: '访谈', podcast: '播客', shortvideo: '短视频' };
+  var TEMPLATE_SHORT = { content: '内容总结', meeting: '会议', course: '课程', interview: '访谈', podcast: '播客', shortvideo: '短视频' };
 
   function stDotClass(status) {
     if (status === 'DONE') return 'dot-ok';

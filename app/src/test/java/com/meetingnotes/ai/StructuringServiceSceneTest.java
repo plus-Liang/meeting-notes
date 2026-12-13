@@ -239,6 +239,65 @@ class StructuringServiceSceneTest {
     }
 
     @Test
+    void contentFirstRunSkipsSceneRoutingSoAutoCourseNeverOverridesContentSummary() throws Exception {
+        // P6 内容优先：落库模板 content 且非显式重跑 → 即便任务被识别成 course，也不 route scene_template
+        when(jdbc.query(contains("COALESCE(template"), ArgumentMatchers.<RowMapper<String>>any(), eq(TASK_ID)))
+                .thenReturn(List.of("content"));
+        when(jdbc.query(contains("SELECT user_id FROM task WHERE id = ?"),
+                ArgumentMatchers.<RowMapper<Long>>any(), eq(TASK_ID))).thenReturn(List.of(1L));
+        when(cloudProvider.getIfAvailable()).thenReturn(cloudModel);
+        when(cloudModel.call(any(Prompt.class))).thenReturn(response("""
+                {"summary":"按内容整理的核心结论。","keywords":["结论"],"todos":[],
+                 "keypoints":[{"title":"核心结论","detail":"只提炼内容本身。"}]}
+                """));
+
+        assertTrue(newService().structure(TASK_ID, TRANSCRIPT));
+
+        ArgumentCaptor<Prompt> promptCaptor = ArgumentCaptor.forClass(Prompt.class);
+        verify(cloudModel).call(promptCaptor.capture());
+        String prompt = promptCaptor.getValue().getContents();
+        assertTrue(prompt.contains("你是内容整理助手"), "首次生成必须用 content 提示词");
+        assertFalse(prompt.contains("课程笔记助手"), "不得被自动识别的 course 覆盖");
+        assertFalse(prompt.contains("scene_output"), "content 首次不要求场景字段");
+        verify(jdbc, never()).query(contains("SELECT scene FROM task WHERE id = ?"),
+                ArgumentMatchers.<ResultSetExtractor<String>>any(), any());
+        verify(jdbc, never()).query(contains("SELECT output_schema::text FROM scene_template"),
+                ArgumentMatchers.<ResultSetExtractor<String>>any(), any());
+
+        ArgumentCaptor<String> sql = ArgumentCaptor.forClass(String.class);
+        ArgumentCaptor<Object[]> args = ArgumentCaptor.forClass(Object[].class);
+        verify(jdbc, times(1)).update(sql.capture(), args.capture());
+        assertFalse(sql.getValue().contains("SET scene_output"), "content 首次不得写 scene_output");
+        assertEquals("content", args.getValue()[5], "落库模板仍是 content");
+    }
+
+    @Test
+    void explicitRestructureStillRoutesSceneAndPersistsRequestedTemplate() throws Exception {
+        // 用户重新生成 course：显式模板优先（template=course），scene 路由仍生效（产出 course scene_output）
+        when(jdbc.query(contains("SELECT scene FROM task WHERE id = ?"),
+                ArgumentMatchers.<ResultSetExtractor<String>>any(), eq(TASK_ID))).thenReturn("course");
+        when(jdbc.query(contains("SELECT user_id FROM task WHERE id = ?"),
+                ArgumentMatchers.<RowMapper<Long>>any(), eq(TASK_ID))).thenReturn(List.of(1L));
+        stubSchema("course", COURSE_SCHEMA);
+        when(cloudProvider.getIfAvailable()).thenReturn(cloudModel);
+        when(cloudModel.call(any(Prompt.class))).thenReturn(response("""
+                {"summary":"课程化的核心结论。","keywords":["判别式"],"todos":[],
+                 "keypoints":[{"title":"判别式","detail":"用于判断根的情况。"}],
+                 "scene_output":{"outline":["定义"],"keypoints":["判别式"],"definitions":[],
+                   "examples":[],"glossary":[]}}
+                """));
+
+        assertTrue(newService().structure(TASK_ID, TRANSCRIPT, "course"));
+
+        ArgumentCaptor<Prompt> promptCaptor = ArgumentCaptor.forClass(Prompt.class);
+        verify(cloudModel).call(promptCaptor.capture());
+        assertTrue(promptCaptor.getValue().getContents().contains("课程笔记助手"), "显式 course 必须用课程提示词");
+        assertNotNull(sceneOutputJson(), "显式重跑仍按 scene 产 scene_output");
+        assertEquals("course", mainArg(5), "persist 落的是用户选择的 course");
+        assertEquals("课程化的核心结论。", mainArg(0), "重跑后 summary 以新输出覆盖旧值（不是原样不动）");
+    }
+
+    @Test
     void oldTaskWithoutSceneNeverTouchesSceneOutputAndBadJsonStillDegrades() throws Exception {
         stubContext(null, "meeting");
         when(cloudModel.call(any(Prompt.class))).thenReturn(response("坏 JSON"));

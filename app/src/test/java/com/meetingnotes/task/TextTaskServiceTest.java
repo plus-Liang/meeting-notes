@@ -347,8 +347,9 @@ class TextTaskServiceTest {
 
         assertEquals(400, e.getStatus());
         assertEquals("INVALID_PARAM", e.getCode());
-        assertEquals("template 只支持 meeting/course/interview/podcast/shortvideo", e.getMessage(),
+        assertEquals(com.meetingnotes.ai.TemplatePrompts.INVALID_MESSAGE, e.getMessage(),
                 "不静默回落（US-12 case 4），message 逐字固定（D-085）");
+        assertEquals("template 只支持 content/meeting/course/interview/podcast/shortvideo", e.getMessage());
         verify(transactionTemplate, never()).execute(any());
         verify(s3, never()).putObject(any(PutObjectRequest.class), any(RequestBody.class));
     }
@@ -364,5 +365,30 @@ class TextTaskServiceTest {
 
         assertEquals(12L, resp.taskId());
         verify(jdbc).update(contains("INSERT INTO task_result"), eq(12L), eq("meeting"));
+    }
+
+    /** P6 内容优先：PASTE 不传 template → 落库 content（内容总结），不再是 meeting。 */
+    @Test
+    void pasteWithoutTemplateDefaultsToContent() {
+        txExecutesCallback();
+        stubInsertInserts(9L);
+
+        newService().createPaste("一段普通材料文本");
+
+        verify(jdbc).update(contains("INSERT INTO task_result"), eq(9L), eq("content"));
+    }
+
+    /** P6 内容优先：幂等命中不写模板行——旧任务保留自己的模板（content 只对新任务生效）。 */
+    @Test
+    void idempotentHitNeverOverwritesExistingTemplateRow() {
+        txExecutesCallback();
+        stubConflict();
+        stubExisting(new TextTaskService.ExistingTask(9L, "DONE", false));
+
+        TaskCreatedResponse resp = newService().createPaste("重复文本");
+
+        assertTrue(resp.reused());
+        verify(jdbc, never()).update(contains("INSERT INTO task_result"), any(), any());
+        verify(quotaService, never()).consume(anyLong(), anyInt(), anyLong(), anyLong(), org.mockito.ArgumentMatchers.any());
     }
 }

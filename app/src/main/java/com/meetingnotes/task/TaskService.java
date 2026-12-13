@@ -115,8 +115,8 @@ public class TaskService {
         }
         storageGuard.assertWritable(); // T4.92/P-21：落盘前磁盘护栏（低于 headroom → 503 INSUFFICIENT_STORAGE）
 
-        // T3.9：模板解析先行（显式优先 → 文件名推荐 → 默认；非法显式值 400，先于一切副作用）
-        TemplateResolver.Resolution resolution = TemplateResolver.resolve(template, file.getOriginalFilename());
+        // T3.9 → P6：显式优先 → 默认 content；不再按文件名推荐（非法显式值 400，先于一切副作用）
+        TemplateResolver.Resolution resolution = TemplateResolver.resolve(template);
         log.info("模板：{}（来源：{}）", resolution.template(), resolution.source());
 
         // 1) magic number：读前 16 字节判断，不落盘、不信扩展名/MIME
