@@ -42,7 +42,7 @@ class TaskStatusResponseTest {
                 List.of(new TodoItemView("准备扩容方案", "运维组", null, false)),
                 List.of(new KeypointView("扩容计划", "与会人员讨论了数据库扩容的时间表。")),
                 "与会人员讨论了，数据库扩容的时间表。", template,
-                java.util.List.of(new TaskStatusResponse.SegmentView(0.12, 3.45, "大家好，我们开始。")),
+                java.util.List.of(new TaskStatusResponse.SegmentView(0.12, 3.45, "大家好，我们开始。", null, null)),
                 java.util.Map.of("0", "说话人 1"),
                 "第三章 讲座", errorMessage, attempts, null, null,
                 "local/faster-whisper-small", "deepseek/deepseek-flash",
@@ -90,10 +90,13 @@ class TaskStatusResponseTest {
         assertEquals(0.95, node.get("scene_confidence").asDouble(), 1e-9,
                 "P3-C3：scene_confidence 第 32 键（0–1 置信度）");
         JsonNode segments = node.get("segments");
-        assertTrue(segments.isArray() && segments.size() == 1, "segments 数组元素序列化为 start/end/text");
-        assertEquals(List.of("start", "end", "text"), toKeys(segments.get(0)), "segments 元素键 = start/end/text");
-        assertEquals(0.12, segments.get(0).get("start").asDouble(), 1e-9);
+        assertTrue(segments.isArray() && segments.size() == 1, "segments 数组元素序列化为 start/end/text + P6 只增 speaker/line");
+        assertEquals(List.of("start", "end", "text", "speaker", "line"), toKeys(segments.get(0)),
+                "segments 元素键 = start/end/text/speaker/line（P6-DETAIL 只增后两枚）");
+        assertEquals(0.12, segments.get(0).get("start").asDouble(), 1e-9, "音频任务 start 数值不回归");
         assertEquals("大家好，我们开始。", segments.get(0).get("text").asText());
+        assertTrue(segments.get(0).get("speaker").isNull(), "音频任务库里无 speaker → null（不伪造）");
+        assertTrue(segments.get(0).get("line").isNull(), "音频任务库里无 line → null（不伪造）");
         assertEquals("说话人 1", node.get("speaker_map").get("0").asText(),
                 "speaker_map 对象键=句子下标字符串、值=标签");
     }
