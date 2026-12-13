@@ -158,8 +158,8 @@ class StructuringServiceTest {
         assertTrue(prompt.contains("\"todos\""), "一次调用里必须同时要 todos（F-7）");
         assertTrue(prompt.contains("\"keypoints\""), "一次调用里必须同时要 keypoints（T4.17）");
         assertTrue(prompt.contains("最多 20 条"), "F-5：条数口径进提示词");
-        assertTrue(prompt.contains("最多 15 条") && prompt.contains("detail 40~120 字"),
-                "T4.17：要点口径进提示词");
+        assertTrue(prompt.contains("最多 6 条") && prompt.contains("detail 60~120 字"),
+                "P6 摘要卡：要点口径进提示词");
         assertTrue(prompt.contains(TRANSCRIPT), "transcript 只交一次");
     }
 
@@ -471,7 +471,7 @@ class StructuringServiceTest {
         ArgumentCaptor<Prompt> captor = ArgumentCaptor.forClass(Prompt.class);
         verify(cloudModel).call(captor.capture());
         String prompt = captor.getValue().getContents();
-        assertTrue(prompt.contains("课堂知识点"), "course 模板关注点必须进提示词：" + prompt.substring(0, 120));
+        assertTrue(prompt.contains("课程场景重点写核心知识点"), "course 模板关注点必须进提示词：" + prompt.substring(0, 120));
         assertFalse(prompt.contains("会议纪要助手"), "course 不得复用 meeting 角色行");
     }
 
