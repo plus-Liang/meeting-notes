@@ -110,6 +110,14 @@ class TaskStatusResponseTest {
         return keys;
     }
 
+    /** P6 内容优先：新任务默认模板 content 在详情响应里原样输出（文案在前端映射为「内容总结」）。 */
+    @Test
+    void contentTemplateSerializesAsContent() throws Exception {
+        ObjectMapper mapper = productionMapper();
+        JsonNode node = mapper.readTree(mapper.writeValueAsString(sample("content")));
+        assertEquals("content", node.get("template").asText(), "详情 template 键原样透传 content");
+    }
+
     /** T4.17：keypoints 元素 snake_case（title/detail 原样即小写）。 */
     @Test
     void keypointsSerializeAsTitleDetailElements() throws Exception {

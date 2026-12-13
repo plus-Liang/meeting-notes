@@ -45,7 +45,7 @@ final class StructuringPrompt {
                 + """
                 2. keywords 抽取 3~8 个关键名词/术语（最多 10 个）；
                 """
-                + TodoService.promptSection() + keypointsSection() + """
+                + TodoService.promptSection(template) + keypointsSection() + """
                 5. 严禁编造 transcript 里没有的人名、数字、日期与结论；不确定的内容不要写。
 
                 """

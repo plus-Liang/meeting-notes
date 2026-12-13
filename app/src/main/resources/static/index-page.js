@@ -286,7 +286,7 @@
   function refreshTexts() {
     var fileDesc = document.getElementById('fileInletDesc');
     if (fileDesc) {
-      fileDesc.textContent = '拖入或选择文件，按文件名自动识别模板。单文件 ' + fmtBytes(LIMITS.bytes)
+      fileDesc.textContent = '拖入或选择文件，默认按内容总结整理。单文件 ' + fmtBytes(LIMITS.bytes)
         + '、' + fmtSec(LIMITS.sec) + '以内，可一次批量 ' + LIMITS.batch + ' 个。';
     }
     var rec = document.getElementById('recIntro');
@@ -465,6 +465,7 @@
   /* P6 UI S2：最近材料行（真实 /tasks?limit=3；摘要/模板均为接口已有字段，不补假数据） */
   function tplOf(template) {
     var map = {
+      content: { cls: 'generic', label: '内容总结' },
       meeting: { cls: 'meeting', label: '会议' },
       course: { cls: 'course', label: '课程' },
       interview: { cls: 'generic', label: '访谈' },

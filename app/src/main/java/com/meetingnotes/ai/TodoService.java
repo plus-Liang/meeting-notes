@@ -32,8 +32,28 @@ public class TodoService {
     }
 
     /** 合并提示词里 todos 一节的约束（package-private 供单测断言口径）。
-     *  T4.19/D-110：追加三类区分——已议定待办才列入，讨论中未定与纯知识/观点不列入；owner 未点名一律 null。 */
+     *  T4.19/D-110：追加三类区分——已议定待办才列入，讨论中未定与纯知识/观点不列入；owner 未点名一律 null。
+     *  P6 内容优先：{@code content} 模板走无场景词版本（不出现会议/课程/主播/参会者等词），
+     *  其余模板仍返回下面这段逐字不变的文案（meeting 回归不变量）。 */
     static String promptSection() {
+        return promptSection("meeting");
+    }
+
+    /** 按模板取 todos 一节：content 用中性文案（场景词清零），其余模板逐字沿用 T4.19 口径。 */
+    static String promptSection(String template) {
+        if ("content".equals(template)) {
+            return """
+                    3. todos 是最多 20 条最明确的待办（按重要性排序），没有就输出 {"todos":[]}；
+                       action 必须来自 transcript 中明确提到的待办，用不超过 40 字的短语，不得编造或引申；
+                       owner/deadline 只有 transcript 明确说出时才填，否则必须为 null，严禁猜测；
+                       deadline 保留原文说法（如"下周三"），不要换算成具体日期。
+                       只列 transcript 里明确要求去做的行动项；演示动作
+                       （如"我登录一下账号给你看"）、举例、知识点罗列、流程讲解都不算待办；
+                       通常 0-8 条，宁少不滥；确实没有就输出 {"todos":[]}。
+                       区分三类：已议定的待办（原文明确要某人/某团队去做）→ 列入；讨论中未定
+                       （如"可以考虑""再看看""后续再看"）与纯知识/观点/资讯 → 不列入；
+                       owner 只有原文明确点名负责人才填，未点名一律 null。""";
+        }
         return """
                 3. todos 是最多 20 条最明确的待办（按重要性排序），没有就输出 {"todos":[]}；
                    action 必须来自 transcript 中明确提到的待办，用不超过 40 字的短语，不得编造或引申；

@@ -37,6 +37,15 @@
   var params = new URLSearchParams(window.location.search);
   var token = (params.get('token') || '').trim();
 
+  /* 模板中文文案（P6 内容优先：content = 内容总结；旧任务按落库值显示原模板） */
+  var TEMPLATE_LABELS = {
+    content: '内容总结', meeting: '会议纪要', course: '课程纪要',
+    interview: '访谈纪要', podcast: '播客纪要', shortvideo: '短视频纪要'
+  };
+  function templateLabel(value) {
+    return value ? (TEMPLATE_LABELS[value] || value) : '—';
+  }
+
   /* escapeHtml 已收敛到共享 escape.js（T4.59，五页一份） */
 
   function errorHtml(title) {
@@ -68,7 +77,7 @@
       /* T4.43：标题优先展示名（display_name，只增键），未命名回退原文件名（溯源不变） */
       '<h1>' + escapeHtml(data.display_name || data.original_name || ('任务 #' + data.task_id)) + '</h1>' +
       '<p class="share-meta">时长 ' + fmtDuration(data.duration_sec) + ' · 创建于 ' + fmtDate(data.created_at) +
-      ' · 档位 ' + escapeHtml(data.ai_tier || '—') + ' · 模板 ' + escapeHtml(data.template || '—') + '</p></div>';
+      ' · 档位 ' + escapeHtml(data.ai_tier || '—') + ' · 模板 ' + escapeHtml(templateLabel(data.template)) + '</p></div>';
     html += '<div class="share-body">';
     html += data.summary
       ? '<div class="eyebrow">摘要</div><p class="drop" style="margin:0 0 8px">' + escapeHtml(data.summary) + '</p>'

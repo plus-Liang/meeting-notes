@@ -49,13 +49,17 @@ class ShareControllerTest {
     }
 
     private void stubViewRow(long taskId, String token) {
+        stubViewRow(taskId, token, "meeting");
+    }
+
+    private void stubViewRow(long taskId, String token, String template) {
         // view() 按token 的 SHA256 查询——stub 参数必须是 hash 而非明文（K-46 口径）
         when(jdbc.query(contains("FROM share_link s"), ArgumentMatchers.<RowMapper<ShareController.SharedRow>>any(),
                 eq(com.meetingnotes.common.ShareTokens.sha256Hex(token))))
                 .thenReturn(List.of(new ShareController.SharedRow(taskId,
                         "s3://meetingnotes/tasks/" + taskId + "/lead.mp3", 90L,
                         java.time.OffsetDateTime.now(), "会议讨论了材料整理", "[\"材料整理\"]", "[]", null,
-                        "由张三负责整理材料，下周三截止。", null, "CLOUD", "meeting", null)));
+                        "由张三负责整理材料，下周三截止。", null, "CLOUD", template, null)));
     }
 
     @Test
@@ -93,6 +97,16 @@ class ShareControllerTest {
         assertEquals("lead.mp3", view.original_name());
         assertEquals("CLOUD", view.ai_tier());
         assertEquals("meeting", view.template());
+    }
+
+    @Test
+    void viewPassesContentTemplateThrough() {
+        when(shareService.existsActiveByHash(com.meetingnotes.common.ShareTokens.sha256Hex("contenthash"))).thenReturn(true);
+        stubViewRow(8L, "contenthash", "content");
+
+        ShareController.SharedTaskView view = newController().view("contenthash");
+
+        assertEquals("content", view.template(), "P6：share 原样返回 content（前端映射「内容总结」）");
     }
 
     /* ===== ApiTokenFilter 豁免面（K-46：只放行 /api/v1/share/ 一条前缀） ===== */

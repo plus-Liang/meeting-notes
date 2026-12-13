@@ -217,14 +217,14 @@
         <div class="tpl-pick">
           <label for="templateSelect">摘要模板</label>
           <select id="templateSelect">
-            <option value="" selected>自动识别（按文件名）</option>
+            <option value="" selected>内容总结（默认）</option>
             <option value="meeting">会议</option>
             <option value="course">课程</option>
             <option value="interview">访谈</option>
             <option value="podcast">播客</option>
             <option value="shortvideo">短视频</option>
           </select>
-          <span class="hint">自动：按文件名关键字选；猜不到用「会议」。</span>
+          <span class="hint">默认只做内容总结；需要会议/课程等写法时可在详情页重新生成。</span>
         </div>
 
         <!-- P2-C2：任务级模型选型（数据来自 GET /api/v1/models） -->
@@ -249,7 +249,7 @@
       <section class="submit-panel" id="submitPanelFile" role="tabpanel" aria-labelledby="submitTabFile" tabindex="0">
         <div class="inlet">
           <h2>音视频文件</h2>
-          <p id="fileInletDesc">拖入或选择文件，按文件名自动识别模板。单文件 400 MB、4 小时以内，可一次批量 20 个。</p>
+          <p id="fileInletDesc">拖入或选择文件，默认按内容总结整理。单文件 400 MB、4 小时以内，可一次批量 20 个。</p>
           <div id="dropZone" class="drop-zone" tabindex="0" role="button" aria-label="点击选择或拖入音视频文件">
             <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
               <path d="M12 16V4"/><path d="M7 9l5-5 5 5"/><path d="M4 15v3a2 2 0 0 0 2 2h12a2 2 0 0 0 2-2v-3"/>
@@ -329,7 +329,7 @@
             <div class="tpl-pick">
               <label for="recName">任务名称</label>
               <input type="text" id="recName" maxlength="80" autocomplete="off" spellcheck="false">
-              <span class="hint">模板用上方的「摘要模板」选择，默认自动识别。</span>
+              <span class="hint">模板用上方的「摘要模板」选择，默认内容总结。</span>
             </div>
             <div class="acts">
               <button id="recSubmit" class="btn sm">提交转写</button>
@@ -343,7 +343,7 @@
       <section class="submit-panel" id="submitPanelPaste" role="tabpanel" aria-labelledby="submitTabPaste" tabindex="0" hidden>
         <div class="inlet">
           <h2>粘贴文本</h2>
-          <p>把会议记录、访谈逐字稿或任何纯文本贴进来，提交后按摘要模板整理；10–100000 字符。</p>
+          <p>把会议记录、访谈逐字稿或任何纯文本贴进来，默认整理成内容总结；10–100000 字符。</p>
           <textarea id="pasteText" rows="8" maxlength="100000" aria-label="粘贴文本" placeholder="把会议记录、访谈逐字稿或任何纯文本贴到这里（10–100000 字符）"></textarea>
           <div class="paste-actions">
             <button type="button" class="btn-secondary" id="pasteSubmitBtn">提交为文本任务</button>

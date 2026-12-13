@@ -143,9 +143,10 @@ public class LinkTaskService {
                                 + " 分钟，可用环境变量 TASK_MAX_DURATION_SEC 调整）");
             }
 
-            // 4) 模板：按 URL 文件名推荐（与音频上传同口径），无文件名回退 meeting
+            // 4) P6 内容优先：直链导入不再按 URL 文件名推荐模板，未显式传模板一律默认 content
+            //    （直链端点当前没有 template 入参；用户之后可在详情页选择模板重新生成）
             String filename = filenameFromUrl(url, format);
-            TemplateResolver.Resolution resolution = TemplateResolver.resolve(null, filename);
+            TemplateResolver.Resolution resolution = TemplateResolver.resolve(null);
             log.info("链接导入模板：{}（来源：{}）", resolution.template(), resolution.source());
 
             // 5) 幂等 + 配额 + MinIO（与 TaskService 同构：事务内失败整体回滚，不留孤儿 PENDING）

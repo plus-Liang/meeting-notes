@@ -57,8 +57,19 @@ class RestructureControllerTest {
                 () -> newController().restructure(7L, new RestructureController.RestructureRequest("bogus")));
         assertEquals(400, e.getStatus());
         assertEquals("INVALID_PARAM", e.getCode());
-        assertEquals(com.meetingnotes.ai.TemplatePrompts.INVALID_MESSAGE, e.getMessage(),
-                "非法模板错误文案必须逐字沿用 D-085 固定 message");
+        assertEquals(com.meetingnotes.ai.TemplatePrompts.RESTRUCTURE_INVALID_MESSAGE, e.getMessage(),
+                "非法模板错误文案必须逐字沿用 D-085 固定 message（重新生成只允许 5 个场景模板）");
+        verify(service, never()).restructure(any(long.class), eq(7L), any());
+    }
+
+    /** P6 内容优先：content 只作首次默认，重新生成传 content → 400（只允许 5 个旧模板）。 */
+    @Test
+    void contentTemplateRejectedOnRestructure() {
+        ApiException e = assertThrows(ApiException.class,
+                () -> newController().restructure(7L, new RestructureController.RestructureRequest("CONTENT")));
+        assertEquals(400, e.getStatus());
+        assertEquals("INVALID_PARAM", e.getCode());
+        assertEquals(com.meetingnotes.ai.TemplatePrompts.RESTRUCTURE_INVALID_MESSAGE, e.getMessage());
         verify(service, never()).restructure(any(long.class), eq(7L), any());
     }
 

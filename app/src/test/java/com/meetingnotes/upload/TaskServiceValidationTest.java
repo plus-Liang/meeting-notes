@@ -267,7 +267,7 @@ class TaskServiceValidationTest {
         verify(queuePublisher, never()).publish(anyLong());
     }
 
-    /* ---- T3.9 模板：非法值先行 400；文件名自动推荐 + 提交事务内落 template 行 ---- */
+    /* ---- T3.9 → P6：非法值先行 400；未传 template 默认 content（不再按文件名推荐）；显式旧模板仍可用 ---- */
 
     @Test
     void uploadWithInvalidTemplateRejected400BeforeAnySideEffect() throws IOException {
@@ -276,25 +276,41 @@ class TaskServiceValidationTest {
 
         assertEquals(400, e.getStatus());
         assertEquals("INVALID_PARAM", e.getCode());
-        assertEquals("template 只支持 meeting/course/interview/podcast/shortvideo", e.getMessage(),
+        assertEquals(com.meetingnotes.ai.TemplatePrompts.INVALID_MESSAGE, e.getMessage(),
                 "不静默回落（US-12 case 4），message 逐字固定（D-085）");
+        assertEquals("template 只支持 content/meeting/course/interview/podcast/shortvideo", e.getMessage());
         verify(probe, never()).durationSeconds(any());
         verify(transactionTemplate, never()).execute(any());
         verify(quotaService, never()).consume(anyLong(), anyInt(), anyLong(), anyLong(), org.mockito.ArgumentMatchers.any());
     }
 
     @Test
-    void uploadRecommendsTemplateFromFilenameAndPersistsRow() throws IOException {
+    void uploadWithoutTemplateDefaultsToContentAndPersistsRow() throws IOException {
         when(probe.durationSeconds(any())).thenReturn(90.0);
         runCallbackForReal();
         doReturn(15L).when(jdbc).query(contains("ON CONFLICT (user_id, content_hash)"),
                 ArgumentMatchers.<ResultSetExtractor<Long>>any(), eq(1L), any(), any(), any(), any(), org.mockito.ArgumentMatchers.isNull()) /* T4.99：language */;
 
-        // 不传 template：文件名"公开课Lecture03" 命中 course 关键字 → course（来源：文件名）
+        // P6 内容优先：不传 template → 一律 content（即使文件名"公开课Lecture03"含课程关键字也不再自动推荐）
         MockMultipartFile file = new MockMultipartFile("file", "公开课Lecture03.wav", null, wav(64).getBytes());
         com.meetingnotes.common.TaskCreatedResponse resp = newService(209715200L, 3600L).createUpload(file, null);
 
         assertEquals(15L, resp.taskId());
-        verify(jdbc).update(contains("INSERT INTO task_result"), eq(15L), eq("course"));
+        verify(jdbc).update(contains("INSERT INTO task_result"), eq(15L), eq("content"));
+    }
+
+    @Test
+    void uploadExplicitCourseStillPersistsCourse() throws IOException {
+        when(probe.durationSeconds(any())).thenReturn(90.0);
+        runCallbackForReal();
+        doReturn(16L).when(jdbc).query(contains("ON CONFLICT (user_id, content_hash)"),
+                ArgumentMatchers.<ResultSetExtractor<Long>>any(), eq(1L), any(), any(), any(), any(), org.mockito.ArgumentMatchers.isNull()) /* T4.99：language */;
+
+        MockMultipartFile file = new MockMultipartFile("file", "任意录音.wav", null, wav(64).getBytes());
+        com.meetingnotes.common.TaskCreatedResponse resp =
+                newService(209715200L, 3600L).createUpload(file, " COURSE ");
+
+        assertEquals(16L, resp.taskId());
+        verify(jdbc).update(contains("INSERT INTO task_result"), eq(16L), eq("course"));
     }
 }

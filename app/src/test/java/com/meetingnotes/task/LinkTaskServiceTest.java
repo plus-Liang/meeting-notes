@@ -144,6 +144,7 @@ class LinkTaskServiceTest {
         verify(s3).putObject(put.capture(), any(RequestBody.class));
         assertTrue(put.getValue().key().endsWith("/sample.wav"), "对象 key 取 URL 文件名：" + put.getValue().key());
         verify(jdbc).update(contains("source_uri"), contains("s3://meetingnotes/tasks/9/sample.wav"), eq(9L));
+        verify(jdbc).update(contains("INSERT INTO task_result"), eq(9L), eq("content")); /* P6：直链默认内容总结 */
         verify(queuePublisher).publish(9L);
     }
 

@@ -91,7 +91,7 @@ public class TextTaskService {
         return createSubtitle(file, null);
     }
 
-    /** 字幕入口（T3.9 起带可选 template；字幕同样**不做**文件名自动推荐：显式值否则 meeting）。 */
+    /** 字幕入口（T3.9 起带可选 template；P6 起默认 content，字幕同样**不做**文件名自动推荐）。 */
     public TaskCreatedResponse createSubtitle(MultipartFile file, String template) {
         return createSubtitle(file, template, null);
     }
@@ -141,7 +141,7 @@ public class TextTaskService {
         if (text.length() > MAX_TEXT_CHARS) {
             throw new ApiException(400, "INVALID_PARAM", "text 不能超过 " + MAX_TEXT_CHARS + " 字符");
         }
-        // T3.9：模板解析（文本/字幕不做文件名推荐：显式值否则 meeting；非法显式值 400 不静默回落）
+        // T3.9 → P6 内容优先：模板解析（文本/字幕不做文件名推荐：显式值否则 content；非法显式值 400 不静默回落）
         TemplateResolver.Resolution resolution = TemplateResolver.resolveText(explicitTemplate);
         log.info("模板：{}（来源：{}）", resolution.template(), resolution.source());
         byte[] bytes = text.getBytes(StandardCharsets.UTF_8);

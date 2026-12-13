@@ -23,6 +23,8 @@ import org.springframework.web.bind.annotation.RestController;
  * 两者都只重跑结构化：不重跑 ASR、不新建任务、不扣任务配额；成功覆盖 summary/keywords/todos/keypoints/ai_tier/template，
  * 失败保留旧值不写半截；并发第二个请求 409 {@code TASK_BUSY}（NOWAIT 行锁）。
  * 模板 / 场景非法 → 400 {@code INVALID_PARAM}（模板 message 沿用 D-085 固定文案，不静默回落）。
+ * P6 内容优先：重新生成只接受 5 个场景模板（meeting/course/interview/podcast/shortvideo）；
+ * {@code content} 只用于首次生成，传给本端点 → 400（{@link com.meetingnotes.ai.TemplatePrompts#RESTRUCTURE_INVALID_MESSAGE}）。
  *
  * <p>改判语义（P3-C1）：先写 {@code task.scene} 并清空 {@code scene_confidence}（人工判断无模型置信度），
  * 再按 scene → 既有模板映射触发一次结构化；返回 202 + 任务 id/状态（P3-C3 前端据此刷新详情）。
@@ -49,7 +51,7 @@ public class RestructureController {
     @PostMapping(value = "/tasks/{id}/restructure", consumes = MediaType.APPLICATION_JSON_VALUE)
     public RestructureService.RestructureResponse restructure(@PathVariable("id") long id,
                                                               @RequestBody(required = false) RestructureRequest body) {
-        String template = TemplateResolver.validateExplicit(body == null ? null : body.template());
+        String template = TemplateResolver.validateRestructureExplicit(body == null ? null : body.template());
         if (template == null) {
             throw new ApiException(400, "INVALID_PARAM",
                     "template 必填（meeting/course/interview/podcast/shortvideo 5 选 1）");

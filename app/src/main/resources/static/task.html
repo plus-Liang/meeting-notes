@@ -244,7 +244,7 @@ html[data-theme="app"] .mn-detail-head dl.meta > div {
 }
 html[data-theme="app"] .mn-detail-head dl.meta dt { font-size: 10px; letter-spacing: .08em; }
 html[data-theme="app"] .mn-detail-head dl.meta dd { font-size: 11.5px; }
-html[data-theme="app"] .mn-detail-actions { position: relative; display: flex; gap: 8px; align-self: start; }
+html[data-theme="app"] .mn-detail-actions { position: relative; display: flex; flex-wrap: wrap; justify-content: flex-end; gap: 8px; align-self: start; }
 html[data-theme="app"] .mn-more-btn {
   height: 36px;
   min-height: 36px;
@@ -886,6 +886,7 @@ html[data-theme="app"] .mn-v7-scene-msg { margin: 10px 0 0; font-size: 12px; }
   var displayText = ''; /* T4.18：页面实际展示文本（句子按行拼接），「复制全文」以它为准（复制==页面文本） */
 
   var TEMPLATE_TEXT = {
+    content: '内容总结',
     meeting: '会议纪要', course: '课程纪要', interview: '访谈纪要',
     podcast: '播客纪要', shortvideo: '短视频纪要'
   };
@@ -938,7 +939,7 @@ html[data-theme="app"] .mn-v7-scene-msg { margin: 10px 0 0; font-size: 12px; }
 
   /* course/shortvideo 的 scene_output 分区：只渲染非空字段（无则隐藏该区），全部 escapeHtml。 */
   function sceneSectionsHtml(data) {
-    var defs = SCENE_SECTIONS[data.scene];
+    var defs = data.template === 'content' ? null : SCENE_SECTIONS[data.scene];
     var out = data.scene_output;
     if (!defs || !out || typeof out !== 'object' || Array.isArray(out)) return '';
     var html = '';
@@ -1069,11 +1070,16 @@ html[data-theme="app"] .mn-v7-scene-msg { margin: 10px 0 0; font-size: 12px; }
     return '<span class="badge' + (cls ? ' ' + cls : '') + '">' + escapeHtml(text) + '</span>';
   }
 
+  /* 模板中文文案：content（内容总结）是 P6 新任务默认；旧任务按落库值显示原模板。 */
+  function templateText(template) {
+    return template ? (TEMPLATE_TEXT[template] || template) : '—';
+  }
+
   function headHtml(data) {
     var badges = badge(statusText(data.status), data.status === 'DONE' ? 'done' : (data.status === 'DEAD' ? 'dead' : 'busy'));
     badges += ' ' + sceneBadgeHtml(data);
     if (data.template) {
-      badges += ' ' + badge(TEMPLATE_TEXT[data.template] || data.template);
+      badges += ' ' + badge(templateText(data.template));
     }
     if (data.ai_tier) {
       badges += ' ' + badge(TIER_TEXT[data.ai_tier] || data.ai_tier, TIER_CLS[data.ai_tier] || '');
@@ -1092,14 +1098,16 @@ html[data-theme="app"] .mn-v7-scene-msg { margin: 10px 0 0; font-size: 12px; }
       '<div><dt>大小</dt><dd>' + fmtBytes(data.size_bytes) + '</dd></div>' +
       '<div><dt>提交时间</dt><dd>' + fmtDate(data.created_at) + '</dd></div>' +
       '</dl>' +
-      /* P6 v7：次要操作收进「更多」菜单（仅 DONE 有导出/分享/删除等写读入口） */
+      /* P6 v7：次要操作收进「更多」菜单（仅 DONE 有导出/分享/删除等写读入口）；
+         P6 内容优先：内容总结任务的「选择模板重新生成」从「更多」露出来，作为独立可见入口。 */
       (data.status === 'DONE' ? '<div class="mn-detail-actions">' +
+      '<button type="button" class="btn-secondary" id="restructureEntryBtn" title="用已保存的转写重新生成，不重跑转写">选择模板重新生成</button>' +
       '<button type="button" class="mn-more-btn" id="moreBtn" aria-haspopup="true" aria-expanded="false">更多</button>' +
       '<div class="mn-more-menu" id="moreMenu" hidden role="menu" aria-label="更多操作">' +
       '<button type="button" role="menuitem" data-sheet="export">导出 Markdown</button>' +
       '<button type="button" role="menuitem" data-sheet="share">分享</button>' +
       '<button type="button" role="menuitem" data-sheet="meta">标签与收藏</button>' +
-      '<button type="button" role="menuitem" data-sheet="restructure">按模板重新生成</button>' +
+      '<button type="button" role="menuitem" data-sheet="restructure">选择模板重新生成</button>' +
       '<button type="button" role="menuitem" data-sheet="quiz">自测题</button>' +
       '<button type="button" role="menuitem" data-sheet="cost">模型与费用</button>' +
       '<button type="button" role="menuitem" data-sheet="facts">转写口径</button>' +
@@ -1270,7 +1278,7 @@ html[data-theme="app"] .mn-v7-scene-msg { margin: 10px 0 0; font-size: 12px; }
   function factsHtml(data) {
     var segCount = Array.isArray(data.segments) ? data.segments.length : null;
     return '<div class="section"><h2>转写口径</h2><dl class="facts">' +
-      '<dt>模板</dt><dd>' + escapeHtml(data.template ? (TEMPLATE_TEXT[data.template] || data.template) : '—') + '</dd>' +
+      '<dt>模板</dt><dd>' + escapeHtml(templateText(data.template)) + '</dd>' +
       '<dt>档位</dt><dd>' + escapeHtml(data.ai_tier ? (TIER_TEXT[data.ai_tier] || data.ai_tier) : '—') + '</dd>' +
       '<dt>分段</dt><dd>' + (segCount === null ? '—' : segCount) + '</dd>' +
       '<dt>字数</dt><dd>' + (transcript ? transcript.length : 0) + '</dd>' +
@@ -1423,7 +1431,8 @@ html[data-theme="app"] .mn-v7-scene-msg { margin: 10px 0 0; font-size: 12px; }
       '<div class="export-opts">' + boxes +
       '<button type="button" class="btn-secondary export-all" id="exportAllBtn">全选</button></div>' +
       '<button type="button" class="btn-secondary" id="exportBtn">下载 Markdown</button>' +
-      '<p class="hint" id="exportMsg" style="margin-top:8px">至少勾选一项；默认不含待办（观察期）。导出内容为 Markdown 纪要文件。</p></div>';
+      '<p class="hint" id="exportMsg" style="margin-top:8px">当前模板：' + escapeHtml(templateText(data.template)) +
+        '。至少勾选一项；默认不含待办（观察期）。导出内容为 Markdown 纪要文件。</p></div>';
   }
 
   /* T4.21（D-115）：详情页删除入口（二次确认文案含"不可恢复/配额不退还"；成功跳回列表） */
@@ -1511,28 +1520,36 @@ html[data-theme="app"] .mn-v7-scene-msg { margin: 10px 0 0; font-size: 12px; }
     });
   }
 
-  /* T4.26（F-17）：换模板重跑——只用已存转写重跑结构化；二次确认覆盖语义，成功后整页刷新 */
+  /* T4.26（F-17）：换模板重跑——只用已存转写重跑结构化；二次确认覆盖语义，成功后整页刷新。
+     P6 内容优先：重新生成只接受 5 个场景模板；content 任务（首次默认）当前值不在列表里，
+     必须先选一个场景模板（占位项），不静默拿 meeting 顶替。 */
   var TEMPLATE_NAMES = { meeting: '会议', course: '课程', interview: '访谈', podcast: '播客', shortvideo: '短视频' };
 
   function restructureHtml(data) {
-    var current = data.template || 'meeting';
-    var options = Object.keys(TEMPLATE_NAMES).map(function (k) {
-      return '<option value="' + k + '"' + (k === current ? ' selected' : '') + '>' + TEMPLATE_NAMES[k] + '</option>';
-    }).join('');
-    return '<div class="section"><h2>按模板重新生成</h2>' +
+    var current = data.template && TEMPLATE_NAMES[data.template] ? data.template : '';
+    var options = (current ? '' : '<option value="" selected>请选择要重新生成的模板</option>') +
+      Object.keys(TEMPLATE_NAMES).map(function (k) {
+        return '<option value="' + k + '"' + (k === current ? ' selected' : '') + '>' + TEMPLATE_NAMES[k] + '</option>';
+      }).join('');
+    return '<div class="section"><h2>选择模板重新生成</h2>' +
       '<div class="tpl-pick">' +
       '<label for="restructureTemplate">摘要模板</label>' +
       '<select id="restructureTemplate" aria-label="选择重新生成使用的模板">' + options + '</select>' +
       '<button type="button" class="btn-secondary" id="restructureBtn">重新生成</button></div>' +
-      '<p class="hint" id="restructureMsg" style="margin-top:8px">只用已保存的转写重跑摘要/关键词/待办/要点：不重跑转写、不新建任务、不消耗配额；但会<b>覆盖</b>当前结果与模板。</p></div>';
+      '<p class="hint" id="restructureMsg" style="margin-top:8px">只用已保存的转写重跑摘要/关键词/待办/要点：不重跑转写、不新建任务、不消耗配额；但会<b>覆盖</b>当前结果与模板。「内容总结」只用于首次生成，重新生成需选择会议/课程/访谈/播客/短视频之一。</p></div>';
   }
 
   function bindRestructure(data) {
     var btn = document.getElementById('restructureBtn');
     var sel = document.getElementById('restructureTemplate');
     var msg = document.getElementById('restructureMsg');
+    if (!btn || !sel || !msg) return;
     btn.addEventListener('click', async function () {
       var template = sel.value;
+      if (!template) {
+        msg.textContent = '请先选择要重新生成的模板（会议/课程/访谈/播客/短视频）。';
+        return;
+      }
       /* T4.57：站内确认弹窗（共享 confirm.js）——焦点落「取消」，Esc/遮罩=取消 */
       if (!(await confirmDialog({
         title: '重新生成确认',
@@ -1991,7 +2008,7 @@ html[data-theme="app"] .mn-v7-scene-msg { margin: 10px 0 0; font-size: 12px; }
         : '<p>' + escapeHtml(detail) + '</p>';
       secs.push({ title: title, plain: detail, html: html });
     });
-    var defs = SCENE_SECTIONS[data.scene];
+    var defs = data.template === 'content' ? null : SCENE_SECTIONS[data.scene];
     var out = data.scene_output;
     if (defs && out && typeof out === 'object' && !Array.isArray(out)) {
       defs.forEach(function (def) {
@@ -2195,7 +2212,7 @@ html[data-theme="app"] .mn-v7-scene-msg { margin: 10px 0 0; font-size: 12px; }
   function openMoreSheet(key) {
     var sheet = document.getElementById('moreSheet');
     if (!sheet) return;
-    var titles = { export: '导出', share: '分享', meta: '标签与收藏', restructure: '按模板重新生成', quiz: '自测题', cost: '模型与费用', facts: '转写口径', delete: '删除任务' };
+    var titles = { export: '导出', share: '分享', meta: '标签与收藏', restructure: '选择模板重新生成', quiz: '自测题', cost: '模型与费用', facts: '转写口径', delete: '删除任务' };
     var title = document.getElementById('moreSheetTitle');
     if (title) title.textContent = titles[key] || '更多';
     sheet.querySelectorAll('.mn-v7-sheet-pane').forEach(function (p) {
@@ -2247,6 +2264,11 @@ html[data-theme="app"] .mn-v7-scene-msg { margin: 10px 0 0; font-size: 12px; }
   }
 
   function bindV7(data) {
+    /* P6 内容优先：独立可见入口 → 打开「更多」弹层里的 restructure 面板（复用原接口与二次确认） */
+    var restructureEntry = document.getElementById('restructureEntryBtn');
+    if (restructureEntry) {
+      restructureEntry.addEventListener('click', function () { openMoreSheet('restructure'); });
+    }
     var moreBtn = document.getElementById('moreBtn');
     var moreMenu = document.getElementById('moreMenu');
     if (moreBtn && moreMenu) {

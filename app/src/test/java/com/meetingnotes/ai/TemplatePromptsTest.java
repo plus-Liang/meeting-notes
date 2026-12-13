@@ -3,9 +3,11 @@ package com.meetingnotes.ai;
 import org.junit.jupiter.api.Test;
 
 import java.util.HashSet;
+import java.util.List;
 import java.util.Set;
 
 import static org.junit.jupiter.api.Assertions.assertEquals;
+import static org.junit.jupiter.api.Assertions.assertFalse;
 import static org.junit.jupiter.api.Assertions.assertNotEquals;
 import static org.junit.jupiter.api.Assertions.assertTrue;
 
@@ -47,12 +49,14 @@ class TemplatePromptsTest {
     }
 
     @Test
-    void fiveTemplatesAreMutuallyDifferent() {
+    void allSupportedTemplatesAreMutuallyDifferent() {
         Set<String> prompts = new HashSet<>();
         for (String template : TemplatePrompts.SUPPORTED) {
             prompts.add(StructuringPrompt.build(TRANSCRIPT, "", template));
         }
-        assertEquals(5, prompts.size(), "5 模板提示词必须互不相同，实际 " + prompts.size());
+        assertEquals(TemplatePrompts.SUPPORTED.size(), prompts.size(),
+                "每个模板提示词必须互不相同，实际 " + prompts.size());
+        assertEquals(6, TemplatePrompts.SUPPORTED.size(), "content + 5 个场景模板");
     }
 
     @Test
@@ -93,6 +97,33 @@ class TemplatePromptsTest {
             assertTrue(prompt.contains("要点必须来自 transcript"),
                     template + " 要点反编造口径必须保留");
         }
+    }
+
+    @Test
+    void contentTemplateIsSceneNeutralAndKeepsTightenedBudgets() {
+        // 用不含场景词的素材断言**提示词本身**中性（transcript 会原样追加在末尾）
+        String neutralTranscript = "张三：材料下周三前整理完。李四：预算需要复核。";
+        String prompt = StructuringPrompt.build(neutralTranscript, "", TemplatePrompts.CONTENT);
+        assertTrue(prompt.contains("你是内容整理助手"), "content 角色行必须是内容整理助手");
+        assertTrue(prompt.contains("不超过 120 字"), "summary 一句核心结论 ≤120 字口径必须保留");
+        assertTrue(prompt.contains("只写一句核心结论"), "summary 一句核心结论口径必须保留");
+        for (String sceneWord : List.of("会议", "课程", "访谈", "播客", "短视频")) {
+            assertFalse(prompt.contains(sceneWord), "content 提示词不得出现场景词「" + sceneWord + "」：" + prompt);
+        }
+        assertTrue(prompt.contains("3~6 条") && prompt.contains("最多 6 条"),
+                "keypoints 沿用刚收紧的 3~6 条口径");
+        assertTrue(prompt.endsWith(neutralTranscript), "transcript 仍原样在末尾注入");
+    }
+
+    @Test
+    void defaultsSplitNewTaskContentFromLegacyMeetingFallback() {
+        // P6 内容优先：新任务默认 content；旧任务/查不到模板行仍回落 meeting（不改老行为）
+        assertEquals("content", TemplatePrompts.DEFAULT_TEMPLATE);
+        assertEquals("meeting", TemplatePrompts.LEGACY_TEMPLATE);
+        assertTrue(TemplatePrompts.SUPPORTED.contains("content"));
+        assertTrue(TemplatePrompts.RESTRUCTURE_SUPPORTED.contains("meeting"));
+        assertFalse(TemplatePrompts.RESTRUCTURE_SUPPORTED.contains("content"),
+                "content 只用于首次生成，重新生成不接受");
     }
 
     @Test

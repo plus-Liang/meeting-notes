@@ -24,8 +24,8 @@ import java.util.Map;
  * T4.17/D-109 第 13 键）：LLM 输出缺失/形状不合法或历史任务为 null（与「未生成」同语义，
  * 不影响 summary/keywords/todos）；{@code transcript_punctuated} 为 AI 加标点转写全文（T4.18 第 14 键）：
  * 仅 CLOUD 档可用且未超长/未失败时非 null，否则 null（前端回退原始 transcript，任务不受影响）；
- * {@code template} 为摘要模板（T3.9）：新任务恒非空（meeting/course/interview/podcast/shortvideo 之一），
- * T3.9 之前的旧任务为 null；{@code segments} 为句子级时间戳（T4.35a 第 15 键，元素 start/end 秒 + text）：
+ * {@code template} 为摘要模板（T3.9 → P6）：新任务默认 {@code content}（内容总结），
+ * 也可为 meeting/course/interview/podcast/shortvideo（显式选择或之后重新生成）；T3.9 之前的旧任务为 null；{@code segments} 为句子级时间戳（T4.35a 第 15 键，元素 start/end 秒 + text）：
  * 新音频任务非空数组（空音频是 []，有响应无内容；旧任务无该列 → null，不是 []）；
  * P6-DETAIL 起元素**只增** {@code speaker}/{@code line}：音频任务保持 null（库里没有这两列，不猜也不从
  * speaker_map 反填），PASTE 任务库列为 null/空且 transcript 非空时由 {@code TranscriptSegmenter}
