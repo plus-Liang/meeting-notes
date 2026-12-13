@@ -39,6 +39,8 @@ public class StructuringService {
     private static final Logger log = LoggerFactory.getLogger(StructuringService.class);
     static final int MAX_SUMMARY_CHARS = 200;
     static final int MAX_KEYWORDS = 10;
+    /** P6 卡片 AI 标题上限（≤30 字；超长硬截，卡片样式自己再省略）。 */
+    static final int MAX_AI_TITLE_CHARS = 30;
     private static final int RAW_TRACE_CHARS = 200;
     /** T4.37a：异步链路按 taskId 解析归属（worker 线程无 UserContext ThreadLocal，卡面第 7 条）。 */
     private static final String RESOLVE_USER_SQL = "SELECT user_id FROM task WHERE id = ?";
@@ -272,11 +274,78 @@ public class StructuringService {
             jdbc.update("UPDATE task_result SET scene_output = ?::jsonb WHERE task_id = ?",
                     result.sceneOutput() == null ? null : toJson(result.sceneOutput()), taskId);
         }
+        // P6 卡片：AI 标题只写一次（判空条件在 UPDATE 的 WHERE 里——重跑/重生成不覆盖首值）。
+        String aiTitle = aiTitleOf(result);
+        if (aiTitle != null) {
+            writeAiTitleOnce(taskId, aiTitle);
+        }
+        // P6 卡片：结构化成功/重跑属于「任务内容变化」→ 刷新 task.updated_at（V1 已有列，不新增）。
+        touchTask(taskId);
         log.info("结构化已落库（ai_tier={}，template={}，summary {} 字，keywords {} 个，todos {} 条，keypoints {}，scene_output {}）",
                 result.aiTier().name(), template, result.summary().length(), result.keywords().size(),
                 result.todos().size(), result.keypoints() == null ? "未生成" : result.keypoints().size() + " 条",
                 result.sceneOutput() == null ? "未生成" : "已生成");
     }
+    /**
+     * P6 卡片：AI 标题只写一次——{@code ai_title} 为空（NULL/空串）才写；已有值一律保留（重跑/重生成不覆盖首值）。
+     * 判空条件放进 UPDATE 的 WHERE（并发首写时后到者受影响行数为 0，不会覆盖先写值）；
+     * 返回影响行数（0 = 已有值/行不存在）。
+     */
+    int writeAiTitleOnce(long taskId, String aiTitle) {
+        if (aiTitle == null) {
+            return 0;
+        }
+        return jdbc.update(
+                "UPDATE task_result SET ai_title = ? WHERE task_id = ? AND (ai_title IS NULL OR ai_title = '')",
+                aiTitle, taskId);
+    }
+
+    /** P6 卡片：内容变化时刷新任务行 updated_at（与状态变化/重命名同一列，供卡片「更新于」）。 */
+    void touchTask(long taskId) {
+        jdbc.update("UPDATE task SET updated_at = now() WHERE id = ?", taskId);
+    }
+
+    /** P6 卡片 AI 标题：keypoints 首条有效 title 优先；否则 summary 第一分句。统一 ≤30 字，空 → null（不落库）。 */
+    static String aiTitleOf(StructuringResult result) {
+        if (result == null) {
+            return null;
+        }
+        if (result.keypoints() != null) {
+            for (StructuringResult.KeyPoint keypoint : result.keypoints()) {
+                if (keypoint != null && keypoint.title() != null && !keypoint.title().isBlank()) {
+                    return clipAiTitle(keypoint.title());
+                }
+            }
+        }
+        return clipAiTitle(firstSentence(result.summary()));
+    }
+
+    /** summary 第一分句：句末标点或换行处截断（不含标点）；无句界取全文。 */
+    private static String firstSentence(String summary) {
+        if (summary == null) {
+            return null;
+        }
+        String text = summary.strip();
+        for (int i = 0; i < text.length(); i++) {
+            if ("。！？!?；;\n".indexOf(text.charAt(i)) >= 0) {
+                return text.substring(0, i);
+            }
+        }
+        return text;
+    }
+
+    /** AI 标题统一裁剪：strip 后空 → null；超 {@link #MAX_AI_TITLE_CHARS} 字硬截（不补省略号）。 */
+    private static String clipAiTitle(String raw) {
+        if (raw == null) {
+            return null;
+        }
+        String text = raw.strip();
+        if (text.isEmpty()) {
+            return null;
+        }
+        return text.length() <= MAX_AI_TITLE_CHARS ? text : text.substring(0, MAX_AI_TITLE_CHARS);
+    }
+
     private String toJson(Object value) {
         try { return mapper.writeValueAsString(value); } catch (Exception e) { return "[]"; }
     }

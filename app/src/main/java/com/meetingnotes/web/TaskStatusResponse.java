@@ -66,6 +66,11 @@ import java.util.Map;
  * <p><b>P5-C6（末尾只增 1 键 = 34 键）</b>：{@code agent_candidates} 为 B 回传的候选行动项数组
  * （元素 agent_item_id/who/what/when/source_turn/source_task_id/confidence）；无候选为 null（不是空数组），
  * 只返回本人的任务（SQL 已带 user_id）。候选**不会自动变待办**，需用户在详情页勾选后写回。
+ *
+ * <p><b>P6 卡片（末尾只增 2 键 = 35 键）</b>：{@code ai_title} 为结构化首次成功时写入的 AI 标题
+ * （≤30 字，keypoints[0].title 优先，否则 summary 第一分句；只写一次，重跑不覆盖；旧任务为 null），
+ * {@code updated_at} 为任务内容/状态最后更新时间（卡片「更新于」；用户重命名/状态变化/结构化都会刷新）。
+ * 两键只增在末尾，旧键语义与顺序不变；列表接口同名只增字段，列表仍不返回 transcript。
  */
 public record TaskStatusResponse(
         long taskId,
@@ -100,7 +105,9 @@ public record TaskStatusResponse(
         JsonNode quiz,
         String scene,
         Double sceneConfidence,
-        JsonNode agentCandidates) {
+        JsonNode agentCandidates,
+        String aiTitle,
+        OffsetDateTime updatedAt) {
 
     /**
      * 句子/行级片段元素（T4.35a 三键 + P6-DETAIL 只增两键，键序 start/end/text/speaker/line）：

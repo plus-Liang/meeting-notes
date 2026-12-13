@@ -28,6 +28,7 @@ public class TaskStatusAssembler {
                        r.summary, r.keywords, r.ai_tier, r.todos, r.keypoints,
                        r.scene_output::text AS scene_output, r.quiz::text AS quiz,
                        r.agent_candidates AS agent_candidates,
+                       r.ai_title, t.updated_at,
                        CASE WHEN t.status = 'DONE' THEN r.transcript_punctuated END AS transcript_punctuated,
                        r.template,
                        CASE WHEN t.status = 'DONE' THEN r.segments::text END AS segments,
@@ -137,7 +138,9 @@ public class TaskStatusAssembler {
                             jsonOrNull(rs.getString("scene_output")), jsonOrNull(rs.getString("quiz")),
                             rs.getString("scene"), doubleOrNull(rs.getBigDecimal("scene_confidence")),
                             com.meetingnotes.web.internal.AgentCandidateSupport.candidatesForDetail(
-                                    rs.getString("agent_candidates"), mapper));
+                                    rs.getString("agent_candidates"), mapper),
+                            rs.getString("ai_title"),
+                            rs.getObject("updated_at", OffsetDateTime.class));
                 },
                 id, userId);
         if (resp == null) {

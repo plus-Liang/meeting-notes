@@ -67,6 +67,8 @@ class TaskRenameServiceTest {
         assertTrue(sql.getValue().contains("WHERE id = ? AND user_id = ?"), "归属过滤在 UPDATE 内");
         assertTrue(!sql.getValue().toUpperCase().contains("SOURCE_URI"),
                 "不动 source_uri（原文件名与溯源不改）：" + sql.getValue());
+        assertTrue(!sql.getValue().toUpperCase().contains("AI_TITLE"),
+                "不动 ai_title（P6 卡片：AI 标题只写一次，与用户重命名互不覆写；展示优先级在 UI）");
     }
 
     @Test

@@ -29,6 +29,7 @@ import java.util.List;
 
 import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.junit.jupiter.api.Assertions.assertFalse;
+import static org.junit.jupiter.api.Assertions.assertNull;
 import static org.junit.jupiter.api.Assertions.assertTrue;
 import static org.mockito.ArgumentMatchers.any;
 import static org.mockito.ArgumentMatchers.anyString;
@@ -497,13 +498,23 @@ class StructuringServiceTest {
 
         ArgumentCaptor<String> sql = ArgumentCaptor.forClass(String.class);
         ArgumentCaptor<Object[]> args = ArgumentCaptor.forClass(Object[].class);
-        verify(jdbc).update(sql.capture(), args.capture());
-        assertTrue(sql.getValue().contains("summary") && sql.getValue().contains("ai_tier")
-                        && sql.getValue().contains("keypoints") && sql.getValue().contains("template = ?"),
-                "persist 更新 summary/keywords/todos/keypoints/ai_tier/template：" + sql.getValue());
+        // P6 卡片后 persist 追加了 ai_title / task.updated_at 两条独立 UPDATE → 捕获全部后挑主 UPDATE（含 ai_tier）
+        verify(jdbc, org.mockito.Mockito.atLeastOnce()).update(sql.capture(), args.capture());
+        String mainSql = null;
+        Object[] mainArgs = null;
+        for (int i = 0; i < sql.getAllValues().size(); i++) {
+            if (sql.getAllValues().get(i).contains("ai_tier")) {
+                mainSql = sql.getAllValues().get(i);
+                mainArgs = args.getAllValues().get(i);
+            }
+        }
+        assertTrue(mainSql != null, "persist 主 UPDATE 必须存在");
+        assertTrue(mainSql.contains("summary") && mainSql.contains("ai_tier")
+                        && mainSql.contains("keypoints") && mainSql.contains("template = ?"),
+                "persist 更新 summary/keywords/todos/keypoints/ai_tier/template：" + mainSql);
         // T3.9 坑 3 的不变量在 T4.26 后仍成立：worker 路径写回读到的同一个值（templateOf 的 COALESCE 兜底，
         // 旧任务无行 → meeting），**永不写 NULL**；重跑路径写的是调用方已校验的显式值（见 explicitTemplate 用例）
-        assertEquals("meeting", args.getValue()[5], "worker 路径 template 原样写回，不得为 null 或漂移");
+        assertEquals("meeting", mainArgs[5], "worker 路径 template 原样写回，不得为 null 或漂移");
     }
 
     // ---- T3.8 测试补强：畸形 JSON 矩阵 + LOCAL 异常降级 ----
@@ -742,9 +753,17 @@ class StructuringServiceTest {
         // persist 落新结果 + template（第 6 个绑定参数）
         ArgumentCaptor<String> sql = ArgumentCaptor.forClass(String.class);
         ArgumentCaptor<Object[]> args = ArgumentCaptor.forClass(Object[].class);
-        verify(jdbc).update(sql.capture(), args.capture());
-        assertTrue(sql.getValue().contains("template = ?"), "persist 必须写 template 列");
-        assertEquals("course", args.getValue()[5], "template 是第 6 个绑定参数");
+        verify(jdbc, org.mockito.Mockito.atLeastOnce()).update(sql.capture(), args.capture());
+        String mainSql = null;
+        Object[] mainArgs = null;
+        for (int i = 0; i < sql.getAllValues().size(); i++) {
+            if (sql.getAllValues().get(i).contains("ai_tier")) {
+                mainSql = sql.getAllValues().get(i);
+                mainArgs = args.getAllValues().get(i);
+            }
+        }
+        assertTrue(mainSql != null && mainSql.contains("template = ?"), "persist 必须写 template 列");
+        assertEquals("course", mainArgs[5], "template 是第 6 个绑定参数");
     }
 
     /* ---- T4.115/C8：超长稿分段摘要 ---- */
@@ -955,5 +974,40 @@ class StructuringServiceTest {
         row.put("asr_model", "local/faster-whisper-small");
         row.put("llm_model", llmModel);
         when(jdbc.queryForList(TaskRuntimeModels.SELECT_TASK_MODELS, taskId)).thenReturn(List.of(row));
+    }
+
+    /* ===== P6 卡片：AI 标题（keypoints[0].title 优先，否则 summary 第一分句；≤30 字） ===== */
+
+    private static StructuringResult resultWith(String summary, List<StructuringResult.KeyPoint> keypoints) {
+        return new StructuringResult(summary, List.of(), List.of(), keypoints, null, AiTier.CLOUD);
+    }
+
+    @Test
+    void aiTitlePrefersFirstKeypointTitleAndCapsAtThirtyChars() {
+        assertEquals("材料整理", StructuringService.aiTitleOf(
+                resultWith("摘要第一句。第二句。", List.of(new StructuringResult.KeyPoint("材料整理", "细节")))));
+        String longTitle = "标".repeat(40);
+        assertEquals(longTitle.substring(0, 30), StructuringService.aiTitleOf(
+                resultWith("摘要第一句。", List.of(new StructuringResult.KeyPoint(longTitle, "细节")))),
+                "keypoint 标题超 30 字硬截，不补省略号");
+    }
+
+    @Test
+    void aiTitleFallsBackToFirstSummarySentence() {
+        assertEquals("会议讨论了材料整理", StructuringService.aiTitleOf(
+                resultWith("会议讨论了材料整理。随后确认下周三截止。", null)), "无 keypoints → summary 第一分句");
+        assertEquals("会议讨论了材料整理", StructuringService.aiTitleOf(
+                resultWith("会议讨论了材料整理。", List.of())), "空 keypoints 列表同样回退 summary");
+        assertEquals("没有句界的一段摘要", StructuringService.aiTitleOf(
+                resultWith("没有句界的一段摘要", null)), "无句界取全文");
+        assertEquals("换行也算分句", StructuringService.aiTitleOf(
+                resultWith("换行也算分句\n第二行", null)), "换行 = 句界");
+    }
+
+    @Test
+    void aiTitleIsNullWhenNothingUsable() {
+        assertNull(StructuringService.aiTitleOf(null), "无结果 → null（不落库）");
+        assertNull(StructuringService.aiTitleOf(resultWith("   ", null)), "空白 summary → null");
+        assertNull(StructuringService.aiTitleOf(resultWith("。开头就是标点", null)), "首分句为空 → null（不写空串）");
     }
 }

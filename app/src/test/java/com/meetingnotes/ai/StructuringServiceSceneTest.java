@@ -110,11 +110,11 @@ class StructuringServiceSceneTest {
         return new ChatResponse(List.of(generation));
     }
 
-    /** 抓两次 update：主结构化 + scene_output；返回 scene_output JSON 原文（没有则 null）。 */
+    /** 抓 update：主结构化 + scene_output（P6 卡片后还多了 ai_title / task.updated_at 两条，按 SQL 过滤）。 */
     private String sceneOutputJson() {
         ArgumentCaptor<String> sql = ArgumentCaptor.forClass(String.class);
         ArgumentCaptor<Object[]> args = ArgumentCaptor.forClass(Object[].class);
-        verify(jdbc, times(2)).update(sql.capture(), args.capture());
+        verify(jdbc, org.mockito.Mockito.atLeastOnce()).update(sql.capture(), args.capture());
         List<String> statements = sql.getAllValues();
         for (int i = 0; i < statements.size(); i++) {
             if (statements.get(i).contains("SET scene_output")) {
@@ -128,8 +128,14 @@ class StructuringServiceSceneTest {
     private String mainArg(int argIndex) {
         ArgumentCaptor<String> sql = ArgumentCaptor.forClass(String.class);
         ArgumentCaptor<Object[]> args = ArgumentCaptor.forClass(Object[].class);
-        verify(jdbc, times(2)).update(sql.capture(), args.capture());
-        return String.valueOf(args.getAllValues().get(0)[argIndex]);
+        verify(jdbc, org.mockito.Mockito.atLeastOnce()).update(sql.capture(), args.capture());
+        List<String> statements = sql.getAllValues();
+        for (int i = 0; i < statements.size(); i++) {
+            if (statements.get(i).contains("ai_tier")) {
+                return String.valueOf(args.getAllValues().get(i)[argIndex]);
+            }
+        }
+        throw new AssertionError("persist 主 UPDATE 不存在");
     }
 
     @Test
@@ -266,9 +272,14 @@ class StructuringServiceSceneTest {
 
         ArgumentCaptor<String> sql = ArgumentCaptor.forClass(String.class);
         ArgumentCaptor<Object[]> args = ArgumentCaptor.forClass(Object[].class);
-        verify(jdbc, times(1)).update(sql.capture(), args.capture());
-        assertFalse(sql.getValue().contains("SET scene_output"), "content 首次不得写 scene_output");
-        assertEquals("content", args.getValue()[5], "落库模板仍是 content");
+        verify(jdbc, org.mockito.Mockito.atLeastOnce()).update(sql.capture(), args.capture());
+        int mainIdx = -1;
+        for (int i = 0; i < sql.getAllValues().size(); i++) {
+            if (sql.getAllValues().get(i).contains("ai_tier")) { mainIdx = i; }
+        }
+        assertTrue(mainIdx >= 0, "persist 主 UPDATE 必须存在");
+        assertFalse(sql.getAllValues().get(mainIdx).contains("SET scene_output"), "content 首次不得写 scene_output");
+        assertEquals("content", args.getAllValues().get(mainIdx)[5], "落库模板仍是 content");
     }
 
     @Test

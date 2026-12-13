@@ -115,9 +115,8 @@
     return hit ? hit.name : null;
   }
 
-  /* T4.41：台账行 = 编号 / 文件名+模板·标签 / 时长 / 提交时间 / 状态圆点 / 详情（原字段口径不变） */
-  var TEMPLATE_SHORT = { content: '内容总结', meeting: '会议', course: '课程', interview: '访谈', podcast: '播客', shortvideo: '短视频' };
-
+  /* P6 卡片：台账行 = 勾选 / 标题（引号）+ 状态 / 关键词前 3 个 / 摘要 / 更新于 / ⋮（详情·重命名）
+     数据字段全部保留（勾选、状态、关键词、摘要、updated_at、详情/重命名事件），只是重排展示。 */
   function stDotClass(status) {
     if (status === 'DONE') return 'dot-ok';
     if (status === 'DEAD' || status === 'RETRYING') return 'dot-bad';
@@ -125,30 +124,19 @@
     return 'dot-go';
   }
 
+  /* P6 卡片：标签只显示 AI keywords 前 3 个——不再显示 template / labels / +N
+     （template/labels 数据仍在，供筛选与详情使用，前端不再渲染到卡片上） */
   function identityHtml(item) {
-    var html = '';
-    if (item.template && TEMPLATE_SHORT[item.template]) {
-      html += '<span class="badge tpl">' + TEMPLATE_SHORT[item.template] + '</span>';
-    }
-    if (item.labels && item.labels.length) {
-      html += item.labels.map(function (l) {
-        return '<span class="chip plain">' + escapeHtml(l) + '</span>';
-      }).join('');
-    }
-    if (item.keywords && item.keywords.length) {
-      html += item.keywords.slice(0, 3).map(function (k) {
-        return '<span class="chip plain kchip">' + escapeHtml(k) + '</span>';
-      }).join('');
-      if (item.keywords.length > 3) {
-        html += ' <span class="chip plain kchip">+' + (item.keywords.length - 3) + '</span>';
-      }
-    }
-    return html;
+    if (!item.keywords || !item.keywords.length) return '';
+    return item.keywords.slice(0, 3).map(function (k) {
+      return '<span class="chip plain kchip">' + escapeHtml(k) + '</span>';
+    }).join('');
   }
 
+  /* P6 卡片：摘要前加「摘要：」；仍用 summary_head（后端 40 字截断），空摘要不出行 */
   function summaryHtml(item) {
     return item.summary_head
-      ? '<span class="task-summary">' + escapeHtml(item.summary_head) + '…</span>'
+      ? '<span class="task-summary">摘要：' + escapeHtml(item.summary_head) + '…</span>'
       : '';
   }
 
@@ -230,9 +218,9 @@
     });
   }
 
-  /* ===== T4.43：展示名规则 = display_name || 清洗文件名 =====
+  /* ===== T4.43：展示名规则 = display_name || ai_title || 清洗文件名 =====
      清洗 = 去常见音视频/字幕扩展名、>60 字截断加省略号；纯 uuid/hash 名不特殊处理（由用户重命名解决）。
-     原文件名与溯源不动（display_name 是 task 表独立展示列，V9）。 */
+     原文件名与溯源不动（display_name 是 task 表独立展示列，V9；ai_title 是 V29 只写一次的 AI 标题）。 */
   var MEDIA_EXT_RE = /\.(mp3|wav|m4a|m4v|aac|ogg|oga|opus|flac|webm|mp4|mov|mkv|avi|wmv|amr|wma|3gp|srt|ass|ssa|txt|md)(\.(tmp|part|temp))?$/i;
   function cleanFileName(raw) {
     if (!raw) return '';
@@ -240,17 +228,40 @@
     return n.length > 60 ? n.slice(0, 60) + '…' : n;
   }
   function displayTitle(item) {
-    return item.display_name || cleanFileName(item.original_name) || localName(item.id) || ('任务 ' + item.id);
+    return item.display_name || item.ai_title || cleanFileName(item.original_name)
+      || localName(item.id) || ('任务 ' + item.id);
+  }
+  /* P6 卡片：可见标题统一加中文引号（只加引号，不硬加模板后缀） */
+  function quotedTitle(name) {
+    return '“' + name + '”';
   }
 
-  function fmtClockShort(iso) {
-    if (!iso) return '—';
-    try {
-      var d = new Date(iso);
-      if (isNaN(d.getTime())) return '—';
-      var p = function (n) { return n < 10 ? '0' + n : String(n); };
-      return p(d.getMonth() + 1) + '-' + p(d.getDate()) + ' ' + p(d.getHours()) + ':' + p(d.getMinutes());
-    } catch (e) { return '—'; }
+  /* P6 卡片：「更新于 夜间 10:42」——从 updated_at 算相对时间；缺失/非法 → 「更新于 —」。
+     今天省略日期只给「时段 + 12 小时制时间」；昨天 / 本周加前缀；更早给 MM-DD。 */
+  function hourPeriod(h) {
+    if (h < 6) return '凌晨';
+    if (h < 9) return '早上';
+    if (h < 12) return '上午';
+    if (h < 13) return '中午';
+    if (h < 18) return '下午';
+    if (h < 23) return '夜间';
+    return '深夜';
+  }
+  function fmtTime12(d) {
+    var h = d.getHours() % 12;
+    if (h === 0) h = 12;
+    return h + ':' + pad2(d.getMinutes());
+  }
+  function fmtUpdated(iso) {
+    if (!iso) return '更新于 —';
+    var d = new Date(iso);
+    if (isNaN(d.getTime())) return '更新于 —';
+    var diff = Math.round((dayStart(new Date()) - dayStart(d)) / 86400000);
+    var clock = hourPeriod(d.getHours()) + ' ' + fmtTime12(d);
+    if (diff <= 0) return '更新于 ' + clock;
+    if (diff === 1) return '更新于 昨天 ' + clock;
+    if (diff < 7) return '更新于 周' + '日一二三四五六'.charAt(d.getDay()) + ' ' + clock;
+    return '更新于 ' + pad2(d.getMonth() + 1) + '-' + pad2(d.getDate()) + ' ' + clock;
   }
 
   function renderFilterBar() {
@@ -387,24 +398,30 @@
     return getJson(url);
   }
 
-  /* P6 UI S4a：行 → 行卡片。数据字段仍与原 7 列网格一一对应（勾选 / 编号 / 名称 / 时长 / 时间 / 状态 / 操作），
-     只重排展示位置；.task-row[data-id] / .task-name / .task-title / .row-check / .task-side 等 JS 钩子类一律保留。 */
+  /* P6 卡片：标题加引号；右侧「详情/重命名」收进 ⋮ 菜单（保留原链接/事件），回收站行仍是恢复/彻底删除。 */
   function rowHtml(item) {
     var name = displayTitle(item);
-    /* T4.29：星标 + 标签 chips（favorite/labels 为列表接口只增字段） */
+    var shownName = quotedTitle(name);
+    /* T4.29：星标（favorite 为列表接口只增字段）；chips 只显示 keywords 前 3（不再有 template/labels/+N） */
     var star = item.favorite ? '<span class="fav-star" title="已收藏">★</span>' : '';
     var checkbox = '<span class="row-check-cell"><input type="checkbox" class="row-check" data-id="' + item.id + '"' +
       ((state.selectAll ? !state.excluded[item.id] : !!state.checked[item.id]) ? ' checked' : '') +
       ' aria-label="选择任务 #' + item.id + '"></span>'; /* T4.56：全选态勾选框反映操作集合（未排除=勾上）；勾选不再限于 DEAD */
     /* T4.97/C2：回收站行——标题纯文本（详情接口 404，不给详情链接）；task-side 换恢复/彻底删除 */
-    var titleHtml = state.trash ? '<span class="task-title" data-task-id="' + item.id + '">' + escapeHtml(name) + '</span>'
+    var titleHtml = state.trash ? '<span class="task-title" data-task-id="' + item.id + '">' + escapeHtml(shownName) + '</span>'
       : '<span class="task-title"><a href="task.html?id=' + item.id + '" class="task-detail-link" data-task-id="' + item.id +
-        '" data-task-name="' + escapeHtml(name).replace(/"/g, '&quot;') + '" aria-label="查看任务 #' + item.id + ' 详情">' + escapeHtml(name) + '</a></span>';
+        '" data-task-name="' + escapeAttr(name) + '" aria-label="查看任务 #' + item.id + ' 详情">' + escapeHtml(shownName) + '</a></span>';
     var sideHtml = state.trash
       ? '<button type="button" class="linkish js-trash-restore" data-id="' + item.id + '" aria-label="恢复任务 #' + item.id + '">恢复</button>' +
         '<button type="button" class="linkish js-trash-purge" data-id="' + item.id + '" aria-label="彻底删除任务 #' + item.id + '">彻底删除</button>'
-      : '<a href="task.html?id=' + item.id + '" class="task-detail-link" data-task-id="' + item.id + '" data-task-name="' + escapeHtml(name).replace(/"/g, '&quot;') +
-        '" aria-label="查看任务 #' + item.id + ' 详情">详情</a><button type="button" class="linkish js-rename" data-rename-id="' + item.id + '" aria-label="重命名任务 #' + item.id + '">重命名</button>';
+      : '<span class="row-menu-wrap">' +
+        '<button type="button" class="row-menu-btn js-row-menu" data-menu-id="' + item.id + '"' +
+        ' aria-haspopup="true" aria-expanded="false" aria-label="任务 #' + item.id + ' 更多操作">⋮</button>' +
+        '<span class="row-menu" hidden>' +
+        '<a href="task.html?id=' + item.id + '" class="task-detail-link" data-task-id="' + item.id + '" data-task-name="' + escapeAttr(name) +
+        '" aria-label="查看任务 #' + item.id + ' 详情">详情</a>' +
+        '<button type="button" class="linkish js-rename" data-rename-id="' + item.id + '" aria-label="重命名任务 #' + item.id + '">重命名</button>' +
+        '</span></span>';
     var subHtml = identityHtml(item);
     /* T4.97/C2 回收站说明行（days_left 缺失不夸口） */
     var trashNote = state.trash ? (typeof item.days_left !== 'number' ? '<span class="trash-note">回收站内</span>'
@@ -416,9 +433,7 @@
       (subHtml ? '<div class="task-sub">' + subHtml + '</div>' : '') +
       summaryHtml(item) + failureReasonHtml(item) + trashNote +
       '<div class="task-meta">' +
-      '<span class="task-no">#' + item.id + '</span>' +
-      '<span class="cell-num cell-dur">' + fmtDuration(item.duration_sec) + '</span>' +
-      '<span class="cell-num cell-time">' + fmtClockShort(item.created_at) + '</span>' +
+      '<span class="task-updated">' + fmtUpdated(item.updated_at) + '</span>' +
       '</div></div>' +
       '<span class="task-side">' + sideHtml + '</span></article>';
   }
@@ -783,7 +798,28 @@
     var btn = e.target.closest('.js-rename');
     if (!btn) return;
     e.preventDefault();
+    closeRowMenus();
     startRowRename(Number(btn.getAttribute('data-rename-id')));
+  });
+
+  /* P6 卡片：⋮ 菜单（详情/重命名收进菜单；事件委托，一次只开一个） */
+  function closeRowMenus() {
+    listEl.querySelectorAll('.row-menu-wrap .row-menu').forEach(function (menu) {
+      menu.hidden = true;
+      var btn = menu.parentNode.querySelector('.js-row-menu');
+      if (btn) btn.setAttribute('aria-expanded', 'false');
+    });
+  }
+  listEl.addEventListener('click', function (e) {
+    var btn = e.target.closest('.js-row-menu');
+    if (!btn) return;
+    e.preventDefault();
+    var menu = btn.parentNode.querySelector('.row-menu');
+    if (!menu) return;
+    var willOpen = menu.hidden;
+    closeRowMenus();
+    menu.hidden = !willOpen;
+    btn.setAttribute('aria-expanded', String(willOpen));
   });
 
   /* ===== T4.42：筛选条事件（时间范围 / 状态 / 收藏 / 标签多选弹层） ===== */
@@ -846,12 +882,13 @@
     loadFirst(false);
   });
 
-  /* 点弹层外关闭 */
+  /* 点弹层外关闭（标签下拉 / ⋮ 菜单同口径） */
   document.addEventListener('click', function (e) {
     if (!e.target.closest || !e.target.closest('.label-multi')) closeLabelPop();
+    if (!e.target.closest || !e.target.closest('.row-menu-wrap')) closeRowMenus();
   });
   document.addEventListener('keydown', function (e) {
-    if (e.key === 'Escape') closeLabelPop();
+    if (e.key === 'Escape') { closeLabelPop(); closeRowMenus(); }
   });
 
   /* 已选胶囊：单个移除（dataset 读 kind/value，无分隔符歧义）/ 清除筛选（事件委托，胶囊随筛选重建） */
