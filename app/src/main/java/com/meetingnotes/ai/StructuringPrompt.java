@@ -8,8 +8,8 @@ import com.meetingnotes.scene.SceneOutputSchema;
  * <p>合并的理由（卡 F-7）：① DONE 前最坏等待 2×120s → 120s；② transcript 只交一次、token 减半
  * （推理模型的思考量随 prompt 涨）；③ 降级语义一致——不会出现"摘要成功、待办失败"的混合态。
  *
- * <p>⑦ 的 JSON 体积预算写进提示词口径：summary ≤200 字、keywords ≤10、todos ≤20 条、keypoints 3~15 条
- * （正文约 1500 tok，8192 里还留 ≈2900 余量给推理链）。
+ * <p>⑦ 的 JSON 体积预算写进提示词口径：summary ≤120 字一句核心结论、keywords ≤10、todos ≤20 条、
+ * keypoints 3~6 条（正文约 1500 tok，8192 里还留 ≈2900 余量给推理链）。
  *
  * <p>T3.6：glossary 术语注入段拼在"要求"之前（{@code glossaryText} 为空串/null 时**逐字节不变**——
  * 空词表不改变任何行为）；JSON 结构约束、字段定义、预算公式一个字不改。
@@ -55,12 +55,13 @@ final class StructuringPrompt {
                 """ + transcript;
     }
 
-    /** 合并提示词里 keypoints 一节的约束（T4.17/D-109，package-private 供单测断言口径）。 */
+    /** 合并提示词里 keypoints 一节的约束（T4.17/D-109，P6 摘要卡收紧条数与长度；package-private 供单测断言口径）。 */
     static String keypointsSection() {
         return """
-                4. keypoints 输出内容要点：3~15 条，条数按内容长度自适应（短内容 3~6 条、长内容最多 15 条），
-                   内容短就少写、宁缺毋滥不要硬凑；每条形如 {"title":"小标题","detail":"说明"}，
-                   title 不超过 20 字，detail 40~120 字；要点必须来自 transcript，优先覆盖议题/结论/关键数据/行动建议，
-                   不得编造；确实提炼不出就输出 {"keypoints":[]}。""";
+                4. keypoints 输出 3~6 条内容要点：短内容 3~4 条、长内容最多 6 条，宁缺毋滥不要硬凑；
+                   每条形如 {"title":"小标题","detail":"说明"}，title 不超过 16 字，用名词短语或结论短句；
+                   detail 60~120 字，先结论后依据，用 2~3 个分句、以“；”分隔（前端按“；”拆成项目符号）；
+                   优先覆盖议题/结论、关键数据、行动建议、待确认或风险；不得写空泛套话、不得编造，
+                   要点必须来自 transcript；确实提炼不出就输出 {"keypoints":[]}。""";
     }
 }

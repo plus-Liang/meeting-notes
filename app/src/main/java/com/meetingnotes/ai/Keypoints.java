@@ -9,14 +9,14 @@ import java.util.List;
  * 音频要点（T4.17 / D-109）：与 summary/keywords/todos 同一次 LLM 调用产出的编号要点
  * （{@code "keypoints": [{"title": "...", "detail": "..."}]}）。
  *
- * <p>口径（提示词约束，代码层只做预算兜底）：条数自适应——短内容 3~6 条、长内容最多
- * {@value #MAX_KEYPOINTS} 条；title ≤20 字；detail 40~120 字；必须来自 transcript、严禁编造；
- * 内容短不要硬凑。**容错不整条降级**（D-109）：keypoints 缺失或形状不合法 → 置 null，
+ * <p>口径（提示词约束，代码层只做预算兜底）：条数自适应——短内容 3~4 条、长内容最多 6 条（P6 摘要卡）；
+ * title ≤16 字；detail 60~120 字；必须来自 transcript、严禁编造；内容短不要硬凑。
+ * **容错不整条降级**（D-109）：keypoints 缺失或形状不合法 → 置 null，
  * 不影响 summary/keywords/todos 落库。
  */
 final class Keypoints {
 
-    /** 代码层硬截断上限（与提示词口径一致：长内容最多 15 条）。 */
+    /** 代码层硬截断上限（提示词已收紧到 3~6 条；保留 15 作旧输出/异常输出的兜底）。 */
     static final int MAX_KEYPOINTS = 15;
 
     private Keypoints() {

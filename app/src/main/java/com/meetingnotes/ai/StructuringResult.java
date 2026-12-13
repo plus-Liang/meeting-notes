@@ -22,7 +22,7 @@ public record StructuringResult(
         JsonNode sceneOutput,
         AiTier aiTier) {
 
-    /** T4.17 要点条目：title ≤20 字 / detail 40~120 字的口径由提示词约束，解析层只做非空与条数截断。 */
+    /** T4.17 要点条目：title ≤16 字 / detail 60~120 字的口径由提示词约束（P6 摘要卡），解析层只做非空与条数截断。 */
     public record KeyPoint(String title, String detail) {
     }
 }
