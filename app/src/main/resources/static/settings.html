@@ -146,6 +146,20 @@ html[data-theme="app"] .settings-card .billing-budget-head { color: var(--ink-2)
 html[data-theme="app"] .settings-card .invite-code { background: var(--surface-2); border-color: var(--line); }
 html[data-theme="app"] .settings-card .billing-invite-result { margin: 0; }
 html[data-theme="app"] .settings-card .billing-budget { margin-top: 4px; }
+/* P6 UI S6：任务明细默认 10 条 + 底部「加载全部 N 条」；按钮只控制渲染条数 */
+html[data-theme="app"] .settings-card .billing-more {
+  display: flex;
+  justify-content: center;
+  padding: 12px 0 2px;
+}
+html[data-theme="app"] .settings-card .billing-more-btn {
+  min-width: 200px;
+  height: 38px;
+}
+html[data-theme="app"] .settings-card .billing-more-btn:focus-visible {
+  outline: 2px solid var(--primary);
+  outline-offset: 2px;
+}
 /* 存储块：label / value 两列行，和卡片里其它数据行同语汇 */
 html[data-theme="app"] #storageBody { display: flex; flex-direction: column; }
 html[data-theme="app"] #storageBody p {

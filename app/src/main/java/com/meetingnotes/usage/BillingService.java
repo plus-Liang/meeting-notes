@@ -60,7 +60,7 @@ public class BillingService {
                 cost(totals.platformCny(), totals.userCny()), status.budget());
     }
 
-    /** {@code GET /api/v1/billing/tasks?limit=N}：本人最近任务账单（调用方已校验 1..50）。 */
+    /** {@code GET /api/v1/billing/tasks?limit=N}：本人最近任务账单（调用方已校验 1..200）。 */
     public TaskPage recentTasks(long userId, int limit) {
         List<TaskItem> items = repository.recentTasks(userId, limit).stream()
                 .map(row -> new TaskItem(row.taskId(), row.name(), row.status(), row.createdAt(),

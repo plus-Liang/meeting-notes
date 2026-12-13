@@ -130,13 +130,26 @@
   .toast.on{opacity:1;transform:translate(-50%,0)}
   .hide{display:none!important}
 
+  /* P6 UI S6：移动端汉堡（≤900 侧栏收起为抽屉） */
+  .nav-toggle{display:none;width:36px;height:36px;flex:0 0 36px;border:1px solid var(--line);border-radius:10px;background:var(--surface);color:var(--ink-2);cursor:pointer;place-items:center;padding:0}
+  .nav-toggle svg{width:18px;height:18px}
+  .nav-toggle:focus-visible{outline:2px solid var(--primary);outline-offset:2px}
+  .nav-backdrop{position:fixed;inset:0;background:rgba(29,27,24,.34);backdrop-filter:blur(2px);opacity:0;pointer-events:none;transition:opacity .2s;z-index:35}
+  .topbar .crumb{min-width:0;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+  .top-actions{flex:0 0 auto}
+  /* 被工作台 iframe 内嵌时不重复渲染导航（避免双导航） */
+  .is-embedded .sidebar,.is-embedded .nav-toggle,.is-embedded .nav-backdrop{display:none!important}
+  @media (prefers-reduced-motion:reduce){
+    .sidebar,.nav-backdrop{transition:none}
+  }
+
   @media (max-width:900px){
-    .sidebar{width:76px;flex-basis:76px;padding:22px 10px}
-    .brand-name,.brand-sub,.nav-label,.nav-item span,.quota,.user-text{display:none}
-    .brand{justify-content:center;padding:0}
-    .nav-item{justify-content:center;padding:12px 0}
-    .nav-item.agent-nav .dot{position:absolute;margin:0 0 16px 18px}
-    .agent-main{padding:18px 20px}
+    .sidebar{position:fixed;left:0;top:0;width:228px;flex-basis:228px;height:100vh;height:100dvh;padding:24px 16px 18px;z-index:40;transform:translateX(-100%);transition:transform .22s ease;box-shadow:var(--shadow);overflow-y:auto}
+    body.nav-open .sidebar{transform:none}
+    body.nav-open .nav-backdrop{opacity:1;pointer-events:auto}
+    body.nav-open{overflow:hidden}
+    .nav-toggle{display:grid}
+    .agent-main{padding:16px 18px}
   }
   @media (max-width:640px){
     .agent-main{padding:14px 12px 14px}
@@ -152,26 +165,36 @@
     .attach{padding:4px 6px;font-size:9.5px}
   }
 </style>
+<script>
+  /* P6 UI S6：Agent 页若被工作台 iframe 内嵌，隐藏侧栏/汉堡，避免双导航 */
+  if (window.self !== window.top) document.documentElement.classList.add('is-embedded');
+</script>
 </head>
 <body>
-<aside class="sidebar">
-  <a class="brand" href="workbench-preview.html" aria-label="返回工作台">
+<aside class="sidebar" id="agentSidebar" aria-label="工作区导航">
+  <a class="brand" href="/" aria-label="返回工作台">
     <div class="brand-mark"><svg viewBox="0 0 24 24" fill="none" stroke="#e6b17b" stroke-width="1.8" stroke-linecap="round"><path d="M4 14v-4M8 18V6M12 15V9M16 19V5M20 13v-2"/></svg></div>
     <div><div class="brand-name">录音纪要</div><div class="brand-sub">Sound Notes</div></div>
   </a>
   <nav class="nav">
     <div class="nav-label">Workspace</div>
-    <a class="nav-item" href="workbench-preview.html"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7"><rect x="3" y="3" width="7" height="7" rx="1.5"/><rect x="14" y="3" width="7" height="7" rx="1.5"/><rect x="3" y="14" width="7" height="7" rx="1.5"/><rect x="14" y="14" width="7" height="7" rx="1.5"/></svg><span>工作台</span></a>
-    <div class="nav-item active agent-nav" aria-current="page"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7"><path d="M12 3l1.7 5.3L19 10l-5.3 1.7L12 17l-1.7-5.3L5 10l5.3-1.7z"/><path d="M19 16l.9 2.1L22 19l-2.1.9L19 22l-.9-2.1L16 19l2.1-.9z"/></svg><span>Agent</span><i class="dot"></i></div>
+    <a class="nav-item" href="/"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7"><rect x="3" y="3" width="7" height="7" rx="1.5"/><rect x="14" y="3" width="7" height="7" rx="1.5"/><rect x="3" y="14" width="7" height="7" rx="1.5"/><rect x="14" y="14" width="7" height="7" rx="1.5"/></svg><span>工作台</span></a>
+    <a class="nav-item" href="/tasks.html"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round"><path d="M9 6h11M9 12h11M9 18h11"/><path d="M4 6h.01M4 12h.01M4 18h.01"/></svg><span>任务台账</span></a>
+    <a class="nav-item" href="/settings.html"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round"><path d="M4 7h10M18 7h2M4 17h4M12 17h8"/><circle cx="16" cy="7" r="2"/><circle cx="10" cy="17" r="2"/></svg><span>设置</span></a>
+    <a class="nav-item active agent-nav" href="/agent-preview.html" aria-current="page"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7"><path d="M12 3l1.7 5.3L19 10l-5.3 1.7L12 17l-1.7-5.3L5 10l5.3-1.7z"/><path d="M19 16l.9 2.1L22 19l-2.1.9L19 22l-.9-2.1L16 19l2.1-.9z"/></svg><span>Agent</span><i class="dot"></i></a>
   </nav>
   <div class="sidebar-foot">
     <div class="quota"><div class="quota-top"><span>本月 Agent</span><span>12 / 30</span></div><div class="quota-bar"><i></i></div><div class="quota-note">免费额度 · 任务与对话合计</div></div>
     <div class="user"><div class="avatar">李</div><div class="user-text"><div class="user-name">李航</div><div class="user-role">个人工作区</div></div></div>
   </div>
 </aside>
+<div class="nav-backdrop" id="navBackdrop" aria-hidden="true"></div>
 
 <main class="agent-main">
   <div class="topbar">
+    <button type="button" class="nav-toggle" id="navToggle" aria-controls="agentSidebar" aria-expanded="false" aria-label="打开工作区导航">
+      <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" aria-hidden="true"><path d="M4 6h16M4 12h16M4 18h16"/></svg>
+    </button>
     <div class="crumb">Agent <b>/ 新对话</b></div>
     <div class="top-actions"><span class="beta">BETA</span><button class="btn" id="newChat"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8"><path d="M12 5v14M5 12h14"/></svg>新对话</button></div>
   </div>
@@ -270,6 +293,37 @@
   document.getElementById('newChat').addEventListener('click',()=>{
     chat.innerHTML=''; chat.classList.remove('on'); empty.classList.remove('hide'); input.value=''; input.focus(); toast('已开始新对话');
   });
+
+  /* P6 UI S6：移动端汉堡 / 抽屉（≤900 显示按钮；Esc、点遮罩、点导航后关闭） */
+  (function initNav(){
+    const body = document.body;
+    const toggle = document.getElementById('navToggle');
+    const backdrop = document.getElementById('navBackdrop');
+    const sidebar = document.getElementById('agentSidebar');
+    if (!toggle || !backdrop || !sidebar) return;
+    function isOpen(){ return body.classList.contains('nav-open'); }
+    function setOpen(open, focusToggle){
+      body.classList.toggle('nav-open', !!open);
+      toggle.setAttribute('aria-expanded', open ? 'true' : 'false');
+      if (open) {
+        const first = sidebar.querySelector('a');
+        if (first) first.focus();
+      } else if (focusToggle) {
+        toggle.focus();
+      }
+    }
+    toggle.addEventListener('click',()=>setOpen(!isOpen(), true));
+    backdrop.addEventListener('click',()=>setOpen(false, true));
+    document.addEventListener('keydown',(e)=>{
+      if (e.key === 'Escape' && isOpen()) setOpen(false, true);
+    });
+    sidebar.addEventListener('click',(e)=>{
+      if (e.target.closest('a') && isOpen()) setOpen(false, false);
+    });
+    window.addEventListener('resize',()=>{
+      if (window.innerWidth > 900 && isOpen()) setOpen(false, false);
+    });
+  })();
 </script>
 </body>
 </html>
