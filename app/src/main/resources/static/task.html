@@ -190,6 +190,78 @@
     return html;
   }
 
+  /* ===== P6-UI：原文证据 =====
+     只渲染详情真实返回的 segments：音频任务（LINK/UPLOAD）有句子级分段 → 显示；
+     PASTE 任务详情当前 segments=null（后端派生只在 /internal/agent/materials）→ 整段隐藏，
+     不从前端 transcript 猜说话人/行号（不编）。字段兼容后端后续补齐：段内有 speaker/line 优先用，
+     否则写回退句子序号「第 N 句」，不冒充原文行号；说话人无标注就隐藏（不写"未知"）。 */
+  var EVIDENCE_INITIAL = 20;
+
+  function evidenceSpeaker(data, seg, index) {
+    var speaker = typeof seg.speaker === 'string' ? seg.speaker.trim() : '';
+    if (speaker) return speaker;
+    var map = data.speaker_map || {};
+    var label = map[String(index)];
+    return typeof label === 'string' && label.trim() ? label.trim() : '';
+  }
+
+  function evidenceLineLabel(seg, index) {
+    var line = Number(seg.line);
+    if (isFinite(line) && line > 0) return '第 ' + line + ' 行';
+    return '第 ' + (index + 1) + ' 句';
+  }
+
+  function evidenceRows(data) {
+    var segs = Array.isArray(data.segments) ? data.segments : [];
+    var rows = [];
+    for (var i = 0; i < segs.length; i++) {
+      var seg = segs[i] || {};
+      var text = typeof seg.text === 'string' ? seg.text.trim() : '';
+      if (!text) continue;
+      rows.push({
+        speaker: evidenceSpeaker(data, seg, i),
+        line: evidenceLineLabel(seg, i),
+        truncated: seg.truncated === true,
+        text: text
+      });
+    }
+    return rows;
+  }
+
+  function evidenceItemHtml(row) {
+    return '<li class="evidence-item"><div class="evidence-meta">' +
+      (row.speaker ? '<span class="evidence-speaker">' + escapeHtml(row.speaker) + '</span>' : '') +
+      '<span class="evidence-line">' + escapeHtml(row.line) + '</span>' +
+      (row.truncated ? '<span class="evidence-trunc">已截断</span>' : '') +
+      '</div><p class="evidence-text">' + escapeHtml(row.text) + '</p></li>';
+  }
+
+  function evidenceHtml(data) {
+    var rows = evidenceRows(data);
+    if (!rows.length) return ''; /* 无 segments / 结构不符：整段隐藏，不编造 */
+    var visible = rows.slice(0, EVIDENCE_INITIAL);
+    return '<div class="section" id="evidenceBox"><div class="section-head"><h2>原文证据</h2>' +
+      '<span class="hint">' + rows.length + ' 条</span></div>' +
+      '<p class="hint" style="margin:8px 0 0">来自本任务转写分段；说话人只显示已标注内容，未标注不显示。</p>' +
+      '<ol class="evidence-list" id="evidenceList">' + visible.map(evidenceItemHtml).join('') + '</ol>' +
+      (rows.length > visible.length
+        ? '<p style="margin:12px 0 0"><button type="button" class="btn-secondary" id="evidenceMoreBtn">显示全部 ' +
+          rows.length + ' 条</button></p>'
+        : '') +
+      '</div>';
+  }
+
+  function bindEvidence(data) {
+    var btn = document.getElementById('evidenceMoreBtn');
+    var list = document.getElementById('evidenceList');
+    if (!btn || !list) return;
+    btn.addEventListener('click', function () {
+      var rows = evidenceRows(data);
+      list.innerHTML = rows.map(evidenceItemHtml).join('');
+      if (btn.parentNode) btn.parentNode.removeChild(btn);
+    });
+  }
+
   function quizQuestions(data) {
     var quiz = data.quiz;
     return quiz && Array.isArray(quiz.questions) ? quiz.questions : [];
@@ -491,7 +563,7 @@
     if (!items.length) return '';
     var rows = items.map(function (item) {
       var meta = [];
-      meta.push('负责人：' + (item.who || '未指定'));
+      meta.push('负责人：' + todoOwnerText(item.who));
       meta.push('时间：' + (item.when || '未指定'));
       if (item.source_task_id) {
         meta.push('来自任务 #' + item.source_task_id);
@@ -700,18 +772,23 @@
     });
   }
 
-  /* ===== P3-C3：场景改判（4 选 1；POST 后重新 fetch 详情，不整页 reload 丢滚动位置） ===== */
+  /* ===== P6-UI：换角度（会议/课程/短视频/通用，4 选 1）=====
+     复用既有 POST /api/v1/tasks/{id}/scene（body {scene}，202 后重读详情，不整页 reload 丢滚动位置）；
+     失败/网络错误一律在 #sceneMsg 可见提示，不静默。 */
+  function sceneChipHtml(scene, current) {
+    return '<button type="button" class="chip scene-chip" data-scene="' + scene + '" aria-pressed="' +
+      (scene === current) + '">' + SCENE_TEXT[scene] + '</button>';
+  }
+
   function scenePickerHtml(data) {
     if (data.status !== 'DONE') return '';
     var current = data.scene || 'generic';
-    var options = SCENE_OPTIONS.map(function (k) {
-      return '<option value="' + k + '"' + (k === current ? ' selected' : '') + '>' + SCENE_TEXT[k] + '</option>';
-    }).join('');
-    return '<div class="section" id="sceneBox"><h2>场景改判</h2>' +
-      '<div class="tpl-pick"><label for="sceneSelect">任务场景</label>' +
-      '<select id="sceneSelect" aria-label="选择任务场景">' + options + '</select>' +
-      '<button type="button" class="btn-secondary" id="sceneApplyBtn">应用</button></div>' +
-      '<p class="hint" id="sceneMsg" style="margin-top:8px">改判后按新场景重跑结构化（不重跑转写、不消耗配额），会覆盖当前摘要/要点等结果。</p></div>';
+    return '<div class="section" id="sceneBox"><h2>换角度</h2>' +
+      '<p class="hint" style="margin:8px 0 0">按另一种用途重看这份材料（会议 / 课程 / 短视频 / 通用）。' +
+      '只重跑结构化，不重跑转写、不消耗配额；会覆盖当前摘要/要点等结果。</p>' +
+      '<div class="chips" id="sceneChips" role="group" aria-label="换角度">' +
+      SCENE_OPTIONS.map(function (k) { return sceneChipHtml(k, current); }).join('') + '</div>' +
+      '<p class="hint" id="sceneMsg" style="margin-top:8px" hidden></p></div>';
   }
 
   /* 成功 202（后端同步重跑）后立即重读详情；极端竞态下按 1.5s 重试，最多 10 秒内收敛。 */
@@ -728,37 +805,45 @@
   }
 
   function bindScenePicker(data) {
-    var btn = document.getElementById('sceneApplyBtn');
-    if (!btn) return;
-    var sel = document.getElementById('sceneSelect');
+    var box = document.getElementById('sceneChips');
+    if (!box) return;
     var msg = document.getElementById('sceneMsg');
     var current = data.scene || 'generic';
-    btn.addEventListener('click', function () {
-      if (btn.disabled) return;
-      var scene = sel.value;
-      if (scene === current) {
-        if (msg) msg.textContent = '当前已是「' + sceneText(scene) + '」场景。';
-        return;
-      }
-      btn.disabled = true;
-      sel.disabled = true;
-      btn.textContent = '应用中…';
-      if (msg) msg.textContent = '正在按「' + sceneText(scene) + '」重新生成，请稍候…';
-      postJson('api/v1/tasks/' + data.task_id + '/scene', { scene: scene }).then(function (resp) {
-        if (resp.__httpStatus === 202) {
-          refreshDetail(data.task_id, scene);
+    function show(text, isError) {
+      if (!msg) return;
+      msg.textContent = text;
+      msg.hidden = false;
+      msg.classList.toggle('error-text', !!isError);
+    }
+    function setBusy(busy) {
+      box.querySelectorAll('.scene-chip').forEach(function (chip) { chip.disabled = busy; });
+    }
+    box.querySelectorAll('.scene-chip').forEach(function (chip) {
+      chip.addEventListener('click', function () {
+        if (chip.disabled) return;
+        var scene = chip.getAttribute('data-scene');
+        if (scene === current) {
+          show('当前已是「' + sceneText(scene) + '」角度。', false);
           return;
         }
-        btn.disabled = false;
-        sel.disabled = false;
-        btn.textContent = '应用';
-        if (msg) msg.textContent = '改判失败（' + (resp.code || resp.__httpStatus) + '）：' +
-          (resp.message || '未知错误') + '。';
-      }, function () {
-        btn.disabled = false;
-        sel.disabled = false;
-        btn.textContent = '应用';
-        if (msg) msg.textContent = '改判失败：服务暂时不可用，请稍后重试。';
+        setBusy(true);
+        show('正在按「' + sceneText(scene) + '」重新生成，请稍候…', false);
+        postJson('api/v1/tasks/' + data.task_id + '/scene', { scene: scene }).then(function (resp) {
+          if (resp.__httpStatus === 202) {
+            refreshDetail(data.task_id, scene);
+            return;
+          }
+          setBusy(false);
+          if (resp.__httpStatus === 0) {
+            show('换角度失败：服务暂时不可用，请稍后重试。', true);
+            return;
+          }
+          show('换角度失败（' + (resp.code || resp.__httpStatus) + '）：' +
+            (resp.message || '未知错误') + '。', true);
+        }, function () {
+          setBusy(false);
+          show('换角度失败：服务暂时不可用，请稍后重试。', true);
+        });
       });
     });
   }
@@ -1140,9 +1225,10 @@
       var sceneSections = sceneSectionsHtml(data);
       var mainCol;
       if (sceneSections) {
-        mainCol = sceneSections + quizHtml(data) + playerHtml(data) + transcriptHtml(data);
+        mainCol = sceneSections + quizHtml(data) + playerHtml(data) + evidenceHtml(data) + transcriptHtml(data);
       } else {
-        mainCol = summaryHtml(data) + keypointsHtml(data) + quizHtml(data) + playerHtml(data) + transcriptHtml(data);
+        mainCol = summaryHtml(data) + keypointsHtml(data) + quizHtml(data) + playerHtml(data) +
+          evidenceHtml(data) + transcriptHtml(data);
       }
       var sideCol = agentCandidatesHtml(data) +
         (data.scene === 'shortvideo' ? '' : todosHtml(data) + keywordsHtml(data)) +
@@ -1182,6 +1268,7 @@
       bindQuiz(data);
       bindShare(data);
       bindCopyTranscript(data);
+      bindEvidence(data);
       initPlayer(data);
     }
     return status === 'DONE' || status === 'DEAD';
@@ -1815,13 +1902,21 @@
     return '<div class="todo-ground">依据 · <span class="ground-miss">未找到直接依据</span></div>';
   }
 
+  /* P6-UI：行动项负责人为空（null/undefined/空白/"null"）→ 显示「待确认」，不显示 null/空白 */
+  function todoOwnerText(owner) {
+    if (owner === null || owner === undefined) return '待确认';
+    var text = String(owner).trim();
+    if (!text || text.toLowerCase() === 'null') return '待确认';
+    return text;
+  }
+
   function renderTodoList() {
     var listEl = document.getElementById('todoList');
     if (!listEl || !todos.length) return;
     listEl.innerHTML = todos.map(function (t, i) {
       var meta = [];
-      meta.push('负责人：' + (t.owner || '未指定'));
-      meta.push('截止：' + (t.deadline || '未指定'));
+      meta.push('负责人：' + escapeHtml(todoOwnerText(t.owner)));
+      meta.push('截止：' + escapeHtml(t.deadline ? String(t.deadline) : '未指定'));
       return '<div class="todo-item">' +
         '<div class="todo-row">' +
         '<input type="checkbox" class="todo-check" data-index="' + i + '"' + (t.done ? ' checked' : '') +
