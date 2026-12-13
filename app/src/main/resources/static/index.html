@@ -1,169 +1,320 @@
 <!DOCTYPE html>
-<html lang="zh-CN">
+<html lang="zh-CN" data-theme="app">
 <head>
 <meta charset="UTF-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
 <meta name="description" content="自托管录音转写：上传音/视频文件，自动生成结构化纪要、关键词与待办。">
-<title>提交任务 · 录音纪要平台</title>
+<title>工作台 · 录音纪要</title>
 <link rel="icon" href="data:image/svg+xml,%3Csvg xmlns=%27http://www.w3.org/2000/svg%27 viewBox=%270 0 16 16%27%3E%3Ctext y=%2713%27 font-size=%2713%27%3E%E2%96%B6%3C/text%3E%3C/svg%3E">
 <link rel="stylesheet" href="tokens.css">
 <link rel="stylesheet" href="components.css">
 <link rel="stylesheet" href="style.css">
+<!-- P6 UI S1：暖米工作台变量桥（本页试色；其余页后续卡再挂） -->
+<link rel="stylesheet" href="theme-app.css">
+<!-- P6 UI S2：工作区壳 + 首页结构（侧栏 228 / 快捷卡 / 最近材料 / 右栏小卡） -->
+<link rel="stylesheet" href="shell-app.css">
 </head>
 <body>
-<div class="wrap">
+<div class="shell-app">
 
-  <header class="top">
-    <a class="brand" href="index.html">录音纪要平台<em>transcript &amp; minutes</em></a>
-    <nav class="nav">
-      <a href="index.html" aria-current="page">提交</a>
-      <a href="tasks.html">任务台账</a>
-      <a href="settings.html">设置</a>
-    </nav>
-    <span class="who mn-userbar" data-mn-userbar></span>
-  </header>
-
-  <section class="mast">
-    <div>
-      <h1>录音转纪要</h1>
-      <p class="mast-lede">上传音视频，得到结构化摘要、要点与待办</p>
-    </div>
-    <dl class="meta">
-      <div><dt>归档总量</dt><dd class="big" id="mastTotal">–</dd></div>
-      <div><dt>音频总时长</dt><dd id="mastDuration">–</dd></div>
-      <div><dt>最近一条</dt><dd id="mastRecent">–</dd></div>
-    </dl>
-  </section>
-
-  <!-- P2-C2：任务级模型选型（本页文件/直链/录音/粘贴四种提交共用；数据来自 GET /api/v1/models） -->
-  <section class="model-bar" id="modelBar" aria-label="模型选择" hidden>
-    <div class="model-bar-head">
-      <span class="step">模型</span>
-      <p class="hint">对文件、直链、录音、粘贴四种提交都生效；任务创建后模型即锁定，要换请新建任务。</p>
-    </div>
-    <div class="model-picks">
-      <label for="asrModelSelect">转写模型</label>
-      <select id="asrModelSelect" aria-label="转写模型"></select>
-      <label for="llmModelSelect">纪要 / Agent 模型</label>
-      <select id="llmModelSelect" aria-label="纪要或 Agent 模型"></select>
-    </div>
-    <div class="preset-row" id="presetRow" role="group" aria-label="模型预设"></div>
-    <p class="model-estimate" id="modelEstimate">预估费用（估算）：—</p>
-    <p class="hint" id="modelNote" hidden></p>
-  </section>
-
-  <section class="inlets" aria-label="提交方式">
-    <div class="inlet">
-      <span class="step">文件</span>
-      <h2>音视频文件</h2>
-      <p id="fileInletDesc">拖入或选择文件，按文件名自动识别模板。单文件 400 MB、4 小时以内，可一次批量 20 个。</p>
-      <div id="dropZone" class="drop-zone" tabindex="0" role="button" aria-label="点击选择或拖入音视频文件">
-        <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
-          <path d="M12 16V4"/><path d="M7 9l5-5 5 5"/><path d="M4 15v3a2 2 0 0 0 2 2h12a2 2 0 0 0 2-2v-3"/>
+  <!-- ===== 工作区侧栏：品牌 / 导航 / 当前用户 ===== -->
+  <aside class="sidebar" id="mnSidebar" aria-label="工作区导航">
+    <a class="side-brand" href="index.html" aria-label="录音纪要 工作台">
+      <span class="brand-mark" aria-hidden="true">
+        <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round">
+          <path d="M4 14v-4M8 18V6M12 15V9M16 19V5M20 13v-2"/>
         </svg>
-        <p class="drop-title" id="dropTitle">点击选择，或把文件拖到这里</p>
-        <p class="drop-hint" id="dropHint">支持批量，逐文件独立转写</p>
-        <input type="file" id="file" multiple style="display:none">
-        <ul id="fileList" class="file-list" hidden></ul>
-      </div>
-      <div class="tpl-pick">
-        <label for="templateSelect">摘要模板</label>
-        <select id="templateSelect">
-          <option value="" selected>自动识别（按文件名）</option>
-          <option value="meeting">会议</option>
-          <option value="course">课程</option>
-          <option value="interview">访谈</option>
-          <option value="podcast">播客</option>
-          <option value="shortvideo">短视频</option>
-        </select>
-        <span class="hint">自动：按文件名关键字选；猜不到用「会议」。</span>
-      </div>
-      <div class="acts">
-        <button id="submit" class="btn">上传并开始转写</button>
-      </div>
-      <p id="msg" class="hint" hidden></p>
-      <div id="result" hidden>
-        <p class="ok-text" id="ok-line"></p>
-        <p class="hint">
-          <a href="#" id="detail-link">查看任务详情 →</a>
-          （同内容重复上传不会重复处理，直接返回原任务）
-        </p>
-      </div>
-      <div id="batch-result" hidden>
-        <p class="ok-text" id="batch-summary-line"></p>
-        <ul id="batch-items" class="file-list"></ul>
-        <p class="hint">失败的文件可修改后重新提交；进入 <a href="tasks.html">任务台账</a> 可对失败（DEAD）任务批量重试。</p>
+      </span>
+      <span class="brand-text">
+        <span class="brand-name">录音纪要</span>
+        <span class="brand-sub">Sound Notes</span>
+      </span>
+    </a>
+
+    <nav class="side-nav" aria-label="主导航">
+      <div class="side-label">Workspace</div>
+      <a class="side-item" href="index.html" aria-current="page">
+        <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7" aria-hidden="true"><rect x="3" y="3" width="7" height="7" rx="1.5"/><rect x="14" y="3" width="7" height="7" rx="1.5"/><rect x="3" y="14" width="7" height="7" rx="1.5"/><rect x="14" y="14" width="7" height="7" rx="1.5"/></svg>
+        <span>工作台</span>
+      </a>
+      <a class="side-item" href="tasks.html">
+        <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" aria-hidden="true"><path d="M9 6h11M9 12h11M9 18h11"/><path d="M4 6h.01M4 12h.01M4 18h.01"/></svg>
+        <span>任务台账</span>
+      </a>
+      <a class="side-item" href="settings.html">
+        <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" aria-hidden="true"><path d="M4 7h10M18 7h2M4 17h4M12 17h8"/><circle cx="16" cy="7" r="2"/><circle cx="10" cy="17" r="2"/></svg>
+        <span>设置</span>
+      </a>
+      <a class="side-item agent-nav" href="agent-preview.html">
+        <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M12 3l1.7 5.3L19 10l-5.3 1.7L12 17l-1.7-5.3L5 10l5.3-1.7z"/><path d="M19 16l.9 2.1L22 19l-2.1.9L19 22l-.9-2.1L16 19l2.1-.9z"/></svg>
+        <span>Agent</span>
+        <i class="dot" aria-hidden="true"></i>
+      </a>
+    </nav>
+
+    <div class="side-foot">
+      <div class="side-user">
+        <span class="side-avatar" data-shell-avatar aria-hidden="true">你</span>
+        <span class="side-user-body">
+          <span class="mn-userbar" data-mn-userbar></span>
+          <span class="side-user-role">个人工作区</span>
+        </span>
       </div>
     </div>
+  </aside>
 
-    <div class="inlet">
-      <span class="step">直链</span>
-      <h2>音视频直链</h2>
-      <p>贴入音视频直链可直接转写；平台页面链接先出确认卡核对标题与时长，不抓取内容。</p>
-      <div class="link-field">
-        <label class="hint" for="linkUrl">链接</label>
-        <input type="text" id="linkUrl" maxlength="2000" autocomplete="off" spellcheck="false"
-               placeholder="https://…（音/视频直链或页面链接）">
+  <div class="side-backdrop" id="mnSideBackdrop" aria-hidden="true"></div>
+
+  <!-- ===== 主区 ===== -->
+  <main class="main">
+
+    <div class="topbar">
+      <button type="button" class="nav-toggle" id="mnNavToggle" aria-controls="mnSidebar" aria-expanded="false" aria-label="打开工作区导航">
+        <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" aria-hidden="true"><path d="M4 6h16M4 12h16M4 18h16"/></svg>
+      </button>
+      <div class="crumb">工作台 <b>/ 今天</b></div>
+    </div>
+
+    <!-- 问候 + 真实归档统计（统计 id 沿用原 mast meta） -->
+    <section class="hero" aria-labelledby="helloLine">
+      <div class="hero-copy">
+        <h1 class="hello" id="helloLine">你好。</h1>
+        <p class="hello-sub">录音、课程和访谈都在这里收口。需要行动项时，叫 Agent 一起看；候选会先等你确认，再进待办。</p>
       </div>
-      <div class="acts">
-        <button id="linkPreviewBtn" class="btn ghost">先预览</button>
+      <dl class="hero-stats" aria-label="归档统计">
+        <div><dt>归档总量</dt><dd class="big" id="mastTotal">–</dd></div>
+        <div><dt>音频总时长</dt><dd id="mastDuration">–</dd></div>
+        <div><dt>最近一条</dt><dd id="mastRecent">–</dd></div>
+      </dl>
+    </section>
+
+    <!-- 四张快捷卡：三项跳到下方的真实表单，Agent 跳现有入口 -->
+    <section class="quick" aria-label="快捷入口">
+      <button type="button" class="quick-card" data-jump="file">
+        <div class="quick-head">
+          <span class="q-icon" aria-hidden="true"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><path d="M12 16V4M7 9l5-5 5 5"/><path d="M4 15v4h16v-4"/></svg></span>
+        </div>
+        <div class="q-body">
+          <div class="q-title">上传录音</div>
+          <p class="q-desc">会议、课程、采访，拖进来就能转写。</p>
+        </div>
+        <div class="q-foot"><span class="q-link">选择文件 <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" aria-hidden="true"><path d="M5 12h14M13 6l6 6-6 6"/></svg></span></div>
+      </button>
+
+      <button type="button" class="quick-card" data-jump="paste">
+        <div class="quick-head">
+          <span class="q-icon grey" aria-hidden="true"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><path d="M8 4h8v4H8z"/><path d="M6 8h12v12H6z"/><path d="M9 12h6M9 16h4"/></svg></span>
+        </div>
+        <div class="q-body">
+          <div class="q-title">粘贴文本</div>
+          <p class="q-desc">现成的转写稿、聊天记录，直接进模板。</p>
+        </div>
+        <div class="q-foot"><span class="q-link">填入文本 <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" aria-hidden="true"><path d="M5 12h14M13 6l6 6-6 6"/></svg></span></div>
+      </button>
+
+      <button type="button" class="quick-card" data-jump="link">
+        <div class="quick-head">
+          <span class="q-icon amber" aria-hidden="true"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><path d="M10 13a5 5 0 0 0 7 0l2-2a5 5 0 0 0-7-7l-1 1"/><path d="M14 11a5 5 0 0 0-7 0l-2 2a5 5 0 0 0 7 7l1-1"/></svg></span>
+        </div>
+        <div class="q-body">
+          <div class="q-title">导入链接</div>
+          <p class="q-desc">贴一条视频或播客，抓取后自动整理。</p>
+        </div>
+        <div class="q-foot"><span class="q-link">粘贴链接 <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" aria-hidden="true"><path d="M5 12h14M13 6l6 6-6 6"/></svg></span></div>
+      </button>
+
+      <a class="quick-card agent" href="agent-preview.html">
+        <svg class="agent-wave" viewBox="0 0 200 200" aria-hidden="true"><path d="M20 120c30-60 60 60 90 0s60 60 80 0"/><path d="M20 140c30-60 60 60 90 0s60 60 80 0"/><path d="M20 100c30-60 60 60 90 0s60 60 80 0"/></svg>
+        <div class="quick-head">
+          <span class="q-icon" aria-hidden="true"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round"><path d="M12 3l1.7 5.3L19 10l-5.3 1.7L12 17l-1.7-5.3L5 10l5.3-1.7z"/><path d="M19 16l.9 2.1L22 19l-2.1.9L19 22l-.9-2.1L16 19l2.1-.9z"/></svg></span>
+          <span class="beta">BETA</span>
+        </div>
+        <div class="q-body">
+          <div class="q-title">Agent 整理</div>
+          <p class="q-desc">从材料里找行动项，跨材料带入上次没做完的事。</p>
+        </div>
+        <div class="q-foot"><span class="q-link">打开 Agent <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" aria-hidden="true"><path d="M5 12h14M13 6l6 6-6 6"/></svg></span></div>
+      </a>
+    </section>
+
+    <!-- 最近材料（真实 /api/v1/tasks?limit=3）+ 右栏真实用量 -->
+    <div class="workspace">
+      <section class="panel recent-panel" aria-label="最近材料">
+        <div class="panel-head">
+          <div class="panel-title">最近材料 <span class="count" id="recentCount">—</span></div>
+          <a class="panel-more" href="tasks.html">查看全部 →</a>
+        </div>
+        <div id="recentCard" class="recent-ledger">
+          <div id="recentList" class="note-list"></div>
+          <p class="hint" id="recentEmpty" style="padding:0 18px 14px;margin:0">还没有任务：用下面「提交材料」里的文件、直链、录音或粘贴任一方式提交第一条。</p>
+        </div>
+      </section>
+
+      <aside class="rail" aria-label="用量与状态">
+        <!-- 本月 Agent 配额：GET /api/v1/quota → agent_calls_month；失败一律 — -->
+        <section class="rail-card" aria-labelledby="agentQuotaTitle">
+          <div class="rail-title" id="agentQuotaTitle">本月 Agent 配额 <span class="meta" id="agentQuotaPlan">—</span></div>
+          <div class="quota-big"><b id="agentQuotaUsed">—</b><span id="agentQuotaLimit">/ — 次</span></div>
+          <div class="quota-bar" aria-hidden="true"><i id="agentQuotaBar"></i></div>
+          <div class="kv"><span>剩余</span><b id="agentQuotaLeft">—</b></div>
+          <p class="rail-note" id="agentQuotaNote">配额读取中…</p>
+        </section>
+
+        <!-- 今日使用：沿用 GET /api/v1/settings 的配额 id，index-page.js 原样填充 -->
+        <section class="rail-card" aria-labelledby="todayQuotaTitle">
+          <div class="rail-title" id="todayQuotaTitle">今日使用 <span class="meta">任务额度</span></div>
+          <div class="quota-big"><b id="railQuotaBig">–</b><span id="railQuotaSmall">/ – 次</span></div>
+          <div class="kv"><span>剩余</span><b id="railQuotaLeft">–</b></div>
+          <p class="rail-note">按 Asia/Shanghai 日切；取不到显示「—」，不估算。</p>
+        </section>
+
+        <section class="rail-card" aria-labelledby="opsTitle">
+          <div class="rail-title" id="opsTitle">运行概览 <span class="meta">全部</span></div>
+          <div class="statusbar" aria-hidden="true"><i class="sb-done" id="railSbDone"></i><i class="sb-go" id="railSbGo"></i><i class="sb-bad" id="railSbBad"></i></div>
+          <div class="rail-facts">
+            <div><span>已完成</span><b id="railDone">–</b></div>
+            <div><span>进行中</span><b id="railActive">–</b></div>
+            <div><span>失败</span><b id="railDead">–</b></div>
+            <div><span>成功率</span><b id="railSuccess">–</b></div>
+            <div><span>平均处理</span><b id="railRatio">–</b></div>
+            <div><span>AI 摘要</span><b id="railTier">–</b></div>
+          </div>
+          <div class="kv"><span>ASR 引擎</span><b>本地</b></div>
+        </section>
+      </aside>
+    </div>
+
+    <!-- 提交材料：原有文件 / 直链 / 录音 / 粘贴入口全部保留，id 与 JS 绑定不变 -->
+    <section class="submit-section" id="submitSection" aria-labelledby="submitTitle">
+      <div class="sechead submit-head">
+        <h2 id="submitTitle">提交材料</h2>
+        <span class="n">文件 / 直链 / 录音 / 粘贴</span>
       </div>
-      <div id="linkMsg" class="link-msg" aria-live="polite"></div>
-      <div id="linkPreviewBox" class="link-preview" hidden>
-        <div class="link-preview-row">
-          <div class="link-preview-info">
-            <p id="linkTitle" class="link-preview-title"></p>
-            <p class="link-preview-meta" id="linkMeta"></p>
+      <p class="submit-lede">四种入口与原来一致；模型目录可用时，下面的模型栏对所有提交方式生效。</p>
+
+      <!-- P2-C2：任务级模型选型（数据来自 GET /api/v1/models） -->
+      <section class="model-bar" id="modelBar" aria-label="模型选择" hidden>
+        <div class="model-bar-head">
+          <span class="step">模型</span>
+          <p class="hint">对文件、直链、录音、粘贴四种提交都生效；任务创建后模型即锁定，要换请新建任务。</p>
+        </div>
+        <div class="model-picks">
+          <label for="asrModelSelect">转写模型</label>
+          <select id="asrModelSelect" aria-label="转写模型"></select>
+          <label for="llmModelSelect">纪要 / Agent 模型</label>
+          <select id="llmModelSelect" aria-label="纪要或 Agent 模型"></select>
+        </div>
+        <div class="preset-row" id="presetRow" role="group" aria-label="模型预设"></div>
+        <p class="model-estimate" id="modelEstimate">预估费用（估算）：—</p>
+        <p class="hint" id="modelNote" hidden></p>
+      </section>
+
+      <section class="inlets" aria-label="提交方式">
+        <div class="inlet">
+          <span class="step">文件</span>
+          <h2>音视频文件</h2>
+          <p id="fileInletDesc">拖入或选择文件，按文件名自动识别模板。单文件 400 MB、4 小时以内，可一次批量 20 个。</p>
+          <div id="dropZone" class="drop-zone" tabindex="0" role="button" aria-label="点击选择或拖入音视频文件">
+            <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+              <path d="M12 16V4"/><path d="M7 9l5-5 5 5"/><path d="M4 15v3a2 2 0 0 0 2 2h12a2 2 0 0 0 2-2v-3"/>
+            </svg>
+            <p class="drop-title" id="dropTitle">点击选择，或把文件拖到这里</p>
+            <p class="drop-hint" id="dropHint">支持批量，逐文件独立转写</p>
+            <input type="file" id="file" multiple style="display:none">
+            <ul id="fileList" class="file-list" hidden></ul>
+          </div>
+          <div class="tpl-pick">
+            <label for="templateSelect">摘要模板</label>
+            <select id="templateSelect">
+              <option value="" selected>自动识别（按文件名）</option>
+              <option value="meeting">会议</option>
+              <option value="course">课程</option>
+              <option value="interview">访谈</option>
+              <option value="podcast">播客</option>
+              <option value="shortvideo">短视频</option>
+            </select>
+            <span class="hint">自动：按文件名关键字选；猜不到用「会议」。</span>
+          </div>
+          <div class="acts">
+            <button id="submit" class="btn">上传并开始转写</button>
+          </div>
+          <p id="msg" class="hint" hidden></p>
+          <div id="result" hidden>
+            <p class="ok-text" id="ok-line"></p>
+            <p class="hint">
+              <a href="#" id="detail-link">查看任务详情 →</a>
+              （同内容重复上传不会重复处理，直接返回原任务）
+            </p>
+          </div>
+          <div id="batch-result" hidden>
+            <p class="ok-text" id="batch-summary-line"></p>
+            <ul id="batch-items" class="file-list"></ul>
+            <p class="hint">失败的文件可修改后重新提交；进入 <a href="tasks.html">任务台账</a> 可对失败（DEAD）任务批量重试。</p>
           </div>
         </div>
-        <div class="link-preview-actions" id="linkActions">
-          <button id="linkSubmitBtn" class="btn sm">直接转写</button>
-          <button type="button" class="btn-secondary sm" id="linkByofBtn" hidden>用外部工具抓取</button>
-          <button type="button" class="btn-secondary sm" id="linkByofDisabled" disabled hidden>外部抓取未启用</button>
-        </div>
-        <ol id="linkGuide" class="link-guide" hidden>
-          <li>在该平台把视频/音频导出成文件（或用你自己安装的下载工具）</li>
-          <li>回到本页面（手机上也可用浏览器打开本站）</li>
-          <li>用「文件」入口直接上传文件</li>
-        </ol>
-      </div>
-    </div>
 
-    <div class="inlet">
-      <span class="step">录音</span>
-      <h2>麦克风录音</h2>
-      <p id="recIntro">用麦克风录你说话的声音（录不到电脑里播放的声音）。想录网页/会议/播放器里的声音，用下面的「录制标签页声音」。单次上限 4 小时 / 400 MB。</p>
-      <div class="acts">
-        <button id="recBtn" class="btn ghost">开始录制</button>
-        <button id="recTabBtn" class="btn ghost">录制标签页声音</button>
-        <span id="recLive" hidden><span class="rec-dot" aria-hidden="true"></span><span id="recTimer" class="num">00:00</span></span>
-      </div>
-      <p class="hint" id="recTabHint">需要 Chrome / Edge：弹窗里选「标签页」并勾选「分享标签页音频」。只录你有权录制的内容；本站只上传音轨，不保存屏幕画面。</p>
-      <p id="recMsg" class="hint" hidden></p>
-      <div id="recResult" hidden>
-        <div class="tpl-pick">
-          <label for="recName">任务名称</label>
-          <input type="text" id="recName" maxlength="80" autocomplete="off" spellcheck="false">
-          <span class="hint">模板用「文件」入口的「摘要模板」选择，默认自动识别。</span>
+        <div class="inlet">
+          <span class="step">直链</span>
+          <h2>音视频直链</h2>
+          <p>贴入音视频直链可直接转写；平台页面链接先出确认卡核对标题与时长，不抓取内容。</p>
+          <div class="link-field">
+            <label class="hint" for="linkUrl">链接</label>
+            <input type="text" id="linkUrl" maxlength="2000" autocomplete="off" spellcheck="false"
+                   placeholder="https://…（音/视频直链或页面链接）">
+          </div>
+          <div class="acts">
+            <button id="linkPreviewBtn" class="btn ghost">先预览</button>
+          </div>
+          <div id="linkMsg" class="link-msg" aria-live="polite"></div>
+          <div id="linkPreviewBox" class="link-preview" hidden>
+            <div class="link-preview-row">
+              <div class="link-preview-info">
+                <p id="linkTitle" class="link-preview-title"></p>
+                <p class="link-preview-meta" id="linkMeta"></p>
+              </div>
+            </div>
+            <div class="link-preview-actions" id="linkActions">
+              <button id="linkSubmitBtn" class="btn sm">直接转写</button>
+              <button type="button" class="btn-secondary sm" id="linkByofBtn" hidden>用外部工具抓取</button>
+              <button type="button" class="btn-secondary sm" id="linkByofDisabled" disabled hidden>外部抓取未启用</button>
+            </div>
+            <ol id="linkGuide" class="link-guide" hidden>
+              <li>在该平台把视频/音频导出成文件（或用你自己安装的下载工具）</li>
+              <li>回到本页面（手机上也可用浏览器打开本站）</li>
+              <li>用「文件」入口直接上传文件</li>
+            </ol>
+          </div>
         </div>
-        <div class="acts">
-          <button id="recSubmit" class="btn sm">提交转写</button>
-          <button type="button" class="btn-secondary sm" id="recDiscard">丢弃录音</button>
+
+        <div class="inlet">
+          <span class="step">录音</span>
+          <h2>麦克风录音</h2>
+          <p id="recIntro">用麦克风录你说话的声音（录不到电脑里播放的声音）。想录网页/会议/播放器里的声音，用下面的「录制标签页声音」。单次上限 4 小时 / 400 MB。</p>
+          <div class="acts">
+            <button id="recBtn" class="btn ghost">开始录制</button>
+            <button id="recTabBtn" class="btn ghost">录制标签页声音</button>
+            <span id="recLive" hidden><span class="rec-dot" aria-hidden="true"></span><span id="recTimer" class="num">00:00</span></span>
+          </div>
+          <p class="hint" id="recTabHint">需要 Chrome / Edge：弹窗里选「标签页」并勾选「分享标签页音频」。只录你有权录制的内容；本站只上传音轨，不保存屏幕画面。</p>
+          <p id="recMsg" class="hint" hidden></p>
+          <div id="recResult" hidden>
+            <div class="tpl-pick">
+              <label for="recName">任务名称</label>
+              <input type="text" id="recName" maxlength="80" autocomplete="off" spellcheck="false">
+              <span class="hint">模板用「文件」入口的「摘要模板」选择，默认自动识别。</span>
+            </div>
+            <div class="acts">
+              <button id="recSubmit" class="btn sm">提交转写</button>
+              <button type="button" class="btn-secondary sm" id="recDiscard">丢弃录音</button>
+            </div>
+          </div>
         </div>
-      </div>
-    </div>
-  </section>
+      </section>
 
-  <div class="desk">
-    <div class="col">
-      <div class="sechead"><h2>任务台账</h2><span class="n">最近 3 条 / <a class="linkish" style="height:auto" href="tasks.html">查看全部</a></span></div>
-      <div id="recentCard" class="recent-ledger">
-        <div id="recentList"></div>
-        <p class="hint" id="recentEmpty" style="margin-top:12px">还没有任务：用上面文件、直链、录音任一方式提交第一条。</p>
-      </div>
-
-      <div class="section" style="border-top:0;padding-top:26px">
-        <div class="sechead"><h2>结果示例</h2><span class="n">本段为示例数据，非真实任务</span></div>
+      <section class="panel example-panel" aria-label="结果示例与粘贴文本">
+        <div class="panel-head">
+          <div class="panel-title">结果示例 <span class="count">示例数据</span></div>
+        </div>
         <details class="example">
           <summary>展开看一段示例纪要（<span class="sample-badge">示例数据</span>，非真实任务）</summary>
           <div class="example-body">
@@ -185,7 +336,7 @@
           <span class="hint" id="copySampleHint">把示例文本填入下方粘贴框，点「提交为文本任务」即真跑一次（消耗 1 个任务额度）。</span>
         </div>
         <!-- T4.98/C1：粘贴文本任务——PASTE 的首个 UI 入口（后端 POST /tasks JSON 既有能力，本卡只补前端） -->
-        <details class="paste-box">
+        <details class="paste-box" id="pasteBox">
           <summary>或者：直接粘贴一段文字 ▶</summary>
           <textarea id="pasteText" rows="5" maxlength="100000" placeholder="把会议记录、访谈逐字稿或任何纯文本贴到这里（10–100000 字符）"></textarea>
           <div class="paste-actions">
@@ -193,45 +344,17 @@
             <span class="hint" id="pasteHint"></span>
           </div>
         </details>
-      </div>
-    </div>
+      </section>
+    </section>
 
-    <aside class="rail">
-      <div class="rblock">
-        <div class="k">今日使用</div>
-        <div class="bignum"><span id="railQuotaBig">–</span><small id="railQuotaSmall">/ – 次</small></div>
-        <div class="kv"><span>剩余</span><b id="railQuotaLeft">–</b></div>
-      </div>
-      <div class="rblock">
-        <div class="k">任务状态</div>
-        <div class="statusbar" aria-hidden="true"><i class="sb-done" id="railSbDone"></i><i class="sb-go" id="railSbGo"></i><i class="sb-bad" id="railSbBad"></i></div>
-        <div class="kv"><span>已完成</span><b id="railDone">–</b></div>
-        <div class="kv"><span>进行中</span><b id="railActive">–</b></div>
-        <div class="kv"><span>失败</span><b id="railDead">–</b></div>
-      </div>
-      <div class="rblock">
-        <div class="k">处理质量</div>
-        <div class="kv"><span>成功率</span><b id="railSuccess">–</b></div>
-        <div class="kv"><span>平均处理</span><b id="railRatio">–</b></div>
-        <div class="kv"><span>AI 摘要档位</span><b id="railTier">–</b></div>
-        <div class="kv"><span>ASR 引擎</span><b>本地</b></div>
-      </div>
-      <div class="rblock">
-        <div class="k">模板</div>
-        <div class="chips">
-          <span class="chip plain">会议</span><span class="chip plain">课程</span><span class="chip plain">访谈</span>
-          <span class="chip plain">播客</span><span class="chip plain">短视频</span>
-        </div>
-      </div>
-    </aside>
-  </div>
-
+  </main>
 </div>
 <script src="auth.js"></script>
 <script src="app.js"></script>
 <script src="escape.js"></script>
 <script src="drawer.js"></script>
 <script src="index-page.js"></script>
+<script src="shell-app.js"></script>
 <script src="notify.js"></script>
 </body>
 </html>

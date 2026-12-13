@@ -220,7 +220,7 @@
   function failBlock(ids) { ids.forEach(function (id) { fill(id, '—'); }); }
 
   /* 今日额度 + AI 摘要档位（GET /api/v1/settings）；T4.98：包装成命名函数，粘贴提交成功后复用刷新 */
-  function quotaFail() { failBlock(['railQuotaBig', 'railQuotaLeft', 'railTier']); }
+  function quotaFail() { failBlock(['railQuotaBig', 'railQuotaSmall', 'railQuotaLeft', 'railTier']); }
   function loadRailQuota() {
     getJson('api/v1/settings').then(function (data) {
     if (data.__httpStatus !== 200 || !data.quota) { quotaFail(); return; }
@@ -462,6 +462,34 @@
   function stDotClass(status) {
     return status === 'DONE' ? 'dot-ok' : (status === 'DEAD' ? 'dot-bad' : (status === 'RETRYING' ? 'dot-bad' : (status === 'PENDING' ? 'dot-wait' : 'dot-go')));
   }
+  /* P6 UI S2：最近材料行（真实 /tasks?limit=3；摘要/模板均为接口已有字段，不补假数据） */
+  function tplOf(template) {
+    var map = {
+      meeting: { cls: 'meeting', label: '会议' },
+      course: { cls: 'course', label: '课程' },
+      interview: { cls: 'generic', label: '访谈' },
+      podcast: { cls: 'video', label: '播客' },
+      shortvideo: { cls: 'video', label: '短视频' }
+    };
+    return map[template] || { cls: 'generic', label: '通用' };
+  }
+  function noteIcon(cls) {
+    if (cls === 'course') {
+      return '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7" aria-hidden="true"><path d="M3 6l9-3 9 3-9 3z"/><path d="M6 8v7c0 1.7 3 3 6 3s6-1.3 6-3V8"/></svg>';
+    }
+    if (cls === 'video') {
+      return '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7" aria-hidden="true"><rect x="3" y="5" width="14" height="14" rx="2"/><path d="M17 10l4-2v8l-4-2z"/></svg>';
+    }
+    if (cls === 'generic') {
+      return '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7" aria-hidden="true"><circle cx="12" cy="8" r="3.2"/><path d="M5 20c0-3.6 3-6 7-6s7 2.4 7 6"/></svg>';
+    }
+    return '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7" aria-hidden="true"><path d="M4 4h16v12H8l-4 4z"/><path d="M8 9h8M8 12h5"/></svg>';
+  }
+  function summaryText(item) {
+    var head = item.summary_head ? String(item.summary_head).trim() : '';
+    if (!head) return '暂无摘要，点开查看任务详情。';
+    return head.length >= 40 ? head + '…' : head;
+  }
   /* escapeHtmlIndex 已收敛到共享 escape.js（T4.59）——属性上下文用 escapeAttr（含引号转义，比原行内补丁更严），
      文本上下文用 escapeHtml（与原 escapeHtmlIndex 逐字等价） */
   /* T4.98：包装成命名函数，粘贴提交成功后复用刷新（行为不变） */
@@ -472,19 +500,25 @@
     var list = document.getElementById('recentList');
     list.innerHTML = data.items.map(function (item) {
       var name = item.original_name || ('任务 ' + item.id);
-      return '<div class="task-row">' +
-        '<span class="task-no">#' + item.id + '</span>' +
-        '<span class="task-name"><span class="task-title"><a href="task.html?id=' + item.id +
-        '" class="task-detail-link" data-task-id="' + item.id +
-        '" data-task-name="' + escapeAttr(name) + '">' + escapeHtml(name) + '</a></span></span>' +
-        '<span class="cell-num cell-dur">' + fmtDuration(item.duration_sec) + '</span>' +
-        '<span class="cell-num cell-time">' + fmtClockShort(item.created_at) + '</span>' +
-        '<span class="st"><i class="st-dot ' + stDotClass(item.status) + '"></i>' + statusText(item.status) + '</span>' +
-        '<span class="task-side"><a href="task.html?id=' + item.id + '" class="task-detail-link" data-task-id="' + item.id +
-        '" data-task-name="' + escapeAttr(name) + '" aria-label="查看任务 #' + item.id + ' 详情">详情</a></span>' +
-        '</div>';
+      var tpl = tplOf(item.template);
+      var dur = (item.duration_sec === null || item.duration_sec === undefined) ? '' : '<span>' + fmtDuration(item.duration_sec) + '</span>';
+      return '<article class="note">' +
+        '<div class="note-icon ' + tpl.cls + '" aria-hidden="true">' + noteIcon(tpl.cls) + '</div>' +
+        '<div class="note-main">' +
+        '<div class="note-top"><a href="task.html?id=' + item.id + '" class="note-title task-detail-link" data-task-id="' + item.id +
+        '" data-task-name="' + escapeAttr(name) + '">' + escapeHtml(name) + '</a>' +
+        '<span class="tag ' + tpl.cls + '">' + tpl.label + '</span></div>' +
+        '<p class="note-sum">' + escapeHtml(summaryText(item)) + '</p>' +
+        '<div class="note-meta"><span class="status"><i class="dot ' + stDotClass(item.status) + '"></i>' + statusText(item.status) + '</span>' +
+        '<span>' + fmtClockShort(item.created_at) + '</span>' + dur + '</div>' +
+        '</div>' +
+        '<div class="note-side"><a href="task.html?id=' + item.id + '" class="task-detail-link" data-task-id="' + item.id +
+        '" data-task-name="' + escapeAttr(name) + '" aria-label="查看任务 #' + item.id + ' 详情">详情</a></div>' +
+        '</article>';
     }).join('');
     if (empty) empty.hidden = true;
+    var countEl = document.getElementById('recentCount');
+    if (countEl) countEl.textContent = data.items.length < 10 ? '0' + data.items.length : String(data.items.length);
     /* 刊头 meta：最近一条 */
     var first = data.items[0];
     if (first && first.created_at) {

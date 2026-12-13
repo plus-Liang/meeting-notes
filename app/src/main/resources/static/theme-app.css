@@ -1,0 +1,139 @@
+/* theme-app.css —— 「暖米工作台」变量桥（P6 UI S1 · 先在首页试色）
+ * 定位：只重赋值 tokens.css 的语义变量 + 原型别名；不复制、不改动 tokens.css / components.css / style.css 原件。
+ * 加载：必须在 tokens.css → components.css → style.css 之后；根元素带 data-theme="app" 才生效（灰度开关）。
+ * 取色/数值：docs/设计/录音纪要App风格规范.md（v0.1）§2.1 色板、§2.3 字体、§2.6 圆角/阴影/分割线、§4.3 对比度修正。
+ * 范围：S1 只给 index.html 试色（body 底 / 卡片面板 / 主按钮 / 行分隔 / 输入边界）；不加侧栏、不改页面骨架、不碰 JS。
+ * 回滚：删本文件 + 对应 <link> 即回到「白纸档案」（tokens.css 未改，值仍可追溯）。
+ */
+
+/* ========== 1) 变量：重赋值现有语义变量（components.css 650 处 var() 自动跟随） ========== */
+:root[data-theme="app"] {
+  color-scheme: light;
+
+  /* 纸面：暖米底 + 暖白面（§2.1） */
+  --paper: #f5f2ea;
+  --paper-2: #faf7ef;
+  --leaf: #fffdf8;
+
+  /* 墨阶：墨更暖一档；--ink-3 用 meta 修正值 #6b6455（5.24:1） */
+  --ink: #1d1b18;
+  --ink-2: #403b34;
+  --ink-3: #6b6455;
+
+  /* 结构线：装饰线 1.2:1 豁免；控件边界必须用 --rule-strong（3.36:1，§4.4） */
+  --rule: #e3dccf;
+  --rule-soft: #eee7da;
+  --rule-strong: #8f8270;
+
+  /* 主色：印章红 → 陶土橙（§2.2 语义漂移：橙 = 主动作 + 强调 + 可点击文本） */
+  --seal: #a14d2f;
+  --seal-deep: #7f3a24;
+  --seal-tint: #f2e2d8;
+
+  /* 状态色 --done/--wait/--bad 沿用原值（§4.5 暖底复测 6.27/4.81/7.75 达标，不改） */
+  --skeleton-base: #eee7da;
+
+  /* 字体三轨：标题衬线 / 正文无衬线（§2.3；系统栈，不引网络字体） */
+  --serif: "Noto Serif SC", "Songti SC", serif;
+  --sans: "Noto Sans SC", system-ui, sans-serif;
+
+  /* 形（§2.6）：卡片 20 / 输入 12 / 按钮 11 / 徽章 5；筛选与计数仍用 --r-pill 999 */
+  --r-card: 20px;
+  --r-field: 12px;
+  --r-btn: 11px;
+  --r-tag: 5px;
+
+  /* 阴影两档（§2.1） */
+  --shadow-card: 0 6px 18px rgba(35, 30, 25, .05);
+  --shadow-card-hover: 0 14px 40px rgba(35, 30, 25, .07);
+
+  /* 2) 原型别名：新代码只用新名；老名保留为别名（禁止长期双轨） */
+  --surface: var(--leaf);
+  --surface-2: var(--paper-2);
+  --line: var(--rule);
+  --line-soft: var(--rule-soft);
+  --line-strong: var(--rule-strong);
+  --primary: var(--seal);
+  --primary-2: var(--seal-deep);
+  --primary-soft: var(--seal-tint);
+  --muted: #746d61;      /* §4.3 修正值：paper 4.58 / surface 5.04（原型 #7c7569 只有 4.08） */
+  --meta: #6b6455;       /* §4.3 修正值：5.24 / 5.77 */
+  --amber: #b8742b;      /* 非文本：状态点 3.71:1、进度条 */
+  --amber-text: #96591c; /* 文本：paper 5.02 / amber-soft 4.64 */
+  --amber-soft: #f5e8d4;
+}
+
+/* ========== 2) 首页试色（S1 只动 skin，不动 DOM/网格骨架） ========== */
+html[data-theme="app"] body {
+  background: var(--paper);
+  color: var(--ink);
+  font-family: var(--sans);
+}
+html[data-theme="app"] h1,
+html[data-theme="app"] h2,
+html[data-theme="app"] h3 { font-family: var(--serif); }
+
+/* 卡片基类：原型 .panel；.card 是 style.css 里的「零卡片化」旧钩子，这里显式改写 */
+html[data-theme="app"] .card,
+html[data-theme="app"] .panel {
+  background: var(--surface);
+  border: 1px solid var(--line);
+  border-radius: var(--r-card);
+  box-shadow: var(--shadow-card);
+}
+
+/* 首页三个提交入口 = 卡片：只加间距/底色/描边/圆角/阴影，padding 与内部结构保持原样 */
+html[data-theme="app"] .inlets { gap: 18px; border-bottom: 0; }
+html[data-theme="app"] .inlet {
+  background: var(--surface);
+  border: 1px solid var(--line);
+  border-radius: var(--r-card);
+  box-shadow: var(--shadow-card);
+  transition: background var(--dur) var(--ease), box-shadow var(--dur) var(--ease), transform var(--dur) var(--ease);
+}
+html[data-theme="app"] .inlet:hover {
+  background: var(--surface);
+  box-shadow: var(--shadow-card-hover);
+  transform: translateY(-2px);
+}
+html[data-theme="app"] .inlet + .inlet { border-left-color: var(--line); }
+
+/* 最近台账：列表落在卡片里（rblock/rail 仍走纸面，S2 再统一） */
+html[data-theme="app"] .recent-ledger {
+  background: var(--surface);
+  border: 1px solid var(--line);
+  border-radius: var(--r-card);
+  box-shadow: var(--shadow-card);
+  padding: 2px 18px 12px;
+}
+
+/* 按钮三档（§3.3）：主按钮 = 陶土橙底白字（5.80:1），11px 圆角、不是 pill */
+html[data-theme="app"] .btn {
+  height: 38px;
+  padding: 0 14px;
+  border-color: var(--primary);
+  background: var(--primary);
+  color: #fff;
+  border-radius: var(--r-btn);
+  font-size: 13px;
+  font-weight: 600;
+}
+html[data-theme="app"] .btn:hover { background: var(--primary-2); border-color: var(--primary-2); }
+html[data-theme="app"] .btn.ghost { background: transparent; color: var(--ink-2); border-color: var(--line); }
+html[data-theme="app"] .btn.ghost:hover { background: var(--surface-2); color: var(--ink); border-color: var(--line-strong); }
+html[data-theme="app"] .btn.seal { background: var(--primary); border-color: var(--primary); }
+html[data-theme="app"] .btn.seal:hover { background: var(--primary-2); border-color: var(--primary-2); }
+html[data-theme="app"] .btn.sm { height: 34px; padding: 0 13px; }
+html[data-theme="app"] .btn-secondary { border-radius: var(--r-btn); border-color: var(--line); color: var(--ink-2); }
+html[data-theme="app"] .btn-secondary:hover { border-color: var(--line-strong); color: var(--ink); }
+
+/* 控件边界 ≥3:1（§4.4）：装饰线可用 --line，输入/下拉边界必须 --line-strong */
+html[data-theme="app"] .link-field input,
+html[data-theme="app"] #recName,
+html[data-theme="app"] .tpl-pick select,
+html[data-theme="app"] #pasteText,
+html[data-theme="app"] .model-picks select { border-color: var(--line-strong); }
+
+/* 行分隔：dotted → 1px 实线（§2.6），颜色走 --line-soft */
+html[data-theme="app"] .task-row { border-bottom: 1px solid var(--line-soft); }
+html[data-theme="app"] .kv { border-top: 1px solid var(--line-soft); }
