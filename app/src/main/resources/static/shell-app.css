@@ -1,9 +1,10 @@
-/* shell-app.css —— P6 UI S2「工作区壳 + 首页结构」（暖米工作台）
- * 范围：只服务 index.html 的工作区侧栏、顶部条、问候、快捷卡、最近材料、右栏小卡与提交区排布。
+/* shell-app.css —— P6 UI S2/S4a「工作区壳 + 任务台账」（暖米工作台）
+ * 范围：服务 index.html 的工作区侧栏、顶部条、问候、快捷卡、最近材料、右栏小卡与提交区排布；
+ *       以及 tasks.html 的壳内排版与台账行卡片（S4a，见第 7 节）。
  * 依赖：tokens.css → components.css → style.css → theme-app.css 之后加载；根元素 data-theme="app" 才生效。
  * 纪律：不复制 tokens.css 值（颜色/圆角/阴影全部走 theme-app.css 的语义变量）；不改其他页；响应式 390/768/1440 零横向溢出。
  * 层级：侧栏 30 / 遮罩 29 / 站内抽屉 40-41（drawer.js）/ toast 60（notify.js）。
- * 回滚：删本文件 + index.html 的 <link>，侧栏壳消失、页面回到 S1 的卡片流（theme-app.css 保留）。
+ * 回滚：删本文件 + 页面 <link>，侧栏壳与行卡片消失、页面回到 S1 前的卡片流（theme-app.css 保留）。
  */
 
 /* ========== 0) 纸面：S1 的纯色底 → 两团极淡暖光（与原型一致，仍是 --paper 打底） ========== */
@@ -800,6 +801,344 @@ html[data-theme="app"] .submit-panel #pasteText { min-height: 150px; }
   html[data-theme="app"] .note-title { white-space: normal; overflow-wrap: anywhere; }
 }
 
+/* ========== 7) 任务台账（P6 UI S4a）
+   范围：只改 tasks 页的壳内排版与列表行（行卡片）；筛选/分页/批量操作逻辑与所有 JS 钩子类不变。
+   依赖：本文件第 1–6 节的侧栏/主区/断点；行数据字段仍是原 7 列网格那 7 项（勾选/编号/名称/时长/时间/状态/操作）。 ========== */
+
+html[data-theme="app"] .tasks-toolbar {
+  display: flex;
+  flex-direction: column;
+  gap: 12px;
+  margin: 0 0 14px;
+  padding: 16px 18px 12px;
+  background: var(--surface);
+  border: 1px solid var(--line);
+  border-radius: var(--r-card);
+  box-shadow: var(--shadow-card);
+}
+html[data-theme="app"] .tasks-toolbar .search-box { margin: 0; }
+html[data-theme="app"] .tasks-toolbar .search-box input {
+  height: 42px;
+  border-color: var(--line-strong);
+  background: var(--surface);
+  border-radius: var(--r-field);
+}
+html[data-theme="app"] .tasks-toolbar .search-box input:focus {
+  border-color: var(--primary);
+  box-shadow: 0 0 0 3px rgba(161, 77, 47, .12);
+}
+html[data-theme="app"] .tasks-toolbar .search-note:empty { display: none; }
+html[data-theme="app"] .tasks-toolbar .filter-bar { gap: 7px; }
+html[data-theme="app"] .tasks-toolbar .filter-btn {
+  height: 32px;
+  padding: 0 13px;
+  background: var(--surface-2);
+  border-color: var(--line);
+  color: var(--ink-2);
+  font-size: 12px;
+}
+html[data-theme="app"] .tasks-toolbar .filter-btn:hover {
+  background: var(--surface);
+  border-color: var(--line-strong);
+  color: var(--ink);
+}
+html[data-theme="app"] .tasks-toolbar .filter-btn.active,
+html[data-theme="app"] .tasks-toolbar .filter-btn.active:hover {
+  background: var(--ink);
+  border-color: var(--ink);
+  color: #fff;
+}
+html[data-theme="app"] .tasks-toolbar .active-chips { margin: 0; gap: 6px; }
+html[data-theme="app"] .tasks-toolbar .active-chips .chip {
+  padding: 4px 9px;
+  font-size: 11px;
+  background: var(--surface-2);
+  border-color: var(--line);
+}
+html[data-theme="app"] .tasks-toolbar .label-pop {
+  background: var(--surface);
+  border-color: var(--line);
+  box-shadow: var(--shadow-card-hover);
+}
+
+/* 批量操作条：一张浅暖底窄卡；按钮尺寸收一档 */
+html[data-theme="app"] .retry-bar {
+  margin: 0 0 14px;
+  padding: 12px 16px;
+  gap: 10px 14px;
+  background: var(--surface-2);
+  border: 1px solid var(--line);
+  border-radius: 14px;
+}
+html[data-theme="app"] .retry-bar .batch-actions { gap: 8px; }
+html[data-theme="app"] .retry-bar .btn-secondary,
+html[data-theme="app"] .retry-bar .btn-danger {
+  min-height: 32px;
+  padding: 0 12px;
+  font-size: 12px;
+  border-radius: var(--r-btn);
+}
+
+html[data-theme="app"] .result-count {
+  margin: 0 2px 10px;
+  color: var(--muted);
+  font: 400 11px/1.6 var(--mono);
+  letter-spacing: .04em;
+}
+
+/* 列表容器：卡片之间用 8px 间距，不再用行分隔线 */
+html[data-theme="app"] .ledger-list { display: flex; flex-direction: column; gap: 8px; }
+html[data-theme="app"] .group-head {
+  margin: 16px 2px 6px;
+  font: 600 11px/1.8 var(--sans);
+  letter-spacing: .14em;
+  color: var(--muted);
+}
+html[data-theme="app"] .group-head:first-child { margin-top: 0; }
+html[data-theme="app"] .group-head::after { border-top-color: var(--line-soft); }
+
+/* 行卡片：勾选 | 内容 | 操作；7 项数据字段全部保留，只重排位置 */
+html[data-theme="app"] .ledger-list .task-row {
+  display: grid;
+  grid-template-columns: 22px minmax(0, 1fr) auto;
+  gap: 4px 12px;
+  align-items: start;
+  padding: 13px 16px 12px;
+  margin: 0;
+  background: var(--surface);
+  border: 1px solid var(--line);
+  border-radius: 14px;
+  box-shadow: 0 2px 6px rgba(35, 30, 25, .03);
+  transition: border-color .16s var(--ease), box-shadow .16s var(--ease), transform .16s var(--ease);
+}
+html[data-theme="app"] .ledger-list .task-row:hover {
+  background: var(--surface);
+  border-color: #d3ccbc;
+  box-shadow: var(--shadow-card);
+  transform: translateY(-1px);
+}
+html[data-theme="app"] .ledger-list .task-row .row-check-cell { padding-top: 3px; }
+html[data-theme="app"] .ledger-list .task-row .row-check { margin: 0; }
+
+html[data-theme="app"] .task-main { min-width: 0; display: flex; flex-direction: column; gap: 3px; }
+html[data-theme="app"] .task-head { display: flex; align-items: flex-start; gap: 10px; min-width: 0; }
+html[data-theme="app"] .task-name { flex: 1 1 auto; min-width: 0; display: block; }
+
+html[data-theme="app"] .task-row .task-title {
+  display: block;
+  font: 600 14px/1.45 var(--sans);
+  color: var(--ink);
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+html[data-theme="app"] .task-row .task-title a { color: var(--ink); text-decoration: none; }
+html[data-theme="app"] .task-row .task-title a.task-detail-link { padding: 0; min-height: 0; }
+html[data-theme="app"] .task-row .task-title a:hover {
+  color: var(--primary);
+  text-decoration: underline;
+  text-underline-offset: 3px;
+}
+html[data-theme="app"] .task-row .fav-star { color: var(--amber-text); margin-right: 5px; }
+
+/* 状态胶囊：颜色由状态点驱动（:has 渐进增强；不支持时仍是中性胶囊） */
+html[data-theme="app"] .task-row .st {
+  flex: none;
+  display: inline-flex;
+  align-items: center;
+  gap: 5px;
+  padding: 3px 9px;
+  border: 1px solid var(--line);
+  border-radius: 99px;
+  background: var(--surface-2);
+  color: var(--ink-2);
+  font: 500 10.5px/1.4 var(--sans);
+  text-align: left;
+  white-space: nowrap;
+}
+html[data-theme="app"] .task-row .st .st-dot { width: 6px; height: 6px; margin: 0; vertical-align: 0; }
+html[data-theme="app"] .task-row .st:has(.dot-ok) { color: var(--done); background: var(--done-tint); border-color: #c9d5c6; }
+html[data-theme="app"] .task-row .st:has(.dot-go) { color: var(--seal-deep); background: var(--seal-tint); border-color: #e3cfc4; }
+html[data-theme="app"] .task-row .st:has(.dot-wait) { color: var(--wait); background: var(--amber-soft); border-color: #e8d6b8; }
+html[data-theme="app"] .task-row .st:has(.dot-bad) { color: var(--bad); background: var(--bad-tint); border-color: #e0c4bc; }
+
+html[data-theme="app"] .task-row .task-sub { margin-top: 1px; gap: 5px; }
+html[data-theme="app"] .task-row .task-sub .badge,
+html[data-theme="app"] .task-row .task-sub .chip {
+  height: 20px;
+  padding: 0 8px;
+  font-size: 10.5px;
+}
+html[data-theme="app"] .task-row .task-sub .chip.plain {
+  border-radius: 6px;
+  border-color: var(--line-soft);
+  background: var(--surface-2);
+}
+html[data-theme="app"] .task-row .task-summary {
+  margin-top: 2px;
+  color: var(--muted);
+  font: 400 11.5px/1.55 var(--sans);
+}
+html[data-theme="app"] .task-row .st-reason,
+html[data-theme="app"] .task-row .trash-note {
+  margin-top: 1px;
+  color: var(--ink-3);
+  font: 400 11px/1.5 var(--sans);
+}
+
+html[data-theme="app"] .task-row .task-meta {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: baseline;
+  gap: 3px 12px;
+  margin-top: 3px;
+  color: var(--muted);
+  font: 400 10.5px/1.5 var(--mono);
+  font-variant-numeric: tabular-nums;
+}
+html[data-theme="app"] .task-row .task-meta .task-no { font: inherit; color: var(--muted); }
+html[data-theme="app"] .task-row .cell-dur::before { content: "时长 "; color: var(--ink-3); }
+html[data-theme="app"] .task-row .cell-time::before { content: "提交 "; color: var(--ink-3); }
+
+html[data-theme="app"] .ledger-list .task-row .task-side {
+  display: flex;
+  align-items: center;
+  gap: 12px;
+  padding-top: 1px;
+  white-space: nowrap;
+}
+html[data-theme="app"] .ledger-list .task-row .task-side .task-detail-link {
+  min-height: 30px;
+  padding: 0 2px;
+  color: var(--primary);
+  font: 600 12px/1.4 var(--sans);
+}
+html[data-theme="app"] .ledger-list .task-row .task-side .task-detail-link:hover {
+  color: var(--primary-2);
+  text-decoration: underline;
+  text-underline-offset: 3px;
+}
+html[data-theme="app"] .ledger-list .task-row .task-side .linkish {
+  height: auto;
+  color: var(--muted);
+  font-size: 12px;
+}
+html[data-theme="app"] .ledger-list .task-row .task-side .linkish:hover { color: var(--ink); }
+html[data-theme="app"] .ledger-list .task-row .task-side .js-trash-purge:hover { color: var(--bad); }
+
+/* 服务不可用兜底行（renderFallback；无勾选/时长/状态） */
+html[data-theme="app"] .ledger-list .task-row-lite { grid-template-columns: minmax(0, 1fr) auto; }
+
+/* 空态 / 无结果 / 错误态：统一暖白圆角卡（虚线边保留“空”的语义） */
+html[data-theme="app"] .ledger-list .empty-state {
+  width: 100%;
+  padding: 42px 24px;
+  background: var(--surface);
+  border: 1px dashed var(--line);
+  border-radius: var(--r-card);
+  box-shadow: var(--shadow-card);
+}
+html[data-theme="app"] .ledger-list .empty-state svg {
+  width: 30px;
+  height: 30px;
+  margin-bottom: 10px;
+  color: var(--primary);
+  opacity: .55;
+}
+html[data-theme="app"] .ledger-list .empty-state .empty-title {
+  margin: 0 0 6px;
+  font: 700 17px/1.5 var(--serif);
+  color: var(--ink);
+}
+html[data-theme="app"] .ledger-list .empty-state p {
+  max-width: 36em;
+  margin: 0 auto;
+  color: var(--muted);
+  font-size: 12.5px;
+  line-height: 1.75;
+}
+html[data-theme="app"] .ledger-list .empty-state .btn-secondary {
+  margin-top: 16px;
+  min-height: 38px;
+  border-color: var(--line-strong);
+  border-radius: var(--r-btn);
+  color: var(--ink-2);
+}
+
+/* 加载态：骨架卡片与原列表同宽同圆角 */
+html[data-theme="app"] .ledger-list .skeleton-row {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 16px;
+  padding: 18px 16px;
+  margin: 0;
+  background: var(--surface);
+  border: 1px solid var(--line);
+  border-radius: 14px;
+}
+html[data-theme="app"] .ledger-list .skeleton-line { height: 12px; border-radius: 99px; }
+
+html[data-theme="app"] .tasks-more { margin: 16px 0 0; text-align: center; }
+html[data-theme="app"] .tasks-more .btn-secondary {
+  min-height: 38px;
+  padding: 0 20px;
+  border-color: var(--line-strong);
+  border-radius: var(--r-btn);
+}
+
+/* ---- 任务台账响应式（390 不横向溢出：卡片纵向堆叠，时间/摘要/操作全部保留） ---- */
+@media (max-width: 900px) {
+  html[data-theme="app"] .tasks-hero { flex-direction: column; align-items: flex-start; }
+  html[data-theme="app"] .tasks-hero .hero-stats { width: 100%; }
+}
+
+@media (max-width: 720px) {
+  html[data-theme="app"] .tasks-hero { gap: 12px; margin-bottom: 16px; }
+  html[data-theme="app"] .tasks-hero .hero-stats { display: flex; flex-wrap: wrap; gap: 0; padding: 0; }
+  html[data-theme="app"] .tasks-hero .hero-stats > div { flex: 1 1 25%; min-width: 0; padding: 0 10px; }
+  html[data-theme="app"] .tasks-hero .hero-stats > div + div { border-left: 1px solid var(--line); padding-left: 10px; }
+  html[data-theme="app"] .tasks-hero .hero-stats dd.big { font-size: 19px; }
+  html[data-theme="app"] .tasks-toolbar { padding: 12px 13px 9px; gap: 9px; }
+
+  html[data-theme="app"] .ledger-list .task-row { grid-template-columns: 20px minmax(0, 1fr); gap: 6px 10px; padding: 12px 13px; }
+  html[data-theme="app"] .ledger-list .task-row .task-side {
+    grid-column: 2;
+    grid-row: 2;
+    justify-content: flex-start;
+    margin-top: 4px;
+    padding-top: 8px;
+    border-top: 1px solid var(--line-soft);
+  }
+  /* 覆盖 style.css @720 的折叠：卡片行必须保留摘要 / 时长 / 时间 / 重命名 */
+  html[data-theme="app"] .task-row .task-summary {
+    display: -webkit-box;
+    -webkit-line-clamp: 1;
+    -webkit-box-orient: vertical;
+    overflow: hidden;
+  }
+  html[data-theme="app"] .task-row .cell-dur,
+  html[data-theme="app"] .task-row .cell-time { display: inline; }
+  html[data-theme="app"] .task-row .task-side .js-rename { display: inline-flex; }
+
+  /* 兜底行没有勾选列：操作仍放第一行右侧 */
+  html[data-theme="app"] .ledger-list .task-row-lite { grid-template-columns: minmax(0, 1fr) auto; }
+  html[data-theme="app"] .ledger-list .task-row-lite .task-side {
+    grid-column: 2;
+    grid-row: 1;
+    margin-top: 0;
+    padding-top: 1px;
+    border-top: 0;
+  }
+}
+
+@media (max-width: 520px) {
+  /* 窄屏保留四个真实计数（工作台语汇：一行四项，不折成两行） */
+  html[data-theme="app"] .tasks-hero .hero-stats { display: flex; }
+  html[data-theme="app"] .tasks-hero .hero-stats dd.big { font-size: 18px; }
+  html[data-theme="app"] .tasks-hero .hero-stats dt { letter-spacing: .04em; }
+}
+
 @media (prefers-reduced-motion: reduce) {
   html[data-theme="app"] .sidebar,
   html[data-theme="app"] .side-backdrop,
@@ -807,5 +1146,7 @@ html[data-theme="app"] .submit-panel #pasteText { min-height: 150px; }
   html[data-theme="app"] .quota-bar i,
   html[data-theme="app"] .submit-modal-mask,
   html[data-theme="app"] .submit-dialog,
-  html[data-theme="app"] .submit-tab { transition: none !important; }
+  html[data-theme="app"] .submit-tab,
+  html[data-theme="app"] .ledger-list .task-row { transition: none !important; }
+  html[data-theme="app"] .ledger-list .task-row { transform: none !important; }
 }
