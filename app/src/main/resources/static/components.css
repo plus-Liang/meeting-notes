@@ -1064,6 +1064,27 @@ details.example[open] summary { margin-bottom: 12px; }
   .quiz-index { position: static; margin-right: 6px; }
 }
 
+/* ===== P6-UI：原文证据（只渲染真实 segments；窄屏 anywhere 防溢出） ===== */
+.evidence-list { margin: 12px 0 0; padding: 0; list-style: none; }
+.evidence-item { padding: 10px 0; border-top: 1px dotted var(--rule); }
+.evidence-item:first-child { border-top: 0; padding-top: 2px; }
+.evidence-meta {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: baseline;
+  gap: 4px 10px;
+  font: 400 var(--fs-label)/1.7 var(--mono);
+  color: var(--ink-3);
+  letter-spacing: .02em;
+  font-variant-numeric: tabular-nums;
+}
+.evidence-speaker { color: var(--ink); font-weight: 600; overflow-wrap: anywhere; }
+.evidence-line { color: var(--ink-3); }
+.evidence-trunc { color: var(--bad); }
+.evidence-text { margin: 4px 0 0; font-size: var(--fs-body); line-height: 1.8; overflow-wrap: anywhere; }
+#sceneChips .scene-chip { min-height: 36px; cursor: pointer; }
+#sceneChips .scene-chip:disabled { cursor: default; opacity: .55; }
+
 /* ========== P4-C4：账单 / 成本看板 / 邀请管理 ========== */
 .billing-metrics {
   display: grid;
