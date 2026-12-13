@@ -1311,6 +1311,15 @@
   function playerHtml(data) {
     var segs = data.segments;
     if (!segs || !segs.length) return ''; /* null（旧任务/PASTE）与 []（空音频）都不渲染，卡面双降级 */
+    /* PASTE/旧任务派生段只有 speaker/line、没有 start/end，不能渲染播放器 */
+    var hasAudioTime = false;
+    for (var i = 0; i < segs.length; i++) {
+      if (segs[i] && typeof segs[i].start === 'number' && typeof segs[i].end === 'number') {
+        hasAudioTime = true;
+        break;
+      }
+    }
+    if (!hasAudioTime) return '';
     player.segs = segs;
     speaker.map = data.speaker_map || null; /* T4.36：第 16 键（null=未标注/清除，不是 {}） */
     /* T4.38：自绘播放器（替换原生 controls）。竖向音量 hover/点击弹出；倍速 0.75/1/1.25/1.5；
