@@ -30,7 +30,7 @@ public class TaskQueryService {
     /** Long.MAX_VALUE 的十进制字面量（T4.24b：判纯数字 q 能否安全 parseLong，防溢出 500）。 */
     private static final String MAX_ID_LITERAL = Long.toString(Long.MAX_VALUE);
 
-    /** 列表项：对外契约 snake_case（D-041；T2.10 六键 + T4.21 三键 + T4.29 两键 + T4.43 一键 + T4.95/C2 error_message + T4.96/C4 deleted_at/days_left），只增不改、末尾追加。 */
+    /** 列表项：对外契约 snake_case（D-041；T2.10 六键 + T4.21 三键 + T4.29 两键 + T4.43 一键 + T4.95/C2 error_message + T4.96/C4 deleted_at/days_left + P6 卡片 ai_title/updated_at），只增不改、末尾追加。 */
     public record TaskListItem(
             long id,
             String status,
@@ -46,7 +46,9 @@ public class TaskQueryService {
             String displayName,
             String errorMessage,
             OffsetDateTime deletedAt,
-            Integer daysLeft) {
+            Integer daysLeft,
+            String aiTitle,
+            OffsetDateTime updatedAt) {
     }
 
     /** 列表响应：items + next_before_id（还有下一页时为最后一项的 id，否则 null）+
@@ -151,7 +153,8 @@ public class TaskQueryService {
                        r.keywords, r.summary, r.template, t.labels::text AS labels, t.favorite,
                        t.display_name,
                        COALESCE((SELECT d.reason FROM dead_letter d WHERE d.task_id = t.id ORDER BY d.id DESC LIMIT 1), NULL) AS error_message,
-                       t.deleted_at
+                       t.deleted_at,
+                       r.ai_title, t.updated_at
                 FROM task t
                 LEFT JOIN task_result r ON r.task_id = t.id
                 WHERE """).append(' ').append(where);
@@ -184,7 +187,9 @@ public class TaskQueryService {
                         rs.getString("display_name"),
                         rs.getString("error_message"),
                         deletedAt,
-                        daysLeftOf(deletedAt, now)));
+                        daysLeftOf(deletedAt, now),
+                        rs.getString("ai_title"),
+                        rs.getObject("updated_at", OffsetDateTime.class)));
             } else {
                 hasMore[0] = true; // 第 limit+1 行存在 = 还有下一页
             }
