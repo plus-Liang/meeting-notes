@@ -51,7 +51,6 @@
 
   /* ===== T4.42：时间范围（后端 created_after/created_before，服务端时区半开区间） ===== */
   var RANGES = [
-    { key: '', label: '全部' },
     { key: 'today', label: '今天' },
     { key: '7d', label: '近 7 天' },
     { key: '30d', label: '近 30 天' }
@@ -270,21 +269,16 @@
       ' title="删除的任务在这里保留 30 天，可恢复">回收站' + (trashTotal === null ? '' : '<span class="count-chip">' + trashTotal + '</span>') + '</button>';
     var picked = state.filterLabels.length;
     var fav = '<button class="filter-btn' + (state.filterFavorite ? ' active' : '') + '" id="favoriteFilterBtn" type="button" aria-pressed="' + state.filterFavorite + '">★ 收藏</button>';
-    var labelBtn = '<span class="label-multi"><button class="filter-btn' + (picked ? ' active' : '') + '" id="labelMultiBtn" type="button" aria-expanded="false" aria-haspopup="true">标签' +
+    var labelBtn = '<span class="label-multi"><button class="filter-btn' + (picked || state.range ? ' active' : '') + '" id="labelMultiBtn" type="button" aria-expanded="false" aria-haspopup="true">更多筛选' +
       (picked ? ' · ' + picked : '') + '▾</button><span class="label-pop" id="labelPop" hidden></span></span>';
     if (state.trash) { filterBar.innerHTML = trashBtn + fav + labelBtn; refreshLabelOptions(); return; }
-    /* T4.42：状态 segs + 时间范围 segs + 收藏 + 标签多选（下拉复选，值由 state 保持防重建丢失） */
-    var rangeBtns = RANGES.map(function (r) {
-      return '<button class="filter-btn' + (state.range === r.key ? ' active' : '') +
-        '" data-range="' + r.key + '" aria-pressed="' + (state.range === r.key) + '">' + r.label + '</button>';
-    }).join('');
     var statusBtns = FILTERS.map(function (f) {
       var n = countFor(f.key);
       return '<button class="filter-btn' + (state.filter === f.key ? ' active' : '') +
         '" data-status="' + f.key + '" aria-pressed="' + (state.filter === f.key) + '">' + f.label +
         (n === null ? '' : '<span class="count-chip">' + n + '</span>') + '</button>';
     }).join('');
-    filterBar.innerHTML = rangeBtns + statusBtns + fav + labelBtn + trashBtn;
+    filterBar.innerHTML = statusBtns + fav + labelBtn + trashBtn;
     refreshLabelOptions();
   }
 
@@ -293,6 +287,10 @@
   function refreshLabelOptions() {
     var pop = document.getElementById('labelPop');
     if (!pop) return;
+    var rangeHtml = '<div class="label-range">' + RANGES.map(function (r) {
+      return '<button type="button" class="filter-btn' + (state.range === r.key ? ' active' : '') +
+        '" data-range="' + r.key + '" aria-pressed="' + (state.range === r.key) + '">' + r.label + '</button>';
+    }).join('') + '</div>';
     var seen = {}, labels = [];
     state.items.forEach(function (i) {
       (i.labels || []).forEach(function (l) {
@@ -303,10 +301,10 @@
       if (labels.indexOf(l) < 0) labels.unshift(l);
     });
     if (!labels.length) {
-      pop.innerHTML = '<span class="label-hint">暂无标签（在详情页可给任务添加）</span>';
+      pop.innerHTML = rangeHtml + '<span class="label-hint">时间范围 / 暂无标签（在详情页可添加）</span>';
       return;
     }
-    pop.innerHTML = labels.map(function (l) {
+    pop.innerHTML = rangeHtml + labels.map(function (l) {
       var on = state.filterLabels.indexOf(l) >= 0;
       return '<label class="label-opt"><input type="checkbox" class="label-opt-box" value="' +
         escapeAttr(l) + '"' + (on ? ' checked' : '') + '>' + escapeHtml(l) + '</label>';
@@ -872,7 +870,7 @@
     var btn = document.getElementById('labelMultiBtn');
     if (btn) {
       var picked = state.filterLabels.length;
-      btn.innerHTML = '标签' + (picked ? ' · ' + picked : '') + '▾';
+      btn.innerHTML = '更多筛选' + (picked ? ' · ' + picked : '') + '▾';
       btn.classList.toggle('active', picked > 0);
       btn.setAttribute('aria-pressed', String(picked > 0));
     }
