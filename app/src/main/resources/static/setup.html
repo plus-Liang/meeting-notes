@@ -1,5 +1,5 @@
 <!DOCTYPE html>
-<html lang="zh-CN">
+<html lang="zh-CN" data-theme="app">
 <head>
 <meta charset="UTF-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
@@ -10,6 +10,8 @@
 <link rel="stylesheet" href="tokens.css">
 <link rel="stylesheet" href="components.css">
 <link rel="stylesheet" href="style.css">
+<!-- P6 UI S5b：暖米工作台皮肤（无侧栏 · 单列进场页） -->
+<link rel="stylesheet" href="theme-app.css">
 <style>
 /* T4.93 向导页局部样式（只用 tokens 变量，不引外部资源） */
 .setup-steps { font: 400 var(--fs-label)/1 var(--mono); letter-spacing: .12em; color: var(--ink-3); }
@@ -27,21 +29,21 @@ details.mn-setup-code summary { cursor: pointer; font: 400 var(--fs-sm)/1.6 var(
 details.mn-setup-code[open] summary { margin-bottom: 10px; }
 </style>
 </head>
-<body>
+<body class="auth-page setup-page">
 <div class="wrap">
 
   <header class="top">
     <a class="brand" href="index.html">录音纪要平台<em>transcript &amp; minutes</em></a>
   </header>
 
-  <main>
+  <main class="auth-main">
     <div class="mn-login-card">
 
       <!-- ① 欢迎 + 环境自检 -->
-      <section id="scrCheck" class="mast" style="grid-template-columns:1fr;padding-top:48px">
+      <section id="scrCheck" class="mast auth-head">
         <p class="setup-steps" id="stepsCheck">第 1 步 / 共 3 步</p>
         <h1>欢迎使用</h1>
-        <p class="mn-sub hint" style="margin-top:12px">先检查这台机器上的五项依赖；全部通过（或先修再检）后创建管理员。</p>
+        <p class="mn-sub hint">先检查这台机器上的五项依赖；全部通过（或先修再检）后创建管理员。</p>
         <ul class="setup-checks" id="checkList"></ul>
         <p class="error-text" id="checkError" hidden></p>
         <div class="setup-actions">
@@ -51,11 +53,11 @@ details.mn-setup-code[open] summary { margin-bottom: 10px; }
       </section>
 
       <!-- ② 创建管理员 -->
-      <section id="scrAdmin" class="mast" style="grid-template-columns:1fr;padding-top:48px" hidden>
+      <section id="scrAdmin" class="mast auth-head" hidden>
         <p class="setup-steps">第 2 步 / 共 3 步</p>
         <h1>创建管理员</h1>
-        <p class="mn-sub hint" style="margin-top:12px">这是本实例唯一的管理员认领入口；创建后安装向导将永久关闭。</p>
-        <form id="adminForm" novalidate style="margin-top:26px">
+        <p class="mn-sub hint">这是本实例唯一的管理员认领入口；创建后安装向导将永久关闭。</p>
+        <form id="adminForm" class="admin-form" novalidate>
           <div class="field">
             <label class="mn-login-label" for="suUsername">用户名（3–32 个字符）</label>
             <input type="text" id="suUsername" maxlength="32" autocomplete="username" spellcheck="false" aria-label="用户名">
@@ -82,10 +84,10 @@ details.mn-setup-code[open] summary { margin-bottom: 10px; }
       </section>
 
       <!-- ③ 完成页 -->
-      <section id="scrDone" class="mast" style="grid-template-columns:1fr;padding-top:48px" hidden>
+      <section id="scrDone" class="mast auth-head" hidden>
         <p class="setup-steps">第 3 步 / 共 3 步</p>
         <h1>系统已就绪</h1>
-        <p class="mn-sub hint" style="margin-top:12px">管理员已创建，安装向导就此关闭（本页之后将不可访问）。三条下一步：</p>
+        <p class="mn-sub hint">管理员已创建，安装向导就此关闭（本页之后将不可访问）。三条下一步：</p>
         <ul class="setup-done-list">
           <li><a href="index.html">提交第一条任务 →</a></li>
           <li>外部系统怎么接（API_TOKEN 在 .env，值不回显）→ 见仓库内文档 <span class="num">docs/项目/录音纪要平台/接入指南.md</span></li>
@@ -94,9 +96,10 @@ details.mn-setup-code[open] summary { margin-bottom: 10px; }
       </section>
 
       <!-- 实例已初始化（/setup 面 404） -->
-      <section id="scrLocked" class="mast" style="grid-template-columns:1fr;padding-top:48px" hidden>
+      <section id="scrLocked" class="mast auth-head" hidden>
+        <p class="setup-steps">安装向导 · 已关闭</p>
         <h1>无法打开</h1>
-        <p class="mn-sub hint" style="margin-top:12px">本实例已完成初始化，请直接登录。</p>
+        <p class="mn-sub hint">本实例已完成初始化，请直接登录。</p>
         <div class="setup-actions">
           <a class="btn" href="login.html">去登录页</a>
         </div>

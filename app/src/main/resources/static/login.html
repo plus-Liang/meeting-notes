@@ -1,5 +1,5 @@
 <!DOCTYPE html>
-<html lang="zh-CN">
+<html lang="zh-CN" data-theme="app">
 <head>
 <meta charset="UTF-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
@@ -10,26 +10,29 @@
 <link rel="stylesheet" href="tokens.css">
 <link rel="stylesheet" href="components.css">
 <link rel="stylesheet" href="style.css">
+<!-- P6 UI S5b：暖米工作台皮肤（无侧栏 · 单列进场页） -->
+<link rel="stylesheet" href="theme-app.css">
 </head>
-<body>
+<body class="auth-page">
 <div class="wrap">
 
   <header class="top">
     <a class="brand" href="index.html">录音纪要平台<em>transcript &amp; minutes</em></a>
   </header>
 
-  <main>
+  <main class="auth-main">
     <div class="mn-login-card">
-      <section class="mast" style="grid-template-columns:1fr;padding-top:64px">
+      <section class="mast auth-head">
+        <p class="auth-kicker">工作区 · 账号登录</p>
         <h1 id="mnLoginTitle">登录</h1>
-        <p class="mn-sub hint" style="margin-top:12px">账号密码换本浏览器令牌；邀请制注册需管理员提供的邀请码。</p>
+        <p class="mn-sub hint">账号密码换本浏览器令牌；邀请制注册需管理员提供的邀请码。</p>
       </section>
-      <form id="loginForm" novalidate style="margin-top:26px">
+      <form id="loginForm" class="auth-form" novalidate>
         <div class="mn-login-modes">
           <button type="button" id="modeLogin" class="mn-mode-btn mn-mode-active">登录</button>
           <button type="button" id="modeRegister" class="mn-mode-btn">首次使用 · 创建账号</button>
         </div>
-        <p style="margin:0 0 18px"><a id="setupLink" href="setup.html" hidden>首次部署？进入安装向导 →</a></p>
+        <p class="auth-setup-line"><a id="setupLink" href="setup.html" hidden>首次部署？进入安装向导 →</a></p>
         <div class="field">
           <label class="mn-login-label" for="mnUsername">用户名</label>
           <input type="text" id="mnUsername" maxlength="32" autocomplete="username" spellcheck="false" aria-label="用户名">
