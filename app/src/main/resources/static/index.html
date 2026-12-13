@@ -88,9 +88,9 @@
       </dl>
     </section>
 
-    <!-- 四张快捷卡：三项跳到下方的真实表单，Agent 跳现有入口 -->
+    <!-- 四张快捷卡：前三张打开提交弹层并定位对应 tab，Agent 跳现有入口（P6 UI S3） -->
     <section class="quick" aria-label="快捷入口">
-      <button type="button" class="quick-card" data-jump="file">
+      <button type="button" class="quick-card" data-jump="file" aria-haspopup="dialog" aria-controls="submitModal">
         <div class="quick-head">
           <span class="q-icon" aria-hidden="true"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><path d="M12 16V4M7 9l5-5 5 5"/><path d="M4 15v4h16v-4"/></svg></span>
         </div>
@@ -101,7 +101,7 @@
         <div class="q-foot"><span class="q-link">选择文件 <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" aria-hidden="true"><path d="M5 12h14M13 6l6 6-6 6"/></svg></span></div>
       </button>
 
-      <button type="button" class="quick-card" data-jump="paste">
+      <button type="button" class="quick-card" data-jump="paste" aria-haspopup="dialog" aria-controls="submitModal">
         <div class="quick-head">
           <span class="q-icon grey" aria-hidden="true"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><path d="M8 4h8v4H8z"/><path d="M6 8h12v12H6z"/><path d="M9 12h6M9 16h4"/></svg></span>
         </div>
@@ -112,7 +112,7 @@
         <div class="q-foot"><span class="q-link">填入文本 <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" aria-hidden="true"><path d="M5 12h14M13 6l6 6-6 6"/></svg></span></div>
       </button>
 
-      <button type="button" class="quick-card" data-jump="link">
+      <button type="button" class="quick-card" data-jump="link" aria-haspopup="dialog" aria-controls="submitModal">
         <div class="quick-head">
           <span class="q-icon amber" aria-hidden="true"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><path d="M10 13a5 5 0 0 0 7 0l2-2a5 5 0 0 0-7-7l-1 1"/><path d="M14 11a5 5 0 0 0-7 0l-2 2a5 5 0 0 0 7 7l1-1"/></svg></span>
         </div>
@@ -146,7 +146,7 @@
         </div>
         <div id="recentCard" class="recent-ledger">
           <div id="recentList" class="note-list"></div>
-          <p class="hint" id="recentEmpty" style="padding:0 18px 14px;margin:0">还没有任务：用下面「提交材料」里的文件、直链、录音或粘贴任一方式提交第一条。</p>
+          <p class="hint" id="recentEmpty" style="padding:0 18px 14px;margin:0">还没有任务：点上方快捷卡「上传录音」「粘贴文本」或「导入链接」，提交第一条材料。</p>
         </div>
       </section>
 
@@ -184,34 +184,70 @@
       </aside>
     </div>
 
-    <!-- 提交材料：原有文件 / 直链 / 录音 / 粘贴入口全部保留，id 与 JS 绑定不变 -->
-    <section class="submit-section" id="submitSection" aria-labelledby="submitTitle">
-      <div class="sechead submit-head">
-        <h2 id="submitTitle">提交材料</h2>
-        <span class="n">文件 / 直链 / 录音 / 粘贴</span>
+  </main>
+</div>
+
+<!-- ===== P6 UI S3：提交材料弹层 =====
+     原有文件 / 直链 / 录音 / 粘贴四种表单、模型栏、摘要模板、预估费用与提交按钮全部原样搬入；
+     所有 id 与 index-page.js 的绑定不变，仅从正文移到弹层，由快捷卡按 tab 打开。 -->
+<div class="submit-modal" id="submitModal" hidden>
+  <div class="submit-modal-mask" data-submit-close aria-hidden="true"></div>
+
+  <div class="submit-dialog" id="submitDialog" role="dialog" aria-modal="true" aria-labelledby="submitDialogTitle" tabindex="-1">
+    <div class="submit-dialog-head">
+      <div class="submit-dialog-titles">
+        <h2 id="submitDialogTitle">提交材料</h2>
+        <p class="submit-dialog-sub">文件 / 直链 / 录音 / 粘贴；模型与摘要模板对四种方式都生效。</p>
       </div>
-      <p class="submit-lede">四种入口与原来一致；模型目录可用时，下面的模型栏对所有提交方式生效。</p>
+      <button type="button" class="submit-dialog-close" id="submitClose" aria-label="关闭提交材料">
+        <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" aria-hidden="true"><path d="M6 6l12 12M18 6L6 18"/></svg>
+      </button>
+    </div>
 
-      <!-- P2-C2：任务级模型选型（数据来自 GET /api/v1/models） -->
-      <section class="model-bar" id="modelBar" aria-label="模型选择" hidden>
-        <div class="model-bar-head">
-          <span class="step">模型</span>
-          <p class="hint">对文件、直链、录音、粘贴四种提交都生效；任务创建后模型即锁定，要换请新建任务。</p>
-        </div>
-        <div class="model-picks">
-          <label for="asrModelSelect">转写模型</label>
-          <select id="asrModelSelect" aria-label="转写模型"></select>
-          <label for="llmModelSelect">纪要 / Agent 模型</label>
-          <select id="llmModelSelect" aria-label="纪要或 Agent 模型"></select>
-        </div>
-        <div class="preset-row" id="presetRow" role="group" aria-label="模型预设"></div>
-        <p class="model-estimate" id="modelEstimate">预估费用（估算）：—</p>
-        <p class="hint" id="modelNote" hidden></p>
-      </section>
+    <div class="submit-tabs" role="tablist" aria-label="提交方式">
+      <button type="button" class="submit-tab" id="submitTabFile" role="tab" aria-selected="true" aria-controls="submitPanelFile" tabindex="0" data-submit-tab="file">文件</button>
+      <button type="button" class="submit-tab" id="submitTabLink" role="tab" aria-selected="false" aria-controls="submitPanelLink" tabindex="-1" data-submit-tab="link">直链</button>
+      <button type="button" class="submit-tab" id="submitTabRec" role="tab" aria-selected="false" aria-controls="submitPanelRec" tabindex="-1" data-submit-tab="rec">录音</button>
+      <button type="button" class="submit-tab" id="submitTabPaste" role="tab" aria-selected="false" aria-controls="submitPanelPaste" tabindex="-1" data-submit-tab="paste">粘贴</button>
+    </div>
 
-      <section class="inlets" aria-label="提交方式">
+    <div class="submit-dialog-body">
+      <div class="submit-settings">
+        <!-- 摘要模板：文件与录音提交共用（原在文件入口内，S3 上移到弹层公共区） -->
+        <div class="tpl-pick">
+          <label for="templateSelect">摘要模板</label>
+          <select id="templateSelect">
+            <option value="" selected>自动识别（按文件名）</option>
+            <option value="meeting">会议</option>
+            <option value="course">课程</option>
+            <option value="interview">访谈</option>
+            <option value="podcast">播客</option>
+            <option value="shortvideo">短视频</option>
+          </select>
+          <span class="hint">自动：按文件名关键字选；猜不到用「会议」。</span>
+        </div>
+
+        <!-- P2-C2：任务级模型选型（数据来自 GET /api/v1/models） -->
+        <section class="model-bar" id="modelBar" aria-label="模型选择" hidden>
+          <div class="model-bar-head">
+            <span class="step">模型</span>
+            <p class="hint">对文件、直链、录音、粘贴四种提交都生效；任务创建后模型即锁定，要换请新建任务。</p>
+          </div>
+          <div class="model-picks">
+            <label for="asrModelSelect">转写模型</label>
+            <select id="asrModelSelect" aria-label="转写模型"></select>
+            <label for="llmModelSelect">纪要 / Agent 模型</label>
+            <select id="llmModelSelect" aria-label="纪要或 Agent 模型"></select>
+          </div>
+          <div class="preset-row" id="presetRow" role="group" aria-label="模型预设"></div>
+          <p class="model-estimate" id="modelEstimate">预估费用（估算）：—</p>
+          <p class="hint" id="modelNote" hidden></p>
+        </section>
+      </div>
+
+      <!-- 文件 tab：原有上传表单（dropZone/file/template/submit/msg/result 等 id 与绑定不变） -->
+      <section class="submit-panel" id="submitPanelFile" role="tabpanel" aria-labelledby="submitTabFile" tabindex="0">
         <div class="inlet">
-          <span class="step">文件</span>
           <h2>音视频文件</h2>
           <p id="fileInletDesc">拖入或选择文件，按文件名自动识别模板。单文件 400 MB、4 小时以内，可一次批量 20 个。</p>
           <div id="dropZone" class="drop-zone" tabindex="0" role="button" aria-label="点击选择或拖入音视频文件">
@@ -222,18 +258,6 @@
             <p class="drop-hint" id="dropHint">支持批量，逐文件独立转写</p>
             <input type="file" id="file" multiple style="display:none">
             <ul id="fileList" class="file-list" hidden></ul>
-          </div>
-          <div class="tpl-pick">
-            <label for="templateSelect">摘要模板</label>
-            <select id="templateSelect">
-              <option value="" selected>自动识别（按文件名）</option>
-              <option value="meeting">会议</option>
-              <option value="course">课程</option>
-              <option value="interview">访谈</option>
-              <option value="podcast">播客</option>
-              <option value="shortvideo">短视频</option>
-            </select>
-            <span class="hint">自动：按文件名关键字选；猜不到用「会议」。</span>
           </div>
           <div class="acts">
             <button id="submit" class="btn">上传并开始转写</button>
@@ -252,9 +276,11 @@
             <p class="hint">失败的文件可修改后重新提交；进入 <a href="tasks.html">任务台账</a> 可对失败（DEAD）任务批量重试。</p>
           </div>
         </div>
+      </section>
 
+      <!-- 直链 tab：原有预览 / 提交绑定不变 -->
+      <section class="submit-panel" id="submitPanelLink" role="tabpanel" aria-labelledby="submitTabLink" tabindex="0" hidden>
         <div class="inlet">
-          <span class="step">直链</span>
           <h2>音视频直链</h2>
           <p>贴入音视频直链可直接转写；平台页面链接先出确认卡核对标题与时长，不抓取内容。</p>
           <div class="link-field">
@@ -285,9 +311,11 @@
             </ol>
           </div>
         </div>
+      </section>
 
+      <!-- 录音 tab：原有麦克风 / 标签页录制绑定不变 -->
+      <section class="submit-panel" id="submitPanelRec" role="tabpanel" aria-labelledby="submitTabRec" tabindex="0" hidden>
         <div class="inlet">
-          <span class="step">录音</span>
           <h2>麦克风录音</h2>
           <p id="recIntro">用麦克风录你说话的声音（录不到电脑里播放的声音）。想录网页/会议/播放器里的声音，用下面的「录制标签页声音」。单次上限 4 小时 / 400 MB。</p>
           <div class="acts">
@@ -301,7 +329,7 @@
             <div class="tpl-pick">
               <label for="recName">任务名称</label>
               <input type="text" id="recName" maxlength="80" autocomplete="off" spellcheck="false">
-              <span class="hint">模板用「文件」入口的「摘要模板」选择，默认自动识别。</span>
+              <span class="hint">模板用上方的「摘要模板」选择，默认自动识别。</span>
             </div>
             <div class="acts">
               <button id="recSubmit" class="btn sm">提交转写</button>
@@ -311,44 +339,22 @@
         </div>
       </section>
 
-      <section class="panel example-panel" aria-label="结果示例与粘贴文本">
-        <div class="panel-head">
-          <div class="panel-title">结果示例 <span class="count">示例数据</span></div>
-        </div>
-        <details class="example">
-          <summary>展开看一段示例纪要（<span class="sample-badge">示例数据</span>，非真实任务）</summary>
-          <div class="example-body">
-            <div class="ex-cols">
-              <div>
-                <p style="margin:8px 0"><span class="sample-badge">示例数据</span> 摘要：本周例会确认了新版发布时间与分工，讨论了客服反馈的两个高频问题，并约定下周三前完成回归测试。</p>
-                <p style="margin:8px 0">要点：① 发布时间与分工已确认；② 客服两个高频问题待跟进；③ 下周三前完成回归测试。</p>
-              </div>
-              <div>
-                <p style="margin:8px 0">关键词：<span class="chip plain">发布时间</span><span class="chip plain">分工</span><span class="chip plain">回归测试</span></p>
-                <p style="margin:8px 0">待办：① 张三 · 输出回归测试清单（本周五前）；② 李四 · 回复客服高频问题（下周三前）。</p>
-                <p class="hint" style="margin:8px 0 0">以上为静态示例，展示结果形态；真实结果以你的任务为准。</p>
-              </div>
-            </div>
-          </div>
-        </details>
-        <div class="inline-copy">
-          <button type="button" class="btn-secondary" id="copySampleBtn">填入粘贴框</button>
-          <span class="hint" id="copySampleHint">把示例文本填入下方粘贴框，点「提交为文本任务」即真跑一次（消耗 1 个任务额度）。</span>
-        </div>
-        <!-- T4.98/C1：粘贴文本任务——PASTE 的首个 UI 入口（后端 POST /tasks JSON 既有能力，本卡只补前端） -->
-        <details class="paste-box" id="pasteBox">
-          <summary>或者：直接粘贴一段文字 ▶</summary>
-          <textarea id="pasteText" rows="5" maxlength="100000" placeholder="把会议记录、访谈逐字稿或任何纯文本贴到这里（10–100000 字符）"></textarea>
+      <!-- 粘贴 tab：原有 pasteText / pasteSubmitBtn / pasteHint 绑定不变（示例与「填入粘贴框」入口已删除） -->
+      <section class="submit-panel" id="submitPanelPaste" role="tabpanel" aria-labelledby="submitTabPaste" tabindex="0" hidden>
+        <div class="inlet">
+          <h2>粘贴文本</h2>
+          <p>把会议记录、访谈逐字稿或任何纯文本贴进来，提交后按摘要模板整理；10–100000 字符。</p>
+          <textarea id="pasteText" rows="8" maxlength="100000" aria-label="粘贴文本" placeholder="把会议记录、访谈逐字稿或任何纯文本贴到这里（10–100000 字符）"></textarea>
           <div class="paste-actions">
             <button type="button" class="btn-secondary" id="pasteSubmitBtn">提交为文本任务</button>
             <span class="hint" id="pasteHint"></span>
           </div>
-        </details>
+        </div>
       </section>
-    </section>
-
-  </main>
+    </div>
+  </div>
 </div>
+
 <script src="auth.js"></script>
 <script src="app.js"></script>
 <script src="escape.js"></script>

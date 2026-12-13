@@ -179,8 +179,8 @@
 
   asrSel.addEventListener('change', function () { state.presetId = null; clearPresetHighlight(); scheduleEstimate(); });
   llmSel.addEventListener('change', function () { state.presetId = null; clearPresetHighlight(); scheduleEstimate(); });
-  var pasteBox = document.getElementById('pasteText');
-  if (pasteBox) pasteBox.addEventListener('input', scheduleEstimate);
+  var pasteInput = document.getElementById('pasteText');
+  if (pasteInput) pasteInput.addEventListener('input', scheduleEstimate);
 
   getJson('api/v1/models').then(function (catalog) {
     if (!catalog || catalog.__httpStatus !== 200 || !catalog.asr) {
@@ -531,34 +531,18 @@
   /* T4.38：详情站内抽屉（列表 URL 不变、不新开标签） */
   mnBindDrawerLinks(document.getElementById('recentList'));
 
-  /* ===== T4.15：示例文本入口（仅 remaining_tasks ≥ 1 可用；0 任务额度时禁用+提示） =====
-     T4.98/C2：主按钮从「复制到剪贴板」改为「填入粘贴框」（页面上从此真的有粘贴处）；
-     T4.98/C1：同一份 settings 数据同时锁粘贴按钮（不新发请求）。 */
-  var SAMPLE_TEXT = '本周例会纪要：一、发布计划：新版定于下周四发布，发布前完成回归测试。二、问题跟进：客服反馈的导出乱码与列表加载慢两个问题，由李四在本周五前给出修复方案。三、分工：张三负责回归测试清单，本周五前输出初稿；王五负责发布说明文档。请各位在本周三前确认自己的分工。';
+  /* ===== T4.98/C1：粘贴文本入口（P6 UI S3 起在提交弹层「粘贴」tab；示例与「填入粘贴框」入口已删除）
+     配额为 0 → 粘贴按钮禁用 + 提示（同一份 settings 数据，不新发请求）。 ===== */
   var pasteText = document.getElementById('pasteText');
   var pasteHint = document.getElementById('pasteHint');
   var pasteSubmitBtn = document.getElementById('pasteSubmitBtn');
-  function setPasteQuotaLocked() { /* T4.98/C1：配额为 0 → 粘贴按钮禁用 + 提示 */
+  function setPasteQuotaLocked() {
     pasteSubmitBtn.disabled = true;
     pasteHint.textContent = '今日任务额度已用完，明天再试。';
   }
   getJson('api/v1/settings').then(function (data) {
-    var btn2 = document.getElementById('copySampleBtn');
-    var hint = document.getElementById('copySampleHint');
     var remain = (data && data.__httpStatus === 200 && data.quota) ? data.quota.remaining_tasks : null;
-    if (remain !== null && remain < 1) {
-      btn2.disabled = true;
-      hint.textContent = '今日任务额度已用尽，明天日切后再试。';
-      setPasteQuotaLocked();
-    }
-  });
-  document.getElementById('copySampleBtn').addEventListener('click', function () {
-    var hint = document.getElementById('copySampleHint');
-    var box = document.querySelector('details.paste-box');
-    if (box) box.open = true; /* T4.98/C2：填入并展开，用户直接看得见 */
-    pasteText.value = SAMPLE_TEXT;
-    pasteText.focus();
-    hint.textContent = '已填入粘贴框，点「提交为文本任务」即提交（消耗 1 个任务额度）。';
+    if (remain !== null && remain < 1) setPasteQuotaLocked();
   });
 
   /* ===== T4.98/C1：粘贴文本任务提交（前端校验 → sendJson → 复用既有刷新，不新增轮询） ===== */
