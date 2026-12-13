@@ -1,5 +1,5 @@
-/* shell-app.js —— P6 UI S2：工作区壳交互（只服务 index.html）
- * 职责：移动端侧栏开合、真实用户名问候、本月 Agent 配额取数、快捷卡跳到原有表单。
+/* shell-app.js —— P6 UI S2/S3：工作区壳交互（只服务 index.html）
+ * 职责：移动端侧栏开合、真实用户名问候、本月 Agent 配额取数、提交材料弹层（快捷卡按 tab 打开）。
  * 纪律：不新增依赖；不伪造数据（取不到一律「—」）；不改其他页；不接管任何提交逻辑。
  */
 (function () {
@@ -123,32 +123,129 @@
     }, fail);
   })();
 
-  /* ===== 4) 快捷卡：滚到原有表单并聚焦（不新增提交入口，不触发文件选择器） ===== */
+  /* ===== 4) 提交材料弹层（S3）：快捷卡按 tab 打开；焦点进弹层；Esc / 遮罩关闭；关闭回触发按钮 ===== */
   (function () {
+    var modal = document.getElementById('submitModal');
+    if (!modal) return;
+    var dialog = document.getElementById('submitDialog');
+    var closeBtn = document.getElementById('submitClose');
+    var triggers = Array.prototype.slice.call(document.querySelectorAll('[data-jump]'));
+    var tabs = Array.prototype.slice.call(modal.querySelectorAll('[data-submit-tab]'));
+    var panelByTab = {};
+    tabs.forEach(function (tab) {
+      var panel = document.getElementById(tab.getAttribute('aria-controls'));
+      if (panel) panelByTab[tab.getAttribute('data-submit-tab')] = panel;
+    });
+    /* 打开后焦点落点：文件/直链/录音/粘贴各自第一个可操作控件 */
+    var focusIdByTab = { file: 'dropZone', link: 'linkUrl', rec: 'recBtn', paste: 'pasteText' };
     var reduced = window.matchMedia('(prefers-reduced-motion: reduce)');
-    var map = {
-      file: { id: 'dropZone' },
-      paste: { id: 'pasteText', open: 'pasteBox' },
-      link: { id: 'linkUrl' }
-    };
-    Array.prototype.forEach.call(document.querySelectorAll('[data-jump]'), function (btn) {
-      btn.addEventListener('click', function () {
-        var cfg = map[btn.getAttribute('data-jump')];
-        if (!cfg) return;
-        var target = document.getElementById(cfg.id);
-        if (!target) return;
-        if (cfg.open) {
-          var box = document.getElementById(cfg.open);
-          if (box && box.tagName === 'DETAILS') box.open = true;
-        }
-        var host = target.closest('.inlet, .example-panel, .panel, .submit-section') || target;
-        try {
-          host.scrollIntoView({ behavior: reduced.matches ? 'auto' : 'smooth', block: 'center' });
-        } catch (e) { host.scrollIntoView(); }
-        setTimeout(function () {
-          try { target.focus({ preventScroll: true }); } catch (e) { target.focus(); }
-        }, reduced.matches ? 0 : 320);
+    var openTab = null;
+    var lastTrigger = null;
+
+    function focusEl(el) {
+      if (!el) return;
+      try { el.focus({ preventScroll: true }); } catch (e) { try { el.focus(); } catch (e2) { /* 忽略 */ } }
+    }
+
+    function setTab(name) {
+      if (!panelByTab[name]) name = 'file';
+      tabs.forEach(function (tab) {
+        var on = tab.getAttribute('data-submit-tab') === name;
+        tab.setAttribute('aria-selected', on ? 'true' : 'false');
+        tab.setAttribute('tabindex', on ? '0' : '-1');
+        tab.classList.toggle('on', on);
       });
+      Object.keys(panelByTab).forEach(function (key) {
+        panelByTab[key].hidden = key !== name;
+      });
+    }
+
+    function focusInitial(name) {
+      var target = document.getElementById(focusIdByTab[name] || '');
+      if (!target || !target.getClientRects().length) target = dialog;
+      focusEl(target);
+    }
+
+    function open(name, trigger) {
+      if (!panelByTab[name]) name = 'file';
+      openTab = name;
+      lastTrigger = trigger || document.activeElement;
+      setTab(name);
+      modal.hidden = false;
+      document.body.classList.add('submit-modal-open');
+      window.requestAnimationFrame(function () { modal.classList.add('is-open'); });
+      setTimeout(function () {
+        if (openTab !== name) return; /* 期间已关闭/换 tab：不再抢焦点 */
+        focusInitial(name);
+      }, reduced.matches ? 0 : 40);
+    }
+
+    function close(restoreFocus) {
+      if (!openTab) return;
+      openTab = null;
+      modal.classList.remove('is-open');
+      modal.hidden = true;
+      document.body.classList.remove('submit-modal-open');
+      if (restoreFocus && lastTrigger) focusEl(lastTrigger);
+      lastTrigger = null;
+    }
+
+    function visibleFocusables() {
+      var nodes = dialog.querySelectorAll('a[href], button:not([disabled]), input:not([disabled]):not([type="hidden"]), select:not([disabled]), textarea:not([disabled]), [tabindex]:not([tabindex="-1"])');
+      return Array.prototype.filter.call(nodes, function (el) {
+        return el.tabIndex >= 0 && !el.closest('[hidden]') && el.getClientRects().length > 0;
+      });
+    }
+
+    function trapTab(e) {
+      var list = visibleFocusables();
+      if (!list.length) return;
+      var first = list[0];
+      var last = list[list.length - 1];
+      if (e.shiftKey) {
+        if (document.activeElement === first || document.activeElement === dialog) {
+          e.preventDefault();
+          focusEl(last);
+        }
+      } else if (document.activeElement === last) {
+        e.preventDefault();
+        focusEl(first);
+      }
+    }
+
+    triggers.forEach(function (btn) {
+      btn.addEventListener('click', function () {
+        open(btn.getAttribute('data-jump'), btn);
+      });
+    });
+
+    /* ARIA tabs：点击切换；左右/上下方向键 + Home/End 在 tab 间移动（焦点跟随） */
+    tabs.forEach(function (tab, idx) {
+      tab.addEventListener('click', function () {
+        setTab(tab.getAttribute('data-submit-tab'));
+      });
+      tab.addEventListener('keydown', function (e) {
+        var next = null;
+        if (e.key === 'ArrowRight' || e.key === 'ArrowDown') next = tabs[(idx + 1) % tabs.length];
+        else if (e.key === 'ArrowLeft' || e.key === 'ArrowUp') next = tabs[(idx - 1 + tabs.length) % tabs.length];
+        else if (e.key === 'Home') next = tabs[0];
+        else if (e.key === 'End') next = tabs[tabs.length - 1];
+        if (!next) return;
+        e.preventDefault();
+        setTab(next.getAttribute('data-submit-tab'));
+        focusEl(next);
+      });
+    });
+
+    if (closeBtn) closeBtn.addEventListener('click', function () { close(true); });
+    modal.addEventListener('click', function (e) {
+      if (e.target.closest('[data-submit-close]')) close(true);
+    });
+
+    document.addEventListener('keydown', function (e) {
+      if (!openTab) return;
+      if (e.key === 'Escape') { e.preventDefault(); e.stopPropagation(); close(true); return; }
+      if (e.key === 'Tab') trapTab(e);
     });
   })();
 })();
