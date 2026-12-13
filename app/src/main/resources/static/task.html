@@ -1,5 +1,5 @@
 <!DOCTYPE html>
-<html lang="zh-CN">
+<html lang="zh-CN" data-theme="app">
 <head>
 <meta charset="UTF-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
@@ -9,21 +9,283 @@
 <link rel="stylesheet" href="tokens.css">
 <link rel="stylesheet" href="components.css">
 <link rel="stylesheet" href="style.css">
+<!-- P6 UI S1：暖米工作台变量桥 -->
+<link rel="stylesheet" href="theme-app.css">
+<!-- P6 UI S2：共享工作区壳（侧栏 228 / 顶栏 / 移动端汉堡） -->
+<link rel="stylesheet" href="shell-app.css">
+<style>
+/* ===== P6 UI S5a：任务详情（暖米工作台 + 侧栏壳） =====
+ * 范围：只改本页排版（刊头卡片 / 两栏分节卡片 / 长文行宽 / 播放器与表格窄屏 / iframe 内隐藏侧栏）。
+ * 约束：不改任何 id、事件与 JS 钩子；取色只走 theme-app.css 的语义变量，不新增色值、不引网络字体。
+ * 骨架：侧栏壳复用 shell-app.css（与工作台/任务台账同一份）；本文件只补详情页内容排版。
+ * 回滚：删本 <style>、head 里的 theme-app/shell-app 链接与 data-theme、侧栏壳标记。 */
+
+/* 0) 嵌入（站内抽屉 iframe / ?embed=1）：只留内容，避免抽屉里双导航 */
+html[data-theme="app"].mn-embedded .sidebar,
+html[data-theme="app"].mn-embedded .side-backdrop,
+html[data-theme="app"].mn-embedded .topbar { display: none !important; }
+html[data-theme="app"].mn-embedded .shell-app { display: block; }
+html[data-theme="app"].mn-embedded .main { max-width: none; padding: 16px 18px 30px; }
+
+/* 1) 主区：与工作台/台账同宽；详情略收，长文更好读 */
+html[data-theme="app"] .main { max-width: 1180px; }
+html[data-theme="app"] .topbar { margin-bottom: 14px; }
+html[data-theme="app"] .crumb { letter-spacing: .06em; }
+
+/* 2) 刊头：一张卡装标题/场景/时间/操作；右侧 meta 三行 */
+html[data-theme="app"] .mn-detail-head {
+  grid-template-columns: minmax(0, 1fr) minmax(196px, 280px);
+  gap: 30px;
+  align-items: start;
+  padding: 22px 24px;
+  margin: 0 0 16px;
+  border: 1px solid var(--line);
+  border-radius: var(--r-card);
+  background: var(--surface);
+  box-shadow: var(--shadow-card);
+}
+html[data-theme="app"] .mn-detail-head h1 {
+  font-size: clamp(26px, 2.5vw, 34px);
+  line-height: 1.22;
+  letter-spacing: -.01em;
+}
+html[data-theme="app"] .mn-detail-head h1 .num {
+  margin-left: 2px;
+  font-family: var(--mono);
+  font-size: .58em;
+  font-weight: 500;
+  letter-spacing: 0;
+  color: var(--muted);
+}
+html[data-theme="app"] .mn-detail-head h1 .mn-task-name {
+  font-family: var(--sans);
+  font-size: .56em;
+  font-weight: 500;
+  letter-spacing: 0;
+  color: var(--ink-2);
+}
+html[data-theme="app"] .mn-detail-head .js-rename-btn {
+  height: 30px;
+  min-height: 30px;
+  padding: 0 12px;
+  margin-left: 10px;
+  font-size: 12px;
+  border-radius: var(--r-pill);
+  vertical-align: middle;
+}
+html[data-theme="app"] .mn-detail-head .task-sub { display: flex; flex-wrap: wrap; align-items: center; gap: 6px; }
+html[data-theme="app"] .mn-detail-head dl.meta { padding-top: 4px; }
+html[data-theme="app"] .mn-detail-head dl.meta > div { border-top: 1px solid var(--line-soft); padding: 8px 0; }
+html[data-theme="app"] .mn-detail-head dl.meta dt { font-size: 10.5px; letter-spacing: .1em; }
+html[data-theme="app"] .mn-detail-head dl.meta dd { font-size: 12px; overflow-wrap: anywhere; }
+
+/* 3) 两栏：<1200 单栏（站内抽屉 920 宽也是单栏，不挤） */
+html[data-theme="app"] .detail-grid.mn-two-col {
+  grid-template-columns: minmax(0, 1.55fr) minmax(0, 1fr);
+  gap: 16px;
+  align-items: start;
+  margin-top: 0;
+  border-top: 0;
+}
+html[data-theme="app"] .detail-grid.mn-two-col .detail-col-main,
+html[data-theme="app"] .detail-grid.mn-two-col .detail-col-side {
+  min-width: 0;
+  border: 0;
+  padding: 0;
+}
+
+/* 4) 分节卡片：一层卡片；段落内部不再叠卡片 */
+html[data-theme="app"] #card > .section,
+html[data-theme="app"] .detail-col-main > .section,
+html[data-theme="app"] .detail-col-side > .section {
+  margin: 0 0 16px;
+  padding: 18px 20px 20px;
+  border: 1px solid var(--line);
+  border-radius: 18px;
+  background: var(--surface);
+  box-shadow: var(--shadow-card);
+}
+html[data-theme="app"] .section h2 { font-size: 18px; letter-spacing: -.01em; }
+html[data-theme="app"] .section > h2 {
+  margin-bottom: 12px;
+  padding-bottom: 10px;
+  border-bottom: 1px solid var(--line-soft);
+}
+html[data-theme="app"] .section .section-head {
+  align-items: center;
+  padding-bottom: 10px;
+  margin-bottom: 12px;
+  border-bottom: 1px solid var(--line-soft);
+}
+html[data-theme="app"] .section .section-head h2 { margin: 0; }
+/* style.css 的 ≤480 把 .batch-actions 拉成 width:100%，会把「转写」标题挤成一字一行 */
+html[data-theme="app"] .section .section-head .batch-actions { width: auto; margin-left: auto; }
+html[data-theme="app"] .section .hint { color: var(--muted); }
+
+/* 5) 长文：行高与行宽优先可读；证据/待办分隔线改实线（1px --line-soft） */
+html[data-theme="app"] .drop { font-size: 15.5px; line-height: 1.92; }
+html[data-theme="app"] .drop::first-letter { font-size: 40px; padding-right: 9px; }
+html[data-theme="app"] .transcript { font-size: 15.5px; line-height: 1.95; }
+html[data-theme="app"] .transcript .sent-target { padding: 3px 7px; margin: 0 -7px; }
+html[data-theme="app"] .evidence-item { padding: 12px 0; border-top: 1px solid var(--line-soft); }
+html[data-theme="app"] .evidence-text { font-size: 15px; line-height: 1.85; }
+html[data-theme="app"] .evidence-speaker {
+  display: inline-block;
+  padding: 1px 9px;
+  border-radius: var(--r-pill);
+  background: var(--amber-soft);
+  color: var(--amber-text);
+  font-family: var(--sans);
+  font-size: 12px;
+  font-weight: 600;
+  line-height: 1.7;
+}
+html[data-theme="app"] .evidence-line { font-size: 11.5px; }
+html[data-theme="app"] .todo-item { padding: 12px 0; border-top: 1px solid var(--line-soft); }
+html[data-theme="app"] .todo-meta { font-size: 11.5px; }
+html[data-theme="app"] .todo-row input[type="checkbox"] { accent-color: var(--primary); }
+html[data-theme="app"] .summary-ground {
+  padding: 11px 13px;
+  border: 0;
+  border-radius: 12px;
+  background: var(--paper-2);
+}
+html[data-theme="app"] .ground-link { text-align: left; }
+html[data-theme="app"] .summary-ground,
+html[data-theme="app"] .todo-ground { font-size: 11.5px; line-height: 1.8; }
+
+/* 6) 换角度：4 枚胶囊；选中用陶土橙主色（不压暗成墨黑） */
+html[data-theme="app"] #sceneChips { gap: 8px; margin-top: 12px; }
+html[data-theme="app"] #sceneChips .scene-chip { min-height: 36px; padding: 0 16px; }
+html[data-theme="app"] .chips .chip[aria-pressed="true"] {
+  background: var(--primary);
+  border-color: var(--primary);
+  color: #fff;
+}
+
+/* 7) 模型与费用：桌面排成「两列规格表」，避免超宽卡里值都贴到最右 */
+@media (min-width: 721px) {
+  html[data-theme="app"] #modelCostBox .facts {
+    grid-template-columns: max-content minmax(0, 1fr) max-content minmax(0, 1fr);
+    column-gap: 24px;
+  }
+  html[data-theme="app"] #modelCostBox .facts dt,
+  html[data-theme="app"] #modelCostBox .facts dd { padding: 8px 0; }
+  /* 最后一对（费用合计）横跨整行，避免右半列空着 */
+  html[data-theme="app"] #modelCostBox .facts > dt:nth-last-of-type(1) { grid-column: 1 / 3; }
+  html[data-theme="app"] #modelCostBox .facts > dd:nth-last-of-type(1) { grid-column: 3 / 5; }
+}
+
+/* 8) 播放器/表格/分享：窄屏零横向溢出 */
+html[data-theme="app"] .player { border-radius: 14px; background: var(--paper-2); }
+html[data-theme="app"] .seg-list { max-height: 380px; }
+html[data-theme="app"] .seg-item { border-bottom: 1px solid var(--line-soft); }
+html[data-theme="app"] .facts { grid-template-columns: max-content minmax(0, 1fr); }
+html[data-theme="app"] .facts dt,
+html[data-theme="app"] .facts dd { overflow-wrap: anywhere; border-top: 1px solid var(--line-soft); }
+html[data-theme="app"] .share-row { flex-wrap: wrap; }
+html[data-theme="app"] #shareUrl { overflow-wrap: anywhere; }
+html[data-theme="app"] .table-scroll { max-width: 100%; }
+html[data-theme="app"] .tpl-pick select { max-width: 100%; }
+
+/* 9) 响应式：1200 单栏 / 1080 刊头单列 / 720 与 390 收紧间距 */
+@media (max-width: 1200px) {
+  html[data-theme="app"] .detail-grid.mn-two-col { grid-template-columns: minmax(0, 1fr); }
+}
+@media (max-width: 1080px) {
+  html[data-theme="app"] .mn-detail-head { grid-template-columns: 1fr; gap: 18px; padding: 20px; }
+  html[data-theme="app"] .mn-detail-head dl.meta { padding-top: 0; }
+}
+@media (max-width: 720px) {
+  html[data-theme="app"].mn-embedded .main { padding: 12px 12px 26px; }
+  html[data-theme="app"] .mn-detail-head { padding: 17px 16px; border-radius: 16px; }
+  html[data-theme="app"] .mn-detail-head h1 { font-size: 26px; }
+  html[data-theme="app"] #card > .section,
+  html[data-theme="app"] .detail-col-main > .section,
+  html[data-theme="app"] .detail-col-side > .section { padding: 16px 15px 17px; border-radius: 16px; }
+  html[data-theme="app"] .player-main { gap: 8px; padding: 12px; }
+  html[data-theme="app"] .pl-time { font-size: 11.5px; }
+  html[data-theme="app"] .share-row { gap: 6px; }
+}
+@media (max-width: 430px) {
+  html[data-theme="app"] .mn-detail-head h1 { font-size: 24px; }
+  html[data-theme="app"] .section h2 { font-size: 17px; }
+  html[data-theme="app"] .drop { font-size: 15px; }
+  html[data-theme="app"] .transcript { font-size: 15px; }
+}
+</style>
+<script>
+/* 嵌入判定前置到 head：站内抽屉 iframe 或 ?embed=1 时立刻标记，避免侧栏闪一下再消失。 */
+(function () {
+  var embed = false;
+  try { embed = window.self !== window.top; } catch (e) { embed = true; } /* 跨域父窗按嵌入处理 */
+  if (!embed) {
+    try { embed = new URLSearchParams(location.search).get('embed') === '1'; } catch (e2) { /* 老浏览器忽略 */ }
+  }
+  if (embed) document.documentElement.classList.add('mn-embedded');
+})();
+</script>
 </head>
 <body>
-<div class="wrap">
+<div class="shell-app">
 
-  <header class="top">
-    <a class="brand" href="index.html">录音纪要平台<em>transcript &amp; minutes</em></a>
-    <nav class="nav">
-      <a href="index.html">提交</a>
-      <a href="tasks.html" aria-current="page">任务台账</a>
-      <a href="settings.html">设置</a>
+  <!-- ===== 工作区侧栏：与工作台/任务台账同一份壳（嵌入抽屉时由 .mn-embedded 隐藏） ===== -->
+  <aside class="sidebar" id="mnSidebar" aria-label="工作区导航">
+    <a class="side-brand" href="index.html" aria-label="录音纪要 工作台">
+      <span class="brand-mark" aria-hidden="true">
+        <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round">
+          <path d="M4 14v-4M8 18V6M12 15V9M16 19V5M20 13v-2"/>
+        </svg>
+      </span>
+      <span class="brand-text">
+        <span class="brand-name">录音纪要</span>
+        <span class="brand-sub">Sound Notes</span>
+      </span>
+    </a>
+
+    <nav class="side-nav" aria-label="主导航">
+      <div class="side-label">Workspace</div>
+      <a class="side-item" href="index.html">
+        <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7" aria-hidden="true"><rect x="3" y="3" width="7" height="7" rx="1.5"/><rect x="14" y="3" width="7" height="7" rx="1.5"/><rect x="3" y="14" width="7" height="7" rx="1.5"/><rect x="14" y="14" width="7" height="7" rx="1.5"/></svg>
+        <span>工作台</span>
+      </a>
+      <a class="side-item" href="tasks.html" aria-current="page">
+        <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" aria-hidden="true"><path d="M9 6h11M9 12h11M9 18h11"/><path d="M4 6h.01M4 12h.01M4 18h.01"/></svg>
+        <span>任务台账</span>
+      </a>
+      <a class="side-item" href="settings.html">
+        <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" aria-hidden="true"><path d="M4 7h10M18 7h2M4 17h4M12 17h8"/><circle cx="16" cy="7" r="2"/><circle cx="10" cy="17" r="2"/></svg>
+        <span>设置</span>
+      </a>
+      <a class="side-item agent-nav" href="agent-preview.html">
+        <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M12 3l1.7 5.3L19 10l-5.3 1.7L12 17l-1.7-5.3L5 10l5.3-1.7z"/><path d="M19 16l.9 2.1L22 19l-2.1.9L19 22l-.9-2.1L16 19l2.1-.9z"/></svg>
+        <span>Agent</span>
+        <i class="dot" aria-hidden="true"></i>
+      </a>
     </nav>
-    <span class="who mn-userbar" data-mn-userbar></span>
-  </header>
 
-  <main>
+    <div class="side-foot">
+      <div class="side-user">
+        <span class="side-avatar" data-shell-avatar aria-hidden="true">你</span>
+        <span class="side-user-body">
+          <span class="mn-userbar" data-mn-userbar></span>
+          <span class="side-user-role">个人工作区</span>
+        </span>
+      </div>
+    </div>
+  </aside>
+
+  <div class="side-backdrop" id="mnSideBackdrop" aria-hidden="true"></div>
+
+  <!-- ===== 主区：顶栏（面包屑 + 移动端汉堡）与详情卡 ===== -->
+  <main class="main">
+    <div class="topbar">
+      <button type="button" class="nav-toggle" id="mnNavToggle" aria-controls="mnSidebar" aria-expanded="false" aria-label="打开工作区导航">
+        <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" aria-hidden="true"><path d="M4 6h16M4 12h16M4 18h16"/></svg>
+      </button>
+      <div class="crumb">任务台账 <b>/ 任务详情</b></div>
+    </div>
+
     <div id="card">
       <div class="skeleton skeleton-block" style="width:38%;margin-top:36px"></div>
       <div class="skeleton skeleton-line" style="width:30%"></div>
@@ -37,6 +299,7 @@
 <script src="escape.js"></script>
 <script src="confirm.js"></script>
 <script src="notify.js"></script>
+<script src="shell-app.js"></script>
 <script>
 (function () {
   /* T4.38：被站内抽屉 iframe 内嵌时藏导航/页脚（深链 task.html?id= 直接访问不受影响） */
