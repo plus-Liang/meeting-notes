@@ -88,7 +88,7 @@
     var limit = budget && budget.limit_cny;
     var used = budget && budget.used_cny;
     if (limit === null || limit === undefined) {
-      return '<p class="hint" style="margin-top:12px">预算：未设上限（本月平台成本 ' + fmtCny(used || 0)
+      return '<p class="hint note-gap">预算：未设上限（本月平台成本 ' + fmtCny(used || 0)
         + '）。管理员可为账号设置 budget_cny。</p>';
     }
     var limitNum = Number(limit);
@@ -123,7 +123,7 @@
   function renderBillingTasks(data) {
     var items = Array.isArray(data.items) ? data.items : [];
     if (!items.length) {
-      byId('billingTasks').innerHTML = '<p class="hint" style="margin-top:12px">本月还没有任务账单。</p>';
+      byId('billingTasks').innerHTML = '<p class="hint note-gap">本月还没有任务账单。</p>';
       return;
     }
     var rows = items.map(function (item) {
@@ -213,12 +213,12 @@
         var code = row.code || '';
         var expires = row.expires_at ? fmtDate(row.expires_at) : '永不过期';
         var revokeBtn = row.status === 'active'
-          ? '<button type="button" class="btn" data-invite-id="' + row.id + '" data-invite-code="'
+          ? '<button type="button" class="btn ghost sm" data-invite-id="' + row.id + '" data-invite-code="'
             + escapeAttr(code) + '" aria-label="撤销邀请码">撤销</button>'
           : '—';
         return '<tr>'
           + '<td><code class="invite-code">' + escapeHtml(code) + '</code> '
-          + '<button type="button" class="btn" data-copy-code="' + escapeAttr(code)
+          + '<button type="button" class="btn ghost sm" data-copy-code="' + escapeAttr(code)
           + '" aria-label="复制邀请码">复制</button></td>'
           + '<td>' + inviteStatusBadge(row.status) + '</td>'
           + '<td class="num">' + fmtCount(row.used_count) + ' / ' + fmtCount(row.max_uses) + '</td>'
@@ -271,7 +271,7 @@
         byId('inviteResult').innerHTML = '<div class="billing-invite-result">'
           + '<span class="hint">新邀请码（只在此处展示，可复制）：</span> '
           + '<code class="invite-code" id="inviteNewCode">' + escapeHtml(resp.code) + '</code> '
-          + '<button type="button" class="btn" data-copy-code="' + escapeAttr(resp.code)
+          + '<button type="button" class="btn ghost sm" data-copy-code="' + escapeAttr(resp.code)
           + '" aria-label="复制新邀请码">复制</button></div>';
         inviteShowMessage('邀请码已生成：可用 ' + resp.max_uses + ' 次，'
           + (resp.expires_at ? '到期 ' + fmtDate(resp.expires_at) : '永不过期') + '。', false);

@@ -1,5 +1,5 @@
 <!DOCTYPE html>
-<html lang="zh-CN">
+<html lang="zh-CN" data-theme="app">
 <head>
 <meta charset="UTF-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
@@ -9,182 +9,569 @@
 <link rel="stylesheet" href="tokens.css">
 <link rel="stylesheet" href="components.css">
 <link rel="stylesheet" href="style.css">
+<!-- P6 UI S1：暖米工作台变量桥 -->
+<link rel="stylesheet" href="theme-app.css">
+<!-- P6 UI S2：工作区壳（侧栏 / 顶部条 / 移动端汉堡） -->
+<link rel="stylesheet" href="shell-app.css">
+<style>
+/* settings-app.css（内联版）—— P6 UI S4b：设置页专属排版（暖米工作台）
+ * 为什么内联：本卡写范围只有 settings.html / settings.js（不动共享 CSS，避免与并行卡冲突）；
+ * 取色只走 theme-app.css 的语义变量，不新增色值；页面壳复用 shell-app.css。
+ * 结构：12 张分区卡片（.settings-card），双列网格；≤1180 单列；390 零横向溢出。
+ * 回滚：删本 <style> 与页面上的 data-theme/shell 标记，即回到旧版设置页。
+ */
+
+/* ========== 1) 页面骨架：英雄区 + 卡片网格 ========== */
+html[data-theme="app"] .settings-hero { margin-bottom: 24px; }
+html[data-theme="app"] .settings-hero .hero-stats dd.txt {
+  font: 400 12px/1.55 var(--sans);
+  color: var(--ink-2);
+  white-space: normal;
+  max-width: 230px;
+}
+html[data-theme="app"] .settings-grid {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: 16px;
+  align-items: start;
+}
+html[data-theme="app"] .settings-card { grid-column: span 1; min-width: 0; }
+html[data-theme="app"] .settings-card.span-2 { grid-column: 1 / -1; }
+html[data-theme="app"] .settings-card[hidden] { display: none; }
+
+/* ========== 2) 卡片头：衬线标题 + 右侧 mono 小字 ========== */
+html[data-theme="app"] .settings-card .panel-head {
+  padding: 18px 20px 13px;
+  border-bottom: 1px solid var(--line-soft);
+  align-items: baseline;
+}
+html[data-theme="app"] .settings-card .panel-title {
+  font: 600 19px/1.4 var(--serif);
+  letter-spacing: .01em;
+  color: var(--ink);
+  min-width: 0;
+}
+html[data-theme="app"] .settings-card .panel-head .n {
+  font: 400 10.5px/1.5 var(--mono);
+  letter-spacing: .08em;
+  color: var(--muted);
+  text-align: right;
+  flex: none;
+  max-width: 55%;
+  overflow-wrap: anywhere;
+}
+html[data-theme="app"] .settings-card .panel-body {
+  padding: 14px 20px 20px;
+  display: flex;
+  flex-direction: column;
+  gap: 12px;
+  min-width: 0;
+}
+html[data-theme="app"] .settings-card .panel-body > p { margin: 0; }
+html[data-theme="app"] .settings-card .hint { color: var(--muted); }
+html[data-theme="app"] .settings-card .note-gap { margin-top: 12px; }
+html[data-theme="app"] .settings-card .error-text,
+html[data-theme="app"] .settings-card .ok-text { margin: 0; }
+
+/* ========== 3) 表单：标签列 + 陶土橙主按钮 + 圆角输入 ========== */
+html[data-theme="app"] .settings-form {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 10px 12px;
+  align-items: flex-end;
+  min-width: 0;
+}
+html[data-theme="app"] .settings-form--center { align-items: center; }
+html[data-theme="app"] .settings-form > .field { flex: 0 0 auto; }
+html[data-theme="app"] .field { min-width: 0; }
+html[data-theme="app"] .field--provider { width: 190px; }
+html[data-theme="app"] .field--key { width: 280px; }
+html[data-theme="app"] .field--user { width: 190px; }
+html[data-theme="app"] .field--num { width: 150px; }
+html[data-theme="app"] .field--days { width: 220px; }
+html[data-theme="app"] .field--month { width: 200px; }
+html[data-theme="app"] .field input,
+html[data-theme="app"] .field select {
+  width: 100%;
+  min-width: 0;
+  height: 42px;
+  border: 1px solid var(--line-strong);
+  border-radius: var(--r-field);
+  background: var(--surface);
+  color: var(--ink);
+  font: 400 13.5px/1 var(--sans);
+}
+html[data-theme="app"] .field select { padding: 0 12px; cursor: pointer; }
+html[data-theme="app"] .field input:focus,
+html[data-theme="app"] .field select:focus {
+  outline: none;
+  border-color: var(--primary);
+  box-shadow: 0 0 0 3px var(--primary-soft);
+}
+html[data-theme="app"] .settings-form .btn { flex: 0 0 auto; }
+html[data-theme="app"] .settings-form .hint { min-width: 0; align-self: center; }
+
+/* ========== 4) 卡片里的列表/表格/指标 ========== */
+html[data-theme="app"] .settings-card .kv-table,
+html[data-theme="app"] .settings-card .glossary-table { width: 100%; }
+/* 表头/单元格：不要 break-all（会把 DONE/(DONE+DEAD) 这类词掰断），只在必要时任意断行 */
+html[data-theme="app"] .settings-card .kv-table th,
+html[data-theme="app"] .settings-card .kv-table td,
+html[data-theme="app"] .settings-card .glossary-table th,
+html[data-theme="app"] .settings-card .glossary-table td {
+  word-break: normal;
+  overflow-wrap: anywhere;
+}
+/* 账单/成本表：fixed 布局 + nowrap 会让列挤进 330 宽后互相叠字；改 auto，超宽交给 .table-scroll */
+html[data-theme="app"] .settings-card .billing-table { table-layout: auto; }
+html[data-theme="app"] .settings-card .kv-table tbody tr:hover,
+html[data-theme="app"] .settings-card .glossary-table tbody tr:hover { background: var(--surface-2); }
+html[data-theme="app"] .settings-card .table-scroll { max-width: 100%; }
+html[data-theme="app"] .settings-card .quota-item:first-child { margin-top: 0; }
+html[data-theme="app"] .settings-card .quota-item:last-child { margin-bottom: 0; }
+/* 指标块降级为「统计行」，不在卡片里再叠卡片（§3.5 禁忌） */
+html[data-theme="app"] .settings-card .billing-metrics { margin: 0; }
+html[data-theme="app"] .settings-card .billing-metric {
+  border: 0;
+  border-top: 1px solid var(--line-soft);
+  border-radius: 0;
+  background: transparent;
+  padding: 10px 0 0;
+}
+html[data-theme="app"] .settings-card .billing-metric-label { color: var(--muted); }
+html[data-theme="app"] .settings-card .billing-metric-value { color: var(--ink); }
+html[data-theme="app"] .settings-card .billing-metric-sub { color: var(--muted); }
+html[data-theme="app"] .settings-card .billing-bar { background: var(--rule-soft); }
+html[data-theme="app"] .settings-card .billing-budget-head { color: var(--ink-2); }
+html[data-theme="app"] .settings-card .invite-code { background: var(--surface-2); border-color: var(--line); }
+html[data-theme="app"] .settings-card .billing-invite-result { margin: 0; }
+html[data-theme="app"] .settings-card .billing-budget { margin-top: 4px; }
+/* 存储块：label / value 两列行，和卡片里其它数据行同语汇 */
+html[data-theme="app"] #storageBody { display: flex; flex-direction: column; }
+html[data-theme="app"] #storageBody p {
+  display: flex;
+  flex-wrap: wrap;
+  justify-content: space-between;
+  align-items: baseline;
+  gap: 4px 14px;
+  margin: 0;
+  padding: 8px 0;
+  border-top: 1px solid var(--line-soft);
+  font-size: 12.5px;
+  line-height: 1.6;
+  color: var(--ink-2);
+}
+html[data-theme="app"] #storageBody p:first-child { border-top: 0; padding-top: 0; }
+html[data-theme="app"] #storageBody strong {
+  flex: none;
+  font: 600 10.5px/1.6 var(--mono);
+  letter-spacing: .08em;
+  color: var(--muted);
+}
+html[data-theme="app"] #storageBody span { text-align: right; overflow-wrap: anywhere; }
+/* 系统状态五格 */
+html[data-theme="app"] .settings-card .status-grid { margin-top: 0; }
+html[data-theme="app"] .settings-card .status-item { border-top: 1px solid var(--line-soft); }
+/* 表格内的次要动作按钮：ghost 小号，陶土橙只留给主提交 */
+html[data-theme="app"] .settings-card .btn.ghost.sm { height: 32px; padding: 0 11px; font-size: 12px; }
+
+/* ========== 5) 空态：卡片内虚线框 + 衬线标题 ========== */
+html[data-theme="app"] .settings-card .empty-state {
+  border: 1px dashed var(--line);
+  border-radius: var(--r-card);
+  background: var(--surface-2);
+  padding: 24px 20px;
+}
+html[data-theme="app"] .settings-card .empty-state svg { color: var(--muted); }
+html[data-theme="app"] .settings-card .empty-state .empty-title {
+  font: 600 16px/1.45 var(--serif);
+  color: var(--ink);
+  margin: 6px 0 6px;
+}
+html[data-theme="app"] .settings-card .empty-state p { color: var(--muted); font-size: 12.5px; }
+
+/* ========== 6) 站内确认弹层（原内联 #fff/#1a1a1a 的替换） ========== */
+html[data-theme="app"] .settings-confirm-mask {
+  position: fixed;
+  inset: 0;
+  z-index: 60;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  padding: 20px;
+  background: rgba(29, 27, 24, .34);
+  backdrop-filter: blur(2px);
+}
+html[data-theme="app"] .settings-confirm-mask[hidden] { display: none; }
+html[data-theme="app"] .settings-confirm-box {
+  width: min(460px, 100%);
+  background: var(--surface);
+  color: var(--ink);
+  border: 1px solid var(--line);
+  border-radius: var(--r-card);
+  box-shadow: 0 24px 70px rgba(35, 30, 25, .24);
+  padding: 22px;
+}
+html[data-theme="app"] .settings-confirm-box p {
+  white-space: pre-wrap;
+  margin: 0 0 16px;
+  color: var(--ink-2);
+  font-size: 13px;
+  line-height: 1.75;
+}
+html[data-theme="app"] .settings-confirm-acts { display: flex; gap: 10px; justify-content: flex-end; }
+
+/* ========== 7) 初始骨架屏宽度（原 47 处内联 width 的替换） ========== */
+html[data-theme="app"] #health .skeleton-line { width: 70%; }
+html[data-theme="app"] #quota .quota-item:nth-child(1) .skeleton-line { width: 40%; }
+html[data-theme="app"] #quota .quota-item:nth-child(2) .skeleton-line { width: 30%; }
+html[data-theme="app"] #billingSummary .skeleton-line:nth-child(1) { width: 60%; }
+html[data-theme="app"] #billingSummary .skeleton-line:nth-child(2) { width: 45%; }
+html[data-theme="app"] #billingTasks .skeleton-block { margin-top: 0; }
+html[data-theme="app"] #usage .skeleton-line { width: 55%; }
+html[data-theme="app"] #byokList .skeleton-line { width: 45%; }
+html[data-theme="app"] #tier .skeleton-line:nth-child(1) { width: 55%; }
+html[data-theme="app"] #tier .skeleton-line:nth-child(2) { width: 45%; }
+html[data-theme="app"] #glossary .skeleton-block { margin-top: 0; }
+html[data-theme="app"] #storageBody .skeleton-line { width: 60%; }
+html[data-theme="app"] #inviteList .skeleton-line { width: 50%; }
+
+/* ========== 8) 响应式：1180 单列 / 720 紧凑 / 390 零溢出 ========== */
+@media (max-width: 1180px) {
+  html[data-theme="app"] .settings-grid { grid-template-columns: minmax(0, 1fr); }
+  html[data-theme="app"] .settings-card,
+  html[data-theme="app"] .settings-card.span-2 { grid-column: 1 / -1; }
+}
+@media (max-width: 900px) {
+  html[data-theme="app"] .topbar-note { display: none; }
+}
+@media (max-width: 720px) {
+  html[data-theme="app"] .settings-hero { margin-bottom: 18px; }
+  html[data-theme="app"] .settings-card .panel-head { padding: 15px 15px 11px; }
+  html[data-theme="app"] .settings-card .panel-title { font-size: 17px; }
+  html[data-theme="app"] .settings-card .panel-head .n { font-size: 9.5px; max-width: 48%; }
+  html[data-theme="app"] .settings-card .panel-body { padding: 12px 15px 16px; gap: 11px; }
+  html[data-theme="app"] .settings-form > .field { width: 100%; }
+  html[data-theme="app"] .settings-form .btn { width: 100%; }
+  html[data-theme="app"] .settings-card .billing-metric { padding-top: 8px; }
+}
+@media (max-width: 520px) {
+  /* shell-app.css 在 ≤520 隐藏首页右栏统计；设置页把「版本 / 本页性质」保留成一行小字 */
+  html[data-theme="app"] .settings-hero .hero-stats {
+    display: flex;
+    flex-wrap: wrap;
+    gap: 6px 16px;
+    padding: 2px 0 0;
+  }
+  html[data-theme="app"] .settings-hero .hero-stats > div + div { padding-left: 16px; }
+  html[data-theme="app"] .settings-hero .hero-stats dt { margin-bottom: 3px; }
+  html[data-theme="app"] .settings-hero .hero-stats dd.big { font-size: 18px; }
+  html[data-theme="app"] .settings-hero .hero-stats dd.txt { max-width: none; font-size: 11.5px; }
+  html[data-theme="app"] #storageBody span { text-align: left; }
+}
+</style>
 </head>
 <body>
-<div class="wrap">
+<div class="shell-app">
 
-  <header class="top">
-    <a class="brand" href="index.html">录音纪要平台<em>transcript &amp; minutes</em></a>
-    <nav class="nav">
-      <a href="index.html">提交</a>
-      <a href="tasks.html">任务台账</a>
-      <a href="settings.html" aria-current="page">设置</a>
+  <!-- ===== 工作区侧栏：品牌 / 导航 / 当前用户（与工作台同壳） ===== -->
+  <aside class="sidebar" id="mnSidebar" aria-label="工作区导航">
+    <a class="side-brand" href="index.html" aria-label="录音纪要 工作台">
+      <span class="brand-mark" aria-hidden="true">
+        <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round">
+          <path d="M4 14v-4M8 18V6M12 15V9M16 19V5M20 13v-2"/>
+        </svg>
+      </span>
+      <span class="brand-text">
+        <span class="brand-name">录音纪要</span>
+        <span class="brand-sub">Sound Notes</span>
+      </span>
+    </a>
+
+    <nav class="side-nav" aria-label="主导航">
+      <div class="side-label">Workspace</div>
+      <a class="side-item" href="index.html">
+        <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7" aria-hidden="true"><rect x="3" y="3" width="7" height="7" rx="1.5"/><rect x="14" y="3" width="7" height="7" rx="1.5"/><rect x="3" y="14" width="7" height="7" rx="1.5"/><rect x="14" y="14" width="7" height="7" rx="1.5"/></svg>
+        <span>工作台</span>
+      </a>
+      <a class="side-item" href="tasks.html">
+        <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" aria-hidden="true"><path d="M9 6h11M9 12h11M9 18h11"/><path d="M4 6h.01M4 12h.01M4 18h.01"/></svg>
+        <span>任务台账</span>
+      </a>
+      <a class="side-item" href="settings.html" aria-current="page">
+        <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" aria-hidden="true"><path d="M4 7h10M18 7h2M4 17h4M12 17h8"/><circle cx="16" cy="7" r="2"/><circle cx="10" cy="17" r="2"/></svg>
+        <span>设置</span>
+      </a>
+      <a class="side-item agent-nav" href="agent-preview.html">
+        <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M12 3l1.7 5.3L19 10l-5.3 1.7L12 17l-1.7-5.3L5 10l5.3-1.7z"/><path d="M19 16l.9 2.1L22 19l-2.1.9L19 22l-.9-2.1L16 19l2.1-.9z"/></svg>
+        <span>Agent</span>
+        <i class="dot" aria-hidden="true"></i>
+      </a>
     </nav>
-    <span class="who mn-userbar" data-mn-userbar></span>
-  </header>
 
-  <section class="mast">
-    <h1>设置</h1>
-    <dl class="meta">
-      <div><dt>版本</dt><dd class="big">V0.1.0</dd></div>
-      <div><dt>本页性质</dt><dd>只读为主 · 成员区管理员可写</dd></div>
-    </dl>
-  </section>
-
-  <main>
-    <div class="kv-section">
-      <div class="sechead"><h2>系统状态</h2></div>
-      <div id="health"><div class="skeleton skeleton-line" style="width:70%"></div></div>
-      <p class="hint">版本 v0.1.0（静态常量，构建信息展示属 T7 范围）。</p>
-    </div>
-
-    <div class="kv-section">
-      <div class="sechead"><h2>通知</h2><span class="n">页面开着时生效 · T4.111</span></div>
-      <p class="hint" style="margin:10px 0">页面开着时，任务完成或失败会弹系统通知（浏览器需授权）。</p>
-      <div style="display:flex;align-items:center;gap:12px;flex-wrap:wrap;margin-top:2px">
-        <button type="button" id="notifyToggle" class="btn">开启桌面通知</button>
-        <span id="notifyHint" class="hint"></span>
+    <div class="side-foot">
+      <div class="side-user">
+        <span class="side-avatar" data-shell-avatar aria-hidden="true">你</span>
+        <span class="side-user-body">
+          <span class="mn-userbar" data-mn-userbar></span>
+          <span class="side-user-role">个人工作区</span>
+        </span>
       </div>
     </div>
+  </aside>
 
-    <div class="kv-section">
-      <div class="sechead"><h2>今日使用</h2></div>
-      <div id="quota">
-        <div class="quota-item"><div class="skeleton skeleton-line" style="width:40%"></div></div>
-        <div class="quota-item"><div class="skeleton skeleton-line" style="width:30%"></div></div>
+  <div class="side-backdrop" id="mnSideBackdrop" aria-hidden="true"></div>
+
+  <!-- ===== 主区 ===== -->
+  <main class="main">
+
+    <div class="topbar">
+      <button type="button" class="nav-toggle" id="mnNavToggle" aria-controls="mnSidebar" aria-expanded="false" aria-label="打开工作区导航">
+        <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" aria-hidden="true"><path d="M4 6h16M4 12h16M4 18h16"/></svg>
+      </button>
+      <div class="crumb">设置 <b>/ 账号与用量</b></div>
+      <span class="topbar-note">数据按 Asia/Shanghai 时区聚合</span>
+    </div>
+
+    <section class="hero settings-hero" aria-labelledby="settingsTitle">
+      <div class="hero-copy">
+        <h1 class="hello" id="settingsTitle">设置</h1>
+        <p class="hello-sub">账号、用量与密钥都在这里；成员、邀请码与成本只对管理员开放。</p>
       </div>
-      <p class="hint" style="margin-top:8px">失败任务自动退还分钟数（次数不退）；删除任务不退；重试会重新计入。</p>
-    </div>
+      <dl class="hero-stats" aria-label="页面信息">
+        <div><dt>版本</dt><dd class="big">V0.1.0</dd></div>
+        <div><dt>本页性质</dt><dd class="txt">只读为主 · 成员区管理员可写</dd></div>
+      </dl>
+    </section>
 
-    <div class="kv-section" id="billingSection">
-      <div class="sechead"><h2>用量与账单</h2><span class="n" id="billingMonth">本月 · P4-C4</span></div>
-      <p class="hint" style="margin:10px 0">本月转写分钟、Agent 次数、LLM tokens、成本与最近任务账单（按 usage_record 实时聚合；金额分「平台承担」与「自带 Key」两部分，BYOK 行不计平台成本）。</p>
-      <div id="billingSummary">
-        <div class="skeleton skeleton-line" style="width:60%"></div>
-        <div class="skeleton skeleton-line" style="width:45%;margin-top:8px"></div>
-      </div>
-      <p class="error-text" id="billingMsg" hidden></p>
-      <div id="billingTasks" style="margin-top:16px">
-        <div class="skeleton skeleton-block" style="width:100%"></div>
-      </div>
-    </div>
+    <div class="settings-grid">
 
-    <div class="kv-section">
-      <div class="sechead"><h2>我的使用</h2></div>
-      <div id="usage"><div class="skeleton skeleton-line" style="width:55%"></div></div>
-      <p class="hint">平均处理倍速（含排队，近似值）：任务从提交到完成的耗时与音频时长之比，含排队等待，不等于语音处理 RTF。成功率为 DONE/(DONE+DEAD)。</p>
-    </div>
+      <!-- 系统状态 -->
+      <section class="panel settings-card" aria-labelledby="healthTitle">
+        <div class="panel-head">
+          <h2 class="panel-title" id="healthTitle">系统状态</h2>
+          <span class="n">app · asr · postgres · minio · redis</span>
+        </div>
+        <div class="panel-body">
+          <div id="health"><div class="skeleton skeleton-line"></div></div>
+          <p class="hint">版本 v0.1.0（静态常量，构建信息展示属 T7 范围）。</p>
+        </div>
+      </section>
 
-    <div class="kv-section" id="byokSection">
-      <div class="sechead"><h2>我的密钥</h2><span class="n">BYOK · 自带 Key（P4-C2）</span></div>
-      <p class="hint" style="margin:10px 0">保存自己的 DeepSeek / 云 ASR Key：服务端 AES-GCM 加密存储，页面只显示掩码与状态，任何时候都不回显完整 Key。当前校验仅做格式/长度（不发起外部调用），真实可用性探测在后续版本接入。</p>
-      <div style="display:flex;flex-wrap:wrap;gap:10px;align-items:flex-end;margin:10px 0">
-        <label style="display:flex;flex-direction:column;gap:4px">Provider
-          <select id="byokProvider" aria-label="Key 提供方">
-            <option value="deepseek">DeepSeek（LLM）</option>
-            <option value="asr">云 ASR</option>
-          </select>
-        </label>
-        <label style="display:flex;flex-direction:column;gap:4px">API Key
-          <input id="byokApiKey" type="password" autocomplete="off" spellcheck="false" maxlength="200" placeholder="8–200 字符" aria-label="API Key" style="min-width:240px">
-        </label>
-        <button type="button" id="byokSaveBtn" class="btn">保存 Key</button>
-      </div>
-      <p class="error-text" id="byokMsg" hidden></p>
-      <div id="byokList"><div class="skeleton skeleton-line" style="width:45%"></div></div>
-    </div>
+      <!-- 今日使用 -->
+      <section class="panel settings-card" aria-labelledby="quotaTitle">
+        <div class="panel-head">
+          <h2 class="panel-title" id="quotaTitle">今日使用</h2>
+          <span class="n">按 Asia/Shanghai 日切</span>
+        </div>
+        <div class="panel-body">
+          <div id="quota">
+            <div class="quota-item"><div class="skeleton skeleton-line"></div></div>
+            <div class="quota-item"><div class="skeleton skeleton-line"></div></div>
+          </div>
+          <p class="hint">失败任务自动退还分钟数（次数不退）；删除任务不退；重试会重新计入。</p>
+        </div>
+      </section>
 
-    <div class="kv-section">
-      <div class="sechead"><h2>AI 档位</h2></div>
-      <div id="tier"><div class="skeleton skeleton-line" style="width:55%"></div><div class="skeleton skeleton-line" style="width:45%;margin-top:8px"></div></div>
-      <p class="hint">会议/远场录音建议用 medium 语音模型（更准但更慢，需自备约 1.5GB 模型，配置 ASR_MODEL_NAME=medium 后重启 asr 服务）；清晰单人录音 small 足够。</p>
-    </div>
+      <!-- AI 档位 -->
+      <section class="panel settings-card" aria-labelledby="tierTitle">
+        <div class="panel-head">
+          <h2 class="panel-title" id="tierTitle">AI 档位</h2>
+          <span class="n">CLOUD / LOCAL / EXTRACTIVE</span>
+        </div>
+        <div class="panel-body">
+          <div id="tier"><div class="skeleton skeleton-line"></div><div class="skeleton skeleton-line"></div></div>
+          <p class="hint">会议/远场录音建议用 medium 语音模型（更准但更慢，需自备约 1.5GB 模型，配置 ASR_MODEL_NAME=medium 后重启 asr 服务）；清晰单人录音 small 足够。</p>
+        </div>
+      </section>
 
-    <div class="kv-section">
-      <div class="sechead"><h2>术语表</h2><span class="n">改词回流 · 自动应用</span></div>
-      <p class="hint" style="margin:10px 0">改词回流沉淀的词条（按命中次数排序，最多展示 100 条），转写与摘要自动应用。</p>
-      <div id="glossary"><div class="skeleton skeleton-block" style="width:100%"></div></div>
-    </div>
+      <!-- 我的使用 -->
+      <section class="panel settings-card" aria-labelledby="usageTitle">
+        <div class="panel-head">
+          <h2 class="panel-title" id="usageTitle">我的使用</h2>
+          <span class="n">全部任务</span>
+        </div>
+        <div class="panel-body">
+          <div id="usage"><div class="skeleton skeleton-line"></div></div>
+          <p class="hint">平均处理倍速（含排队，近似值）：任务从提交到完成的耗时与音频时长之比，含排队等待，不等于语音处理 RTF。成功率为 DONE/(DONE+DEAD)。</p>
+        </div>
+      </section>
 
-    <div class="kv-section" id="storageSection" hidden>
-      <div class="sechead"><h2>存储</h2><span class="n">管理员 · 磁盘与音频占用（T4.92）</span></div>
-      <div id="storageBody"><div class="skeleton skeleton-line" style="width:60%"></div></div>
-      <button type="button" id="orphanCleanupBtn" class="btn" hidden>清理孤儿对象</button>
-      <p class="error-text" id="storageMsg" hidden></p>
-      <div id="storageConfirmOverlay" hidden style="position:fixed;inset:0;background:rgba(0,0,0,.45);z-index:60;display:flex;align-items:center;justify-content:center">
-        <div style="background:#fff;color:#1a1a1a;padding:18px 22px;border-radius:8px;max-width:460px;box-shadow:0 8px 24px rgba(0,0,0,.25)">
-          <p id="storageConfirmText" style="white-space:pre-wrap;margin:0 0 14px"></p>
-          <div style="text-align:right;display:flex;gap:8px;justify-content:flex-end">
-            <button type="button" id="storageConfirmCancel" class="btn">取消</button>
-            <button type="button" id="storageConfirmOk" class="btn">确认清理</button>
+      <!-- 通知 -->
+      <section class="panel settings-card" aria-labelledby="notifyTitle">
+        <div class="panel-head">
+          <h2 class="panel-title" id="notifyTitle">通知</h2>
+          <span class="n">页面开着时生效 · T4.111</span>
+        </div>
+        <div class="panel-body">
+          <p class="hint">页面开着时，任务完成或失败会弹系统通知（浏览器需授权）。</p>
+          <div class="settings-form settings-form--center">
+            <button type="button" id="notifyToggle" class="btn ghost">开启桌面通知</button>
+            <span id="notifyHint" class="hint"></span>
           </div>
         </div>
-      </div>
-    </div>
+      </section>
 
-    <div class="kv-section" id="membersSection" hidden>
-      <div class="sechead"><h2>成员</h2><span class="n">管理员 · 建号与列表（T4.70）</span></div>
-      <p class="hint" style="margin:10px 0">注册已默认关闭：新成员由管理员在这里建号（用户名 3–32 字符，密码至少 8 位）。密码不回显、不出现在列表。</p>
-      <div style="display:flex;flex-wrap:wrap;gap:10px;align-items:flex-end;margin:10px 0">
-        <label style="display:flex;flex-direction:column;gap:4px">用户名
-          <input id="memberUsername" maxlength="32" autocomplete="off" spellcheck="false" aria-label="新成员用户名" style="min-width:180px">
-        </label>
-        <label style="display:flex;flex-direction:column;gap:4px">初始密码
-          <input id="memberPassword" type="password" autocomplete="new-password" aria-label="新成员初始密码" style="min-width:180px">
-        </label>
-        <button type="button" id="memberCreateBtn" class="btn">新建成员</button>
-      </div>
-      <p class="error-text" id="memberMsg" hidden></p>
-      <div id="memberList"></div>
-    </div>
+      <!-- 术语表 -->
+      <section class="panel settings-card" aria-labelledby="glossaryTitle">
+        <div class="panel-head">
+          <h2 class="panel-title" id="glossaryTitle">术语表</h2>
+          <span class="n">改词回流 · 自动应用</span>
+        </div>
+        <div class="panel-body">
+          <p class="hint">改词回流沉淀的词条（按命中次数排序，最多展示 100 条），转写与摘要自动应用。</p>
+          <div id="glossary"><div class="skeleton skeleton-block"></div></div>
+        </div>
+      </section>
 
-    <div class="kv-section" id="invitesSection" hidden>
-      <div class="sechead"><h2>邀请管理</h2><span class="n">管理员 · 邀请码（P4-C1）</span></div>
-      <p class="hint" style="margin:10px 0">邀请制注册：新成员必须凭邀请码注册。生成后可复制发给对方；撤销立即失效，已用次数不受影响。码只在管理员区出现，请勿贴到公开渠道。</p>
-      <div style="display:flex;flex-wrap:wrap;gap:10px;align-items:flex-end;margin:10px 0">
-        <label style="display:flex;flex-direction:column;gap:4px">可用次数
-          <input id="inviteMaxUses" type="number" min="1" max="1000" step="1" value="1" inputmode="numeric" aria-label="邀请码最大可用次数" style="width:140px">
-        </label>
-        <label style="display:flex;flex-direction:column;gap:4px">有效期（天，可留空）
-          <input id="inviteExpiresDays" type="number" min="1" max="3650" step="1" placeholder="留空=永不过期" inputmode="numeric" aria-label="邀请码有效期天数" style="width:180px">
-        </label>
-        <button type="button" id="inviteCreateBtn" class="btn">生成邀请码</button>
-      </div>
-      <p class="error-text" id="inviteMsg" hidden></p>
-      <div id="inviteResult" hidden></div>
-      <div id="inviteList" style="margin-top:12px"><div class="skeleton skeleton-line" style="width:50%"></div></div>
-    </div>
+      <!-- 用量与账单 -->
+      <section class="panel settings-card span-2" id="billingSection" aria-labelledby="billingTitle">
+        <div class="panel-head">
+          <h2 class="panel-title" id="billingTitle">用量与账单</h2>
+          <span class="n" id="billingMonth">本月 · P4-C4</span>
+        </div>
+        <div class="panel-body">
+          <p class="hint">本月转写分钟、Agent 次数、LLM tokens、成本与最近任务账单（按 usage_record 实时聚合；金额分「平台承担」与「自带 Key」两部分，BYOK 行不计平台成本）。</p>
+          <div id="billingSummary">
+            <div class="skeleton skeleton-line"></div>
+            <div class="skeleton skeleton-line"></div>
+          </div>
+          <p class="error-text" id="billingMsg" hidden></p>
+          <div id="billingTasks">
+            <div class="skeleton skeleton-block"></div>
+          </div>
+        </div>
+      </section>
 
-    <div class="kv-section" id="costsSection" hidden>
-      <div class="sechead"><h2>成本看板</h2><span class="n">管理员 · 按用户（P4-C4）</span></div>
-      <p class="hint" style="margin:10px 0">按 Asia/Shanghai 自然月聚合：平台成本不含用户自带 Key（BYOK 金额照记、平台成本 0）；只读，不返回任务内容或 Key 任何形态。</p>
-      <div style="display:flex;flex-wrap:wrap;gap:10px;align-items:flex-end;margin:10px 0">
-        <label style="display:flex;flex-direction:column;gap:4px">月份
-          <input id="costMonth" type="month" aria-label="成本看板月份" style="width:180px">
-        </label>
-        <button type="button" id="costReloadBtn" class="btn">刷新</button>
-      </div>
-      <p class="error-text" id="costMsg" hidden></p>
-      <div id="costTotals"></div>
-      <div id="costUsers" style="margin-top:16px"></div>
+      <!-- 我的密钥（BYOK） -->
+      <section class="panel settings-card span-2" id="byokSection" aria-labelledby="byokTitle">
+        <div class="panel-head">
+          <h2 class="panel-title" id="byokTitle">我的密钥</h2>
+          <span class="n">BYOK · 自带 Key（P4-C2）</span>
+        </div>
+        <div class="panel-body">
+          <p class="hint">保存自己的 DeepSeek / 云 ASR Key：服务端 AES-GCM 加密存储，页面只显示掩码与状态，任何时候都不回显完整 Key。当前校验仅做格式/长度（不发起外部调用），真实可用性探测在后续版本接入。</p>
+          <div class="settings-form">
+            <label class="field field--provider">Provider
+              <select id="byokProvider" aria-label="Key 提供方">
+                <option value="deepseek">DeepSeek（LLM）</option>
+                <option value="asr">云 ASR</option>
+              </select>
+            </label>
+            <label class="field field--key">API Key
+              <input id="byokApiKey" type="password" autocomplete="off" spellcheck="false" maxlength="200" placeholder="8–200 字符" aria-label="API Key">
+            </label>
+            <button type="button" id="byokSaveBtn" class="btn">保存 Key</button>
+          </div>
+          <p class="error-text" id="byokMsg" hidden></p>
+          <div id="byokList"><div class="skeleton skeleton-line"></div></div>
+        </div>
+      </section>
+
+      <!-- 存储（管理员） -->
+      <section class="panel settings-card" id="storageSection" aria-labelledby="storageTitle" hidden>
+        <div class="panel-head">
+          <h2 class="panel-title" id="storageTitle">存储</h2>
+          <span class="n">管理员 · 磁盘与音频占用（T4.92）</span>
+        </div>
+        <div class="panel-body">
+          <div id="storageBody"><div class="skeleton skeleton-line"></div></div>
+          <div class="settings-form">
+            <button type="button" id="orphanCleanupBtn" class="btn ghost" hidden>清理孤儿对象</button>
+          </div>
+          <p class="error-text" id="storageMsg" hidden></p>
+        </div>
+
+        <div id="storageConfirmOverlay" class="settings-confirm-mask" hidden>
+          <div class="settings-confirm-box" role="dialog" aria-modal="true" aria-labelledby="storageConfirmText">
+            <p id="storageConfirmText"></p>
+            <div class="settings-confirm-acts">
+              <button type="button" id="storageConfirmCancel" class="btn ghost">取消</button>
+              <button type="button" id="storageConfirmOk" class="btn">确认清理</button>
+            </div>
+          </div>
+        </div>
+      </section>
+
+      <!-- 成员（管理员） -->
+      <section class="panel settings-card" id="membersSection" aria-labelledby="membersTitle" hidden>
+        <div class="panel-head">
+          <h2 class="panel-title" id="membersTitle">成员</h2>
+          <span class="n">管理员 · 建号与列表（T4.70）</span>
+        </div>
+        <div class="panel-body">
+          <p class="hint">注册已默认关闭：新成员由管理员在这里建号（用户名 3–32 字符，密码至少 8 位）。密码不回显、不出现在列表。</p>
+          <div class="settings-form">
+            <label class="field field--user">用户名
+              <input id="memberUsername" maxlength="32" autocomplete="off" spellcheck="false" aria-label="新成员用户名">
+            </label>
+            <label class="field field--user">初始密码
+              <input id="memberPassword" type="password" autocomplete="new-password" aria-label="新成员初始密码">
+            </label>
+            <button type="button" id="memberCreateBtn" class="btn">新建成员</button>
+          </div>
+          <p class="error-text" id="memberMsg" hidden></p>
+          <div id="memberList"></div>
+        </div>
+      </section>
+
+      <!-- 邀请管理（管理员） -->
+      <section class="panel settings-card span-2" id="invitesSection" aria-labelledby="invitesTitle" hidden>
+        <div class="panel-head">
+          <h2 class="panel-title" id="invitesTitle">邀请管理</h2>
+          <span class="n">管理员 · 邀请码（P4-C1）</span>
+        </div>
+        <div class="panel-body">
+          <p class="hint">邀请制注册：新成员必须凭邀请码注册。生成后可复制发给对方；撤销立即失效，已用次数不受影响。码只在管理员区出现，请勿贴到公开渠道。</p>
+          <div class="settings-form">
+            <label class="field field--num">可用次数
+              <input id="inviteMaxUses" type="number" min="1" max="1000" step="1" value="1" inputmode="numeric" aria-label="邀请码最大可用次数">
+            </label>
+            <label class="field field--days">有效期（天，可留空）
+              <input id="inviteExpiresDays" type="number" min="1" max="3650" step="1" placeholder="留空=永不过期" inputmode="numeric" aria-label="邀请码有效期天数">
+            </label>
+            <button type="button" id="inviteCreateBtn" class="btn">生成邀请码</button>
+          </div>
+          <p class="error-text" id="inviteMsg" hidden></p>
+          <div id="inviteResult" hidden></div>
+          <div id="inviteList"><div class="skeleton skeleton-line"></div></div>
+        </div>
+      </section>
+
+      <!-- 成本看板（管理员） -->
+      <section class="panel settings-card span-2" id="costsSection" aria-labelledby="costsTitle" hidden>
+        <div class="panel-head">
+          <h2 class="panel-title" id="costsTitle">成本看板</h2>
+          <span class="n">管理员 · 按用户（P4-C4）</span>
+        </div>
+        <div class="panel-body">
+          <p class="hint">按 Asia/Shanghai 自然月聚合：平台成本不含用户自带 Key（BYOK 金额照记、平台成本 0）；只读，不返回任务内容或 Key 任何形态。</p>
+          <div class="settings-form">
+            <label class="field field--month">月份
+              <input id="costMonth" type="month" aria-label="成本看板月份">
+            </label>
+            <button type="button" id="costReloadBtn" class="btn">刷新</button>
+          </div>
+          <p class="error-text" id="costMsg" hidden></p>
+          <div id="costTotals"></div>
+          <div id="costUsers"></div>
+        </div>
+      </section>
+
     </div>
   </main>
 </div>
+
 <script src="auth.js"></script>
 <script src="app.js"></script>
 <script src="escape.js"></script>
 <script src="notify.js"></script>
 <script src="confirm.js"></script>
+<script src="shell-app.js"></script>
 <script src="settings.js"></script>
 <script>
 (function () {
-  /* 档案抬头行日期（T4.41） */
-  var dEl = document.getElementById('docketDate');
-  if (dEl) {
-    var d = new Date();
-    var pd = function (n) { return n < 10 ? '0' + n : String(n); };
-    dEl.textContent = d.getFullYear() + '-' + pd(d.getMonth() + 1) + '-' + pd(d.getDate());
-  }
+  /* 只读页：全部数字来自后端真实聚合，前端不估算、不伪造（见 settings.js 同口径） */
 
   function badge(text, cls) {
     return '<span class="badge ' + cls + '">' + text + '</span>';
@@ -209,13 +596,13 @@
     var cls = t.preferred === 'CLOUD' ? 'done' : (t.preferred === 'LOCAL' ? 'busy' : '');
     function onoff(v) { return v ? '开' : '关'; }
     document.getElementById('tier').innerHTML =
-      '<table class="kv-table"><tbody>' +
+      '<div class="table-scroll"><table class="kv-table"><tbody>' +
       kvRow('当前首选档', badge(t.preferred, cls)) +
       kvRow('云 LLM 配置（key/base-url/model）', onoff(t.cloud_configured)) +
       kvRow('离线模式（禁出站）', onoff(t.offline_mode)) +
       kvRow('本地 Ollama 可用', onoff(t.local_ready)) +
-      '</tbody></table>' +
-      '<p class="hint" style="margin-top:12px">判定规则：云配置开启且未开离线 → CLOUD；否则本地可用 → LOCAL；否则 EXTRACTIVE（仅提取式摘要，不调 AI）。</p>';
+      '</tbody></table></div>' +
+      '<p class="hint note-gap">判定规则：云配置开启且未开离线 → CLOUD；否则本地可用 → LOCAL；否则 EXTRACTIVE（仅提取式摘要，不调 AI）。</p>';
   }
 
   function renderGlossary(rows) {
@@ -228,11 +615,11 @@
       return;
     }
     document.getElementById('glossary').innerHTML =
-      '<table class="glossary-table"><thead><tr><th>原文说法</th><th>正确写法</th><th>命中</th><th>优先级</th></tr></thead><tbody>' +
+      '<div class="table-scroll"><table class="glossary-table"><thead><tr><th>原文说法</th><th>正确写法</th><th>命中</th><th>优先级</th></tr></thead><tbody>' +
       rows.map(function (r) {
         return '<tr><td>' + escapeHtml(r.wrong_text) + '</td><td>' + escapeHtml(r.right_text) +
           '</td><td>' + r.hits + '</td><td>' + r.priority + '</td></tr>';
-      }).join('') + '</tbody></table>';
+      }).join('') + '</tbody></table></div>';
   }
 
   /* escapeHtml 已收敛到共享 escape.js（T4.59，五页一份） */
@@ -286,7 +673,7 @@
       }).join(' ');
     }
     document.getElementById('usage').innerHTML =
-      '<table class="kv-table"><tbody>' +
+      '<div class="table-scroll"><table class="kv-table"><tbody>' +
       kvRow('总任务（进行中 ' + t.active + '）', t.total) +
       kvRow('总时长', fmtDuration(s.duration_sec_total)) +
       kvRow('成功率（DONE/(DONE+DEAD)）', s.success_rate === null || s.success_rate === undefined
@@ -294,7 +681,7 @@
       kvRow('平均处理倍速（含排队，近似值）', s.avg_processing_ratio === null || s.avg_processing_ratio === undefined
         ? '—' : s.avg_processing_ratio.toFixed(2) + '×') +
       kvRow('档位分布（DONE 任务）', tierText) +
-      '</tbody></table>';
+      '</tbody></table></div>';
   }
 
   getJson('api/v1/settings').then(function (data) {
@@ -363,16 +750,16 @@
       return;
     }
     byokListEl.innerHTML =
-      '<table class="glossary-table"><thead><tr><th>Provider</th><th>掩码</th><th>状态</th><th>最近校验</th><th>保存时间</th><th>操作</th></tr></thead><tbody>' +
+      '<div class="table-scroll"><table class="glossary-table"><thead><tr><th>Provider</th><th>掩码</th><th>状态</th><th>最近校验</th><th>保存时间</th><th>操作</th></tr></thead><tbody>' +
       list.map(function (k) {
         var provider = escapeAttr(k.provider);
         return '<tr><td>' + escapeHtml(k.provider) + '</td><td>' + escapeHtml(k.key_mask) + '</td><td>' +
           escapeHtml(byokStatusText(k.status)) + '</td><td>' + fmtDate(k.verified_at) + '</td><td>' +
           fmtDate(k.created_at) + '</td><td>' +
-          '<button type="button" class="btn" data-byok-action="verify" data-provider="' + provider + '">校验</button> ' +
-          '<button type="button" class="btn" data-byok-action="delete" data-provider="' + provider + '">删除</button>' +
+          '<button type="button" class="btn ghost sm" data-byok-action="verify" data-provider="' + provider + '">校验</button> ' +
+          '<button type="button" class="btn ghost sm" data-byok-action="delete" data-provider="' + provider + '">删除</button>' +
           '</td></tr>';
-      }).join('') + '</tbody></table>';
+      }).join('') + '</tbody></table></div>';
   }
 
   function loadByok() {
@@ -455,11 +842,11 @@
         }
         if (!data.length) { memberListEl.innerHTML = '<p class="hint">还没有成员。</p>'; return; }
         memberListEl.innerHTML =
-          '<table class="glossary-table"><thead><tr><th>ID</th><th>用户名</th><th>角色</th></tr></thead><tbody>' +
+          '<div class="table-scroll"><table class="glossary-table"><thead><tr><th>ID</th><th>用户名</th><th>角色</th></tr></thead><tbody>' +
           data.map(function (u) {
             return '<tr><td>' + u.user_id + '</td><td>' + escapeHtml(u.username) + '</td><td>' +
               escapeHtml(u.role) + '</td></tr>';
-          }).join('') + '</tbody></table>';
+          }).join('') + '</tbody></table></div>';
       });
     }
     /* ===== T4.92：存储块（管理员）——占用展示 + 孤儿清理（默认 dryRun，站内确认后真删） ===== */
