@@ -1,6 +1,8 @@
-/* 录音纪要平台 · 站内详情抽屉（T4.38，D-151）
- * P0：任务详情在网站内打开（右侧抽屉，iframe 复用 task.html?id= 深链），不新开浏览器标签；
- * 列表页 URL 不变；ESC / 点遮罩关闭；关闭即移除 iframe（停音频）；列表滚动/筛选/勾选不受影响。
+/* 录音纪要平台 · 站内详情入口（T4.38，D-151；P6 详情直跳修订）
+ * 现行行为：列表页/首页的「详情」是普通深链 task.html?id=，左键直接整页跳转到 v7 详情页；
+ * 不再拦截点击打开右侧 iframe 抽屉（旧参数详情页已由 v7 两栏页取代）。
+ * 保留 mnOpenTaskDrawer / mnDrawerToast：仍可被显式调用（不再由普通左键触发），
+ * 也保留右键/中键/新标签打开能力（href 未改）。
  * 纪律：零依赖；动效只用 transform/opacity ≤240ms；触控目标 ≥44px；focus 管理保键盘可达。
  */
 (function () {
@@ -102,17 +104,12 @@
     }, 2000);
   }
 
-  /* 列表页委托：点 .task-detail-link → 抽屉打开（href 保留深链，右键/中键新标签能力不变） */
+  /* 列表页委托（兼容保留）：P6 起「详情」直接整页跳转 task.html?id=（v7 详情页），
+   * 因此这里不再拦截左键点击、不再打开抽屉；href 原样保留 → 右键/中键/新标签行为不变。
+   * 函数名与调用点（tasks-page.js / index-page.js）保持不变，避免调用方报错。 */
   function mnBindDrawerLinks(container) {
     if (!container || container.__mnDrawerBound) return;
-    container.__mnDrawerBound = true;
-    container.addEventListener('click', function (e) {
-      var link = e.target.closest('a.task-detail-link');
-      if (!link) return;
-      if (e.metaKey || e.ctrlKey || e.shiftKey || e.button !== 0) return; /* 修饰键保留浏览器行为 */
-      e.preventDefault();
-      mnOpenTaskDrawer(link.getAttribute('data-task-id'), link.getAttribute('data-task-name'));
-    });
+    container.__mnDrawerBound = true; /* 只记已绑定，不挂点击拦截 */
   }
 
   window.mnOpenTaskDrawer = mnOpenTaskDrawer;
