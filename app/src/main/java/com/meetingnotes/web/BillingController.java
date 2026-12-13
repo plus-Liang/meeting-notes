@@ -17,7 +17,7 @@ import org.springframework.web.bind.annotation.RestController;
  *        llm_tokens, cost_cny:{platform,user,total}, budget:{limit_cny,used_cny,remaining_cny}}；
  *       月份 = Asia/Shanghai 自然月，额度字段与 {@code GET /api/v1/quota}（P4-C3）同源；</li>
  *   <li>{@code GET /api/v1/billing/tasks?limit=20} → {items:[{task_id,name,status,created_at,
- *       cost_cny:{platform,user,total}, asr_minutes, agent_calls, byok}]}，本人最近任务，limit 1..50。</li>
+ *       cost_cny:{platform,user,total}, asr_minutes, agent_calls, byok}]}，本人最近任务，limit 1..200。</li>
  * </ul>
  *
  * <p>两条路径都只按 {@link UserContext#current()} 取本人数据，**没有 user_id 入参**，
@@ -29,7 +29,8 @@ public class BillingController {
 
     private static final int DEFAULT_LIMIT = 20;
     private static final int MIN_LIMIT = 1;
-    private static final int MAX_LIMIT = 50;
+    /** P6 UI S6：50→200 —— 设置页「用量与账单」默认渲染 10 条、「加载全部 N 条」需要一次取全量。 */
+    private static final int MAX_LIMIT = 200;
 
     private final BillingService billingService;
 
@@ -48,7 +49,7 @@ public class BillingController {
         return billingService.recentTasks(UserContext.current(), parseLimit(rawLimit));
     }
 
-    /** limit 只收 1..50 的十进制整数；其余（0/51/abc/1.5/空）→ 400 INVALID_PARAM，不静默截断。 */
+    /** limit 只收 1..200 的十进制整数；其余（0/201/abc/1.5/空）→ 400 INVALID_PARAM，不静默截断。 */
     static int parseLimit(String rawLimit) {
         String raw = rawLimit == null ? "" : rawLimit.trim();
         int limit;

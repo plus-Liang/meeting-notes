@@ -120,13 +120,14 @@
       + '</div>' + renderBudget(data.budget);
   }
 
-  function renderBillingTasks(data) {
-    var items = Array.isArray(data.items) ? data.items : [];
-    if (!items.length) {
-      byId('billingTasks').innerHTML = '<p class="hint note-gap">本月还没有任务账单。</p>';
-      return;
-    }
-    var rows = items.map(function (item) {
+  /* P6 UI S6：任务明细默认只渲染 10 条，避免 195 条一次铺满整页；
+   * 只在渲染层截断（数据来源/SQL/排序/金额统计都不动），「加载全部」只是把同一份 items 全量渲染。
+   * 重新进入页面时 state 重置为收起（不写 localStorage）。 */
+  var BILLING_TASK_PAGE_SIZE = 10;
+  var billingTaskState = { items: [], expanded: false };
+
+  function billingTaskRows(items) {
+    return items.map(function (item) {
       var cost = item.cost_cny || {};
       var name = item.name ? item.name : ('任务 #' + item.task_id);
       return '<tr>'
@@ -140,9 +141,37 @@
         + '<td>' + (item.byok ? '<span class="badge busy">自带 Key</span>' : '—') + '</td>'
         + '</tr>';
     }).join('');
-    byId('billingTasks').innerHTML = '<div class="table-scroll"><table class="glossary-table billing-table">'
+  }
+
+  function renderBillingTasksView() {
+    var items = billingTaskState.items;
+    if (!items.length) {
+      byId('billingTasks').innerHTML = '<p class="hint note-gap">本月还没有任务账单。</p>';
+      return;
+    }
+    var shown = billingTaskState.expanded ? items : items.slice(0, BILLING_TASK_PAGE_SIZE);
+    var html = '<div class="table-scroll"><table class="glossary-table billing-table">'
       + '<thead><tr><th>任务</th><th>状态</th><th>创建时间</th><th>平台成本</th><th>自带 Key</th>'
-      + '<th>转写分钟</th><th>Agent</th><th>BYOK</th></tr></thead><tbody>' + rows + '</tbody></table></div>';
+      + '<th>转写分钟</th><th>Agent</th><th>BYOK</th></tr></thead><tbody>'
+      + billingTaskRows(shown) + '</tbody></table></div>';
+    if (shown.length < items.length) {
+      html += '<div class="billing-more"><button type="button" class="btn ghost billing-more-btn"'
+        + ' id="billingMoreBtn">加载全部 ' + items.length + ' 条</button></div>';
+    }
+    byId('billingTasks').innerHTML = html;
+    var more = byId('billingMoreBtn');
+    if (more) {
+      more.addEventListener('click', function () {
+        billingTaskState.expanded = true;
+        renderBillingTasksView();
+      });
+    }
+  }
+
+  function renderBillingTasks(data) {
+    billingTaskState.items = Array.isArray(data.items) ? data.items : [];
+    billingTaskState.expanded = false;
+    renderBillingTasksView();
   }
 
   function loadBilling() {
@@ -157,14 +186,17 @@
       byId('billingSummary').innerHTML = '';
       billingError('账单加载失败：服务暂时不可用。');
     });
-    getJson('api/v1/billing/tasks?limit=20').then(function (data) {
+    /* P6 UI S6：一次取到页面上限 200 条（后端 limit 1..200），默认仍只渲染 10 条。 */
+    getJson('api/v1/billing/tasks?limit=200').then(function (data) {
       if (data.__httpStatus !== 200) {
+        billingTaskState.items = [];
         byId('billingTasks').innerHTML = '';
         billingError('最近任务账单加载失败（HTTP ' + data.__httpStatus + '）。请稍后刷新重试。');
         return;
       }
       renderBillingTasks(data);
     }, function () {
+      billingTaskState.items = [];
       byId('billingTasks').innerHTML = '';
       billingError('最近任务账单加载失败：服务暂时不可用。');
     });

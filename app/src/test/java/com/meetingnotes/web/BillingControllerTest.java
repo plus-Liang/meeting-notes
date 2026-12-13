@@ -118,20 +118,20 @@ class BillingControllerTest {
     }
 
     @Test
-    void limitBoundariesOneAndFiftyAreAccepted() throws Exception {
+    void limitBoundariesOneAndTwoHundredAreAccepted() throws Exception {
         when(billingService.recentTasks(7L, 1)).thenReturn(page());
-        when(billingService.recentTasks(7L, 50)).thenReturn(page());
+        when(billingService.recentTasks(7L, 200)).thenReturn(page());
 
         mockMvc.perform(get("/api/v1/billing/tasks").param("limit", "1")).andExpect(status().isOk());
-        mockMvc.perform(get("/api/v1/billing/tasks").param("limit", "50")).andExpect(status().isOk());
+        mockMvc.perform(get("/api/v1/billing/tasks").param("limit", "200")).andExpect(status().isOk());
 
         verify(billingService).recentTasks(7L, 1);
-        verify(billingService).recentTasks(7L, 50);
+        verify(billingService).recentTasks(7L, 200);
     }
 
     @Test
     void invalidLimitIs400WithoutQuerying() throws Exception {
-        for (String limit : new String[]{"0", "51", "-1", "abc", "1.5"}) {
+        for (String limit : new String[]{"0", "201", "-1", "abc", "1.5"}) {
             mockMvc.perform(get("/api/v1/billing/tasks").param("limit", limit))
                     .andExpect(status().isBadRequest())
                     .andExpect(jsonPath("$.code").value("INVALID_PARAM"));
@@ -151,8 +151,8 @@ class BillingControllerTest {
     @Test
     void parseLimitAcceptsBoundsAndRejectsEverythingElseDirectly() {
         org.junit.jupiter.api.Assertions.assertEquals(1, BillingController.parseLimit("1"));
-        org.junit.jupiter.api.Assertions.assertEquals(50, BillingController.parseLimit(" 50 "));
-        for (String bad : new String[]{"0", "51", "abc", "1.5", ""}) {
+        org.junit.jupiter.api.Assertions.assertEquals(200, BillingController.parseLimit(" 200 "));
+        for (String bad : new String[]{"0", "201", "abc", "1.5", ""}) {
             com.meetingnotes.common.ApiException e = org.junit.jupiter.api.Assertions.assertThrows(
                     com.meetingnotes.common.ApiException.class, () -> BillingController.parseLimit(bad));
             org.junit.jupiter.api.Assertions.assertEquals(400, e.getStatus(), "limit=" + bad);
