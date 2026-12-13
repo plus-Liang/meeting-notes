@@ -26,7 +26,10 @@ import java.util.Map;
  * 仅 CLOUD 档可用且未超长/未失败时非 null，否则 null（前端回退原始 transcript，任务不受影响）；
  * {@code template} 为摘要模板（T3.9）：新任务恒非空（meeting/course/interview/podcast/shortvideo 之一），
  * T3.9 之前的旧任务为 null；{@code segments} 为句子级时间戳（T4.35a 第 15 键，元素 start/end 秒 + text）：
- * 新音频任务非空数组（空音频是 []，有响应无内容），旧任务 / PASTE 无音频任务为 null（不是 []），
+ * 新音频任务非空数组（空音频是 []，有响应无内容；旧任务无该列 → null，不是 []）；
+ * P6-DETAIL 起元素**只增** {@code speaker}/{@code line}：音频任务保持 null（库里没有这两列，不猜也不从
+ * speaker_map 反填），PASTE 任务库列为 null/空且 transcript 非空时由 {@code TranscriptSegmenter}
+ * **只在响应里**派生（start/end 为 null〔不编时间〕、speaker/line 有值，绝不写回 task_result），
  * 前端据此隐藏播放器（T4.35c）；{@code speaker_map} 为手工说话人标注（T4.36 第 16 键，键=句子下标
  * 字符串、值=标签）：未标注/清除/旧任务为 null（不是 {}），PATCH /tasks/{id}/speaker-map 写入；
  * {@code display_name} 为用户自定义展示名（T4.43 第 17 键，PATCH /tasks/{id} 写入）：
@@ -99,8 +102,17 @@ public record TaskStatusResponse(
         Double sceneConfidence,
         JsonNode agentCandidates) {
 
-    /** 句子级时间戳元素（T4.35a）：start/end 秒（double），text 去首尾空白后的句子文本。 */
-    public record SegmentView(double start, double end, String text) {
+    /**
+     * 句子/行级片段元素（T4.35a 三键 + P6-DETAIL 只增两键，键序 start/end/text/speaker/line）：
+     * <ul>
+     *   <li>音频任务（库里 {@code task_result.segments}）：start/end 秒、text 句子文本，speaker/line 为 null
+     *       （这两列在库里不存在，不猜、不从 speaker_map 反填——前端已有 speaker_map 兜底）；</li>
+     *   <li>PASTE 任务（详情响应派生，不写库）：start/end 为 null（无时间轴，绝不编），text/speaker/line 来自
+     *       {@code TranscriptSegmenter}（无说话人前缀行 speaker=null、line=原文 1-based 行号）。</li>
+     * </ul>
+     * start/end 用包装类型以表达「没有时间」；音频任务两值恒非 null，JSON 输出与 T4.35a 完全一致。
+     */
+    public record SegmentView(Double start, Double end, String text, String speaker, Integer line) {
     }
 
     /**

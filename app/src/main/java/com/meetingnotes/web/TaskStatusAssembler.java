@@ -1,6 +1,7 @@
 package com.meetingnotes.web;
 
 import com.meetingnotes.common.ApiException;
+import com.meetingnotes.ai.TranscriptSegmenter;
 import com.meetingnotes.model.Money;
 import com.fasterxml.jackson.core.type.TypeReference;
 import com.fasterxml.jackson.databind.JsonNode;
@@ -13,7 +14,7 @@ import java.util.ArrayList;
 import java.util.List;
 import java.util.Map;
 
-/** T4.101：{@link TaskController#status} 的「查询 + 装配」段原样搬出（纯搬家，零行为变化：SQL / JSONB 降级 / 19 键响应语义逐字不变；D-040 查询带 user_id，不存在或回收站 → 404 TASK_NOT_FOUND）。P2-C2 只在末尾追加模型三列/费用三键；P3-C3 只追加 task.scene/scene_confidence 两列。 */
+/** T4.101：{@link TaskController#status} 的「查询 + 装配」段原样搬出（纯搬家，零行为变化：SQL / JSONB 降级 / 19 键响应语义逐字不变；D-040 查询带 user_id，不存在或回收站 → 404 TASK_NOT_FOUND）。P2-C2 只在末尾追加模型三列/费用三键；P3-C3 只追加 task.scene/scene_confidence 两列。P6-DETAIL 只改 segments 元素的装配：库列缺失/空且 transcript 非空时**只在响应里**派生 speaker/line（{@link TranscriptSegmenter}，start/end 为 null，不写库）。 */
 @Component
 public class TaskStatusAssembler {
     private final JdbcTemplate jdbc;
@@ -91,25 +92,11 @@ public class TaskStatusAssembler {
                             keypoints = null;
                         }
                     }
-                    // segments 列是 JSONB（T4.35a 第 15 键）：句子级时间戳数组；旧任务/PASTE/坏数据 → null（不是 []），不炸接口
-                    List<TaskStatusResponse.SegmentView> segments = null;
-                    String segmentsRaw = rs.getString("segments");
-                    if (segmentsRaw != null && !segmentsRaw.isBlank()) {
-                        try {
-                            JsonNode segArray = mapper.readTree(segmentsRaw);
-                            if (segArray.isArray()) {
-                                segments = new ArrayList<>();
-                                for (JsonNode seg : segArray) {
-                                    segments.add(new TaskStatusResponse.SegmentView(
-                                            seg.path("start").asDouble(),
-                                            seg.path("end").asDouble(),
-                                            seg.path("text").asText("")));
-                                }
-                            }
-                        } catch (Exception e) {
-                            segments = null;
-                        }
-                    }
+                    // segments 列是 JSONB（T4.35a 第 15 键）：句子级时间戳数组；P6-DETAIL 起，库列缺失/空数组
+                    // 且 transcript 非空时**只在响应里**派生 speaker/line 段（start/end null，不编时间、不写库）；
+                    // 旧任务/坏数据 → null（不是 []），不炸接口
+                    List<TaskStatusResponse.SegmentView> segments =
+                            segments(rs.getString("segments"), rs.getString("transcript"));
                     // speaker_map 列是 JSONB（T4.36 第 16 键）：未标注/清除/旧任务/坏数据 → null（不是 {}），不炸接口
                     Map<String, String> speakerMap = null;
                     String speakerRaw = rs.getString("speaker_map");
@@ -157,6 +144,47 @@ public class TaskStatusAssembler {
             throw new ApiException(404, "TASK_NOT_FOUND", "任务 " + id + " 不存在");
         }
         return resp;
+    }
+
+    /**
+     * P6-DETAIL：详情 segments 元素装配（**只读**——派生只进本次响应，绝不写回 task_result）。
+     * 库列非空数组（音频）→ 原映射 start/end/text，speaker/line=null；库列 null/空数组且 transcript
+     * 非空白 → {@link TranscriptSegmenter} 按行派生 text/speaker/line（start/end=null，不编时间、
+     * 无前缀行 speaker=null）；transcript 空 → 原样（null 保持 null、[] 保持 []、坏 JSON 降级 null）。
+     */
+    List<TaskStatusResponse.SegmentView> segments(String segmentsRaw, String transcript) {
+        List<TaskStatusResponse.SegmentView> stored = storedSegments(segmentsRaw);
+        if ((stored != null && !stored.isEmpty()) || transcript == null || transcript.isBlank()) {
+            return stored;
+        }
+        List<TaskStatusResponse.SegmentView> derived = new ArrayList<>();
+        for (TranscriptSegmenter.Segment segment : TranscriptSegmenter.segment(transcript)) {
+            derived.add(new TaskStatusResponse.SegmentView(
+                    null, null, segment.text(), segment.speaker(), segment.line()));
+        }
+        return derived.isEmpty() ? stored : derived;
+    }
+
+    /** 库列 {@code task_result.segments} 原映射：JSON 数组 → 列表；缺失/坏 JSON/非数组 → null；[] → []。 */
+    private List<TaskStatusResponse.SegmentView> storedSegments(String raw) {
+        if (raw == null || raw.isBlank()) {
+            return null;
+        }
+        try {
+            JsonNode array = mapper.readTree(raw);
+            if (!array.isArray()) {
+                return null;
+            }
+            List<TaskStatusResponse.SegmentView> out = new ArrayList<>();
+            for (JsonNode seg : array) {
+                out.add(new TaskStatusResponse.SegmentView(
+                        seg.path("start").asDouble(), seg.path("end").asDouble(),
+                        seg.path("text").asText(""), null, null));
+            }
+            return out;
+        } catch (Exception e) {
+            return null;
+        }
     }
 
     /**
