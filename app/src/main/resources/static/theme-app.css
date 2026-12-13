@@ -137,3 +137,243 @@ html[data-theme="app"] .model-picks select { border-color: var(--line-strong); }
 /* 行分隔：dotted → 1px 实线（§2.6），颜色走 --line-soft */
 html[data-theme="app"] .task-row { border-bottom: 1px solid var(--line-soft); }
 html[data-theme="app"] .kv { border-top: 1px solid var(--line-soft); }
+
+/* ========== 3) S5b 登录 / 首启 / 分享：单列进场页（无侧栏） ==========
+ * 范围：仅 body.auth-page（login / setup）与 body.share-page（share）。
+ * 纪律：不加侧栏；三页原有 id / 事件 / 表单校验 / 匿名只读权限态一律保留；
+ *       圆角/色值全部取 theme-app.css 的语义变量，不新增色值、不引网络字体。 */
+html[data-theme="app"] body.auth-page,
+html[data-theme="app"] body.share-page {
+  background:
+    radial-gradient(1180px 620px at 50% -16%, rgba(161, 77, 47, .075), transparent 70%),
+    var(--paper);
+}
+
+/* 顶栏：品牌居中、去掉墨线，让表单卡成为唯一视觉重心 */
+html[data-theme="app"] body.auth-page .top,
+html[data-theme="app"] body.share-page .top {
+  justify-content: center;
+  border-bottom: 0;
+  padding: 38px 0 6px;
+}
+html[data-theme="app"] body.auth-page .brand,
+html[data-theme="app"] body.share-page .brand { font-size: 17px; }
+html[data-theme="app"] body.auth-page .brand em,
+html[data-theme="app"] body.share-page .brand em { color: var(--muted); }
+
+html[data-theme="app"] body.auth-page .wrap,
+html[data-theme="app"] body.share-page .wrap {
+  max-width: 1080px;
+  padding: 0 24px 64px;
+}
+html[data-theme="app"] body.auth-page .wrap {
+  display: flex;
+  flex-direction: column;
+  min-height: 100vh;
+  min-height: 100dvh;
+}
+/* 进场页在 1440 垂直居中；内容高于视口时 auto 边距归零，不会裁掉顶部 */
+html[data-theme="app"] body.auth-page .auth-main {
+  flex: 1 1 auto;
+  display: flex;
+  align-items: flex-start;
+  justify-content: center;
+  padding: 4px 0 40px;
+}
+
+/* —— 表单卡（登录 / 首启共用） —— */
+html[data-theme="app"] body.auth-page .mn-login-card {
+  width: 100%;
+  max-width: 460px;
+  margin: auto;
+  padding: 36px 38px 32px;
+  background: var(--surface);
+  border: 1px solid var(--line);
+  border-radius: var(--r-card);
+  box-shadow: var(--shadow-card-hover);
+}
+html[data-theme="app"] body.auth-page.setup-page .mn-login-card { max-width: 640px; }
+
+/* 卡头：mono kicker + 衬线标题；原刊头竖线与大留白由 .auth-head 收掉 */
+html[data-theme="app"] body.auth-page .auth-head { display: block; padding: 0; border-bottom: 0; }
+html[data-theme="app"] body.auth-page .auth-kicker,
+html[data-theme="app"] body.auth-page .setup-steps {
+  margin: 0 0 12px;
+  font: 400 10.5px/1.3 var(--mono);
+  letter-spacing: .18em;
+  color: var(--primary);
+}
+html[data-theme="app"] body.auth-page .auth-head h1,
+html[data-theme="app"] body.auth-page .mn-login-card h1 {
+  margin: 0;
+  font-family: var(--serif);
+  font-weight: 700;
+  font-size: clamp(28px, 6vw, 38px);
+  line-height: 1.18;
+  letter-spacing: -.5px;
+  color: var(--ink);
+}
+html[data-theme="app"] body.auth-page .mn-login-card .mn-sub {
+  margin: 10px 0 0;
+  font: 400 12.5px/1.75 var(--sans);
+  color: var(--muted);
+  max-width: none;
+}
+html[data-theme="app"] body.auth-page .mn-login-card .hint { color: var(--muted); }
+
+/* 模式切换 = 分段控件（保留 #modeLogin/#modeRegister 与 mn-mode-active） */
+html[data-theme="app"] body.auth-page .mn-login-modes {
+  display: flex; /* 注册关闭时只剩一个按钮：flex 让它自动占满，不留半格空位 */
+  gap: 4px;
+  margin: 0 0 18px;
+  padding: 4px;
+  background: var(--surface-2);
+  border: 1px solid var(--line);
+  border-radius: 12px;
+}
+html[data-theme="app"] body.auth-page .mn-mode-btn {
+  flex: 1 1 0;
+  min-width: 0;
+  height: auto;
+  min-height: 38px;
+  padding: 9px 10px;
+  border: 1px solid transparent;
+  border-radius: 9px;
+  background: transparent;
+  color: var(--muted);
+  font: 500 13px/1.3 var(--sans);
+  white-space: normal;
+}
+html[data-theme="app"] body.auth-page .mn-mode-btn:hover {
+  background: rgba(255, 253, 248, .72);
+  border-color: transparent;
+  color: var(--ink);
+}
+html[data-theme="app"] body.auth-page .mn-mode-btn.mn-mode-active {
+  background: var(--surface);
+  border-color: var(--line);
+  color: var(--ink);
+  box-shadow: 0 2px 6px rgba(35, 30, 25, .06);
+}
+
+/* 字段：控件边界 ≥3:1（--line-strong），聚焦环用陶土橙 */
+html[data-theme="app"] body.auth-page .mn-login-card .field { gap: 8px; }
+html[data-theme="app"] body.auth-page .mn-login-label { margin: 12px 0 0; color: var(--ink-2); font-weight: 500; }
+html[data-theme="app"] body.auth-page .mn-login-card input[type="text"],
+html[data-theme="app"] body.auth-page .mn-login-card input[type="password"] {
+  height: 44px;
+  padding: 0 14px;
+  background: var(--surface);
+  border-color: var(--line-strong);
+}
+html[data-theme="app"] body.auth-page .mn-login-card input::placeholder { color: var(--muted); }
+html[data-theme="app"] body.auth-page .mn-login-card input:focus {
+  border-color: var(--primary);
+  box-shadow: 0 0 0 3px var(--primary-soft);
+}
+
+/* 主提交按钮：满宽 44px、陶土橙、11px 圆角（不是 pill） */
+html[data-theme="app"] body.auth-page .mn-login-submit {
+  height: 44px;
+  margin-top: 20px;
+  border-radius: var(--r-btn);
+  font-size: 13.5px;
+}
+
+html[data-theme="app"] body.auth-page .auth-form { margin-top: 20px; }
+html[data-theme="app"] body.auth-page .auth-setup-line { margin: 0 0 16px; }
+html[data-theme="app"] body.auth-page .auth-setup-line a { color: var(--primary); font-size: 12.5px; }
+html[data-theme="app"] body.auth-page .error-text { margin: 14px 0 0; }
+html[data-theme="app"] body.auth-page .mn-login-note { margin-top: 14px; font-size: 12px; line-height: 1.7; color: var(--muted); }
+
+/* —— 首启向导：自检清单 / 完成页 —— */
+html[data-theme="app"] body.setup-page .setup-checks { margin-top: 20px; }
+html[data-theme="app"] body.setup-page .setup-checks li {
+  padding: 13px 0;
+  border-top: 1px solid var(--line-soft);
+  gap: 12px;
+}
+html[data-theme="app"] body.setup-page .setup-checks li:last-child { border-bottom: 1px solid var(--line-soft); }
+html[data-theme="app"] body.setup-page .setup-checks .ck-label { color: var(--ink); font-size: 13px; }
+html[data-theme="app"] body.setup-page .setup-checks .ck-detail { color: var(--muted); }
+html[data-theme="app"] body.setup-page .setup-actions { margin-top: 22px; }
+html[data-theme="app"] body.setup-page .setup-actions .btn { height: 42px; }
+html[data-theme="app"] body.setup-page .admin-form { margin-top: 20px; }
+html[data-theme="app"] body.setup-page details.mn-setup-code { margin-top: 8px; }
+html[data-theme="app"] body.setup-page details.mn-setup-code summary { color: var(--muted); }
+html[data-theme="app"] body.setup-page .setup-done-list li { border-top: 1px solid var(--line-soft); }
+html[data-theme="app"] body.setup-page .setup-done-list a { color: var(--primary); }
+
+/* —— 分享页：顶部品牌 + 一张内容卡（卡内分节用发丝线，不叠卡） —— */
+html[data-theme="app"] body.share-page .wrap { max-width: 980px; }
+html[data-theme="app"] body.share-page .share-main { margin-top: 18px; }
+html[data-theme="app"] body.share-page .share-card {
+  padding: 34px 38px 30px;
+  background: var(--surface);
+  border: 1px solid var(--line);
+  border-radius: var(--r-card);
+  box-shadow: var(--shadow-card);
+}
+html[data-theme="app"] body.share-page .share-card > .skeleton:first-child { width: 40%; }
+html[data-theme="app"] body.share-page .share-mast {
+  padding: 0 0 18px;
+  border-bottom: 1px solid var(--line-soft);
+}
+html[data-theme="app"] body.share-page .share-mast h1,
+html[data-theme="app"] body.share-page .share-card > h1 {
+  margin: 0;
+  font-family: var(--serif);
+  font-weight: 700;
+  font-size: clamp(26px, 4vw, 38px);
+  line-height: 1.2;
+  letter-spacing: -.6px;
+  overflow-wrap: anywhere;
+}
+html[data-theme="app"] body.share-page .share-meta { margin-top: 10px; font-size: 12px; color: var(--muted); }
+html[data-theme="app"] body.share-page .share-body { margin-top: 22px; }
+html[data-theme="app"] body.share-page .detail-side-block {
+  margin-top: 16px;
+  padding: 16px 18px;
+  background: var(--surface-2);
+  border: 1px solid var(--line-soft);
+  border-radius: 14px;
+}
+html[data-theme="app"] body.share-page .eyebrow { color: var(--primary); }
+html[data-theme="app"] body.share-page .detail-side-block .hint,
+html[data-theme="app"] body.share-page .detail-side-block .empty-tip { color: var(--muted); }
+html[data-theme="app"] body.share-page .share-card .hint { color: var(--muted); }
+/* 逐句 span 已是 block；关掉 pre-wrap，避免每个句子之间多出一整行空白 */
+html[data-theme="app"] body.share-page .transcript { white-space: normal; line-height: 1.85; }
+html[data-theme="app"] body.share-page .keypoints li { border-top: 0; }
+html[data-theme="app"] body.share-page .chips { margin-top: 10px; }
+html[data-theme="app"] body.share-page .share-note {
+  margin-top: 12px;
+  text-align: center;
+  font-size: 12px;
+  color: var(--muted);
+}
+
+/* —— 390 / 平板：单列、零横向溢出 —— */
+@media (max-width: 560px) {
+  html[data-theme="app"] body.auth-page .wrap,
+  html[data-theme="app"] body.share-page .wrap { padding: 0 16px 44px; }
+  html[data-theme="app"] body.auth-page .top,
+  html[data-theme="app"] body.share-page .top { padding: 28px 0 4px; }
+  html[data-theme="app"] body.auth-page .brand,
+  html[data-theme="app"] body.share-page .brand { font-size: 16px; }
+  html[data-theme="app"] body.auth-page .auth-main { padding: 2px 0 24px; }
+  html[data-theme="app"] body.auth-page .mn-login-card {
+    padding: 26px 18px 24px;
+    border-radius: 18px;
+  }
+  html[data-theme="app"] body.auth-page .auth-head h1,
+  html[data-theme="app"] body.auth-page .mn-login-card h1 { font-size: 30px; }
+  html[data-theme="app"] body.auth-page .mn-mode-btn { font-size: 12.5px; padding: 8px 6px; }
+  html[data-theme="app"] body.setup-page .setup-checks li { flex-wrap: wrap; gap: 4px 10px; }
+  html[data-theme="app"] body.setup-page .setup-checks .ck-label { width: auto; }
+  html[data-theme="app"] body.setup-page .setup-checks .ck-detail { flex: 1 1 100%; }
+  html[data-theme="app"] body.setup-page .setup-actions { flex-direction: column; align-items: stretch; }
+  html[data-theme="app"] body.setup-page .setup-actions .btn { width: 100%; }
+  html[data-theme="app"] body.share-page .share-card { padding: 22px 18px 20px; border-radius: 18px; }
+  html[data-theme="app"] body.share-page .detail-side-block { padding: 14px 14px; }
+}
