@@ -213,6 +213,512 @@ html[data-theme="app"] .tpl-pick select { max-width: 100%; }
   html[data-theme="app"] .drop { font-size: 15px; }
   html[data-theme="app"] .transcript { font-size: 15px; }
 }
+
+/* ===== P6 详情 v7：桌面左右分区 + 媒体区 + 原文/总结独立滚动 + 底部工具条 =====
+ * 数据来源只用详情真实返回：segments / speaker_map / transcript / summary / keypoints / todos / evidence。
+ * 不伪造视频封面、不伪造 AI 总结；换角度只放开后端已支持的四类（会议/课程/短视频/通用）。
+ * 回滚：删除本段 CSS 与页面脚本里的 v7 函数、恢复 render() 的 DONE 分支即可。 */
+
+/* 0) 刊头收紧凑：标题/徽章 + 一行元信息 + 更多菜单 */
+html[data-theme="app"] .mn-detail-head {
+  grid-template-columns: minmax(0, 1fr) auto auto;
+  align-items: center;
+  gap: 16px;
+  padding: 16px 20px;
+  margin: 0 0 12px;
+}
+html[data-theme="app"] .mn-detail-head h1 { font-size: clamp(23px, 2.1vw, 30px); }
+html[data-theme="app"] .mn-detail-head .task-sub { margin-top: 8px; }
+html[data-theme="app"] .mn-detail-head dl.meta {
+  flex-direction: row;
+  flex-wrap: wrap;
+  gap: 4px 16px;
+  padding-top: 0;
+}
+html[data-theme="app"] .mn-detail-head dl.meta > div {
+  display: flex;
+  gap: 6px;
+  align-items: baseline;
+  border-top: 0;
+  padding: 0;
+}
+html[data-theme="app"] .mn-detail-head dl.meta dt { font-size: 10px; letter-spacing: .08em; }
+html[data-theme="app"] .mn-detail-head dl.meta dd { font-size: 11.5px; }
+html[data-theme="app"] .mn-detail-actions { position: relative; display: flex; gap: 8px; align-self: start; }
+html[data-theme="app"] .mn-more-btn {
+  height: 36px;
+  min-height: 36px;
+  padding: 0 16px;
+  border: 1px solid var(--line);
+  border-radius: var(--r-btn);
+  background: var(--surface);
+  color: var(--ink-2);
+  font-size: 12.5px;
+  cursor: pointer;
+}
+html[data-theme="app"] .mn-more-btn:hover { border-color: var(--line-strong); color: var(--ink); }
+html[data-theme="app"] .mn-more-menu {
+  position: absolute;
+  right: 0;
+  top: calc(100% + 8px);
+  z-index: 50;
+  min-width: 196px;
+  padding: 6px;
+  background: var(--surface);
+  border: 1px solid var(--line);
+  border-radius: 12px;
+  box-shadow: var(--shadow-card-hover);
+}
+html[data-theme="app"] .mn-more-menu[hidden] { display: none; }
+html[data-theme="app"] .mn-more-menu button {
+  display: block;
+  width: 100%;
+  padding: 9px 12px;
+  border: 0;
+  border-radius: 8px;
+  background: transparent;
+  color: var(--ink-2);
+  font-size: 12.5px;
+  text-align: left;
+  cursor: pointer;
+}
+html[data-theme="app"] .mn-more-menu button:hover { background: var(--paper-2); color: var(--ink); }
+html[data-theme="app"] .mn-more-menu button.danger { color: var(--bad); }
+html[data-theme="app"] .mn-more-menu hr { margin: 5px 4px; border: 0; border-top: 1px solid var(--line-soft); }
+
+/* 1) 两栏骨架：左 1.3fr / 右 1fr；高度由 JS 按视口算（桌面不整页滚） */
+html[data-theme="app"] .mn-v7 { min-width: 0; }
+html[data-theme="app"] .mn-v7-cols {
+  display: grid;
+  grid-template-columns: minmax(0, 1.3fr) minmax(0, 1fr);
+  gap: 16px;
+  min-height: 0;
+}
+html[data-theme="app"] .mn-v7-left,
+html[data-theme="app"] .mn-v7-right {
+  display: flex;
+  flex-direction: column;
+  gap: 12px;
+  min-width: 0;
+  min-height: 0;
+}
+html[data-theme="app"] .mn-v7-card {
+  display: flex;
+  flex-direction: column;
+  min-width: 0;
+  min-height: 0;
+  overflow: hidden;
+  background: var(--surface);
+  border: 1px solid var(--line);
+  border-radius: 18px;
+  box-shadow: var(--shadow-card);
+}
+html[data-theme="app"] .mn-v7-origin { flex: 1 1 auto; }
+html[data-theme="app"] .mn-v7-summary-card { height: 100%; }
+html[data-theme="app"] .mn-v7-card-head {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  flex: 0 0 auto;
+  padding: 11px 16px;
+  border-bottom: 1px solid var(--line-soft);
+}
+html[data-theme="app"] .mn-v7-card-head b { font-size: 13px; }
+html[data-theme="app"] .mn-v7-card-sub { margin-left: auto; color: var(--muted); font-size: 11px; white-space: nowrap; }
+html[data-theme="app"] .mn-v7-link {
+  flex: 0 0 auto;
+  padding: 3px 0;
+  border: 0;
+  background: none;
+  color: var(--primary);
+  font-size: 12px;
+  cursor: pointer;
+}
+html[data-theme="app"] .mn-v7-link:hover { color: var(--primary-2); text-decoration: underline; }
+
+/* 2) 媒体区：音频深色面板 + 底部播放条；无音频/PASTE 不渲染；视频只在有地址时渲染 */
+html[data-theme="app"] .mn-v7-media {
+  position: relative;
+  flex: 0 0 auto;
+  display: flex;
+  flex-direction: column;
+  justify-content: flex-end;
+  aspect-ratio: 16 / 9;
+  padding: 14px 16px;
+  border-radius: 18px;
+  overflow: hidden;
+  color: #fff;
+  background: radial-gradient(120% 150% at 18% 8%, #5c4a3b 0%, #2c2924 56%, #24211d 100%);
+}
+html[data-theme="app"] .mn-v7-media-center {
+  position: absolute;
+  inset: 0;
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  justify-content: center;
+  gap: 7px;
+  padding: 20px;
+  text-align: center;
+  pointer-events: none;
+}
+html[data-theme="app"] .mn-v7-media-center span {
+  color: rgba(255, 255, 255, .66);
+  font-size: 13px;
+  letter-spacing: .05em;
+}
+html[data-theme="app"] .mn-v7-media-center em {
+  color: rgba(255, 255, 255, .36);
+  font-size: 10.5px;
+  font-style: normal;
+  letter-spacing: .04em;
+}
+html[data-theme="app"] .mn-v7-media video {
+  position: absolute;
+  inset: 0;
+  width: 100%;
+  height: 100%;
+  object-fit: contain;
+  background: #000;
+}
+html[data-theme="app"] .mn-v7-player-body { position: relative; z-index: 2; }
+html[data-theme="app"] .mn-v7-media .player {
+  margin: 0;
+  padding: 0;
+  border: 0;
+  border-radius: 999px;
+  background: rgba(0, 0, 0, .3);
+  backdrop-filter: blur(6px);
+}
+html[data-theme="app"] .mn-v7-media .player-main { flex-wrap: nowrap; gap: 9px; padding: 8px 11px; }
+html[data-theme="app"] .mn-v7-media .pl-btn { width: 30px; height: 30px; border-color: rgba(255, 255, 255, .3); color: #fff; }
+html[data-theme="app"] .mn-v7-media .pl-btn svg { width: 15px; height: 15px; }
+html[data-theme="app"] .mn-v7-media .pl-btn:hover { border-color: #fff; color: #fff; background: rgba(255, 255, 255, .12); }
+html[data-theme="app"] .mn-v7-media .pl-btn.pl-play {
+  width: 36px;
+  height: 36px;
+  background: #fff;
+  border-color: #fff;
+  color: #1d1b18;
+}
+html[data-theme="app"] .mn-v7-media .pl-btn.pl-play:hover { background: #f1e9dd; border-color: #f1e9dd; color: #1d1b18; }
+html[data-theme="app"] .mn-v7-media .pl-progress { flex: 1 1 auto; min-width: 72px; height: 36px; }
+html[data-theme="app"] .mn-v7-media .pl-track { background: rgba(255, 255, 255, .28); }
+html[data-theme="app"] .mn-v7-media .pl-buf { background: rgba(255, 255, 255, .42); }
+html[data-theme="app"] .mn-v7-media .pl-fill,
+html[data-theme="app"] .mn-v7-media .pl-knob { background: #fff; }
+html[data-theme="app"] .mn-v7-media .pl-time { color: rgba(255, 255, 255, .88); font-size: 11px; }
+html[data-theme="app"] .mn-v7-media .pl-speed-btn { min-width: 46px; min-height: 30px; color: #fff; border-color: rgba(255, 255, 255, .3); }
+html[data-theme="app"] .mn-v7-media .pl-speed-btn:hover { color: #fff; border-color: #fff; }
+html[data-theme="app"] .mn-v7-player-msg { position: relative; z-index: 2; margin: 0 0 8px; color: #ffd7c5; font-size: 11px; }
+html[data-theme="app"] .mn-v7-media .pl-volume, html[data-theme="app"] .mn-v7-media .pl-speed { z-index: 3; }
+
+/* 3) 原文卡：固定高度内部独立滚动；按发言人/时间分块 */
+html[data-theme="app"] .mn-v7-origin-scroll {
+  flex: 1 1 auto;
+  min-height: 0;
+  overflow: auto;
+  overscroll-behavior: contain;
+  padding: 4px 16px 14px;
+}
+html[data-theme="app"] .mn-v7-block { padding: 12px 0; border-bottom: 1px solid var(--line-soft); }
+html[data-theme="app"] .mn-v7-block:last-child { border-bottom: 0; }
+html[data-theme="app"] .mn-v7-block-head { display: flex; align-items: baseline; gap: 8px; margin: 0 0 5px; }
+html[data-theme="app"] .mn-v7-block-time {
+  color: var(--primary);
+  font: 700 11px/1.5 var(--mono);
+  font-variant-numeric: tabular-nums;
+  letter-spacing: .03em;
+}
+html[data-theme="app"] .mn-v7-block-speaker {
+  padding: 0 8px;
+  border-radius: 999px;
+  background: var(--primary-soft);
+  color: var(--primary-2);
+  font-size: 10.5px;
+  font-weight: 600;
+  line-height: 1.7;
+}
+html[data-theme="app"] .mn-v7-block p {
+  margin: 0;
+  color: var(--ink-2);
+  font-size: 13px;
+  line-height: 1.85;
+  overflow-wrap: anywhere;
+}
+html[data-theme="app"] .mn-v7-empty { padding: 18px 0; color: var(--muted); font-size: 12.5px; }
+
+/* 4) 右侧总结卡：tab + 目录 + 正文独立滚动；字号三档真改正文 */
+html[data-theme="app"] .mn-v7-right-head {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  flex: 0 0 auto;
+  padding: 7px 14px 0;
+  border-bottom: 1px solid var(--line-soft);
+}
+html[data-theme="app"] .mn-v7-tabs { display: flex; gap: 18px; flex: 1 1 auto; }
+html[data-theme="app"] .mn-v7-tab {
+  padding: 8px 0 9px;
+  border: 0;
+  border-bottom: 2px solid transparent;
+  background: none;
+  color: var(--muted);
+  font-size: 13px;
+  cursor: pointer;
+}
+html[data-theme="app"] .mn-v7-tab[aria-selected="true"] { color: var(--ink); font-weight: 700; border-bottom-color: var(--primary); }
+html[data-theme="app"] .mn-v7-toc {
+  flex: 0 0 auto;
+  max-width: 44%;
+  height: 28px;
+  padding: 0 8px;
+  border: 1px solid var(--line-strong);
+  border-radius: 8px;
+  background: var(--surface-2);
+  color: var(--ink-2);
+  font-size: 11px;
+}
+html[data-theme="app"] .mn-v7-toc[hidden] { display: none; }
+html[data-theme="app"] .mn-v7-pane {
+  flex: 1 1 auto;
+  min-height: 0;
+  overflow: auto;
+  overscroll-behavior: contain;
+  padding: 16px 18px 22px;
+}
+html[data-theme="app"] .mn-v7-pane[hidden] { display: none; }
+html[data-theme="app"] .mn-v7-summary { font-size: var(--summary-fs, 13.5px); }
+html[data-theme="app"] .mn-v7-summary.fs-s { --summary-fs: 12.5px; }
+html[data-theme="app"] .mn-v7-summary.fs-m { --summary-fs: 13.5px; }
+html[data-theme="app"] .mn-v7-summary.fs-l { --summary-fs: 15.5px; }
+html[data-theme="app"] .mn-v7-summary h3 {
+  display: flex;
+  align-items: baseline;
+  gap: 8px;
+  margin: 18px 0 8px;
+  font-family: var(--sans);
+  font-size: 1.12em;
+  line-height: 1.4;
+}
+html[data-theme="app"] .mn-v7-summary h3:first-child { margin-top: 0; }
+html[data-theme="app"] .mn-v7-summary h3 .mn-v7-num {
+  color: var(--primary);
+  font: 700 .66em/1 var(--mono);
+  letter-spacing: .1em;
+}
+html[data-theme="app"] .mn-v7-summary p { margin: 0 0 10px; line-height: 1.85; overflow-wrap: anywhere; }
+html[data-theme="app"] .mn-v7-summary ul { margin: 0 0 10px; padding-left: 18px; }
+html[data-theme="app"] .mn-v7-summary li { margin: 4px 0; line-height: 1.8; overflow-wrap: anywhere; }
+html[data-theme="app"] .mn-v7-summary strong { color: var(--ink); font-weight: 700; }
+html[data-theme="app"] .mn-v7-summary .section {
+  margin: 20px 0 0;
+  padding: 16px 0 0;
+  border: 0;
+  border-top: 1px solid var(--line-soft);
+  border-radius: 0;
+  background: none;
+  box-shadow: none;
+}
+html[data-theme="app"] .mn-v7-summary .section > h2,
+html[data-theme="app"] .mn-v7-summary .section .section-head h2 {
+  display: block;
+  margin: 0 0 10px;
+  padding: 0;
+  border: 0;
+  font-family: var(--sans);
+  font-size: 13.5px;
+}
+html[data-theme="app"] .mn-v7-summary .section .section-head { align-items: center; margin: 0 0 10px; padding: 0; border: 0; }
+html[data-theme="app"] .mn-v7-summary .section .section-head h2 { margin: 0; }
+html[data-theme="app"] .mn-v7-summary .section .chips { margin-top: 0; }
+html[data-theme="app"] .mn-v7-summary .section .hint { font-size: 11.5px; }
+html[data-theme="app"] .mn-v7-summary .summary-ground { margin-top: 12px; font-size: 11.5px; }
+html[data-theme="app"] .mn-v7-origin-tab .section { margin: 0 0 18px; padding: 0 0 16px; border: 0; border-bottom: 1px solid var(--line-soft); border-radius: 0; background: none; box-shadow: none; }
+html[data-theme="app"] .mn-v7-origin-tab .section:last-child { border-bottom: 0; margin-bottom: 0; }
+html[data-theme="app"] .mn-v7-origin-tab .section > h2 { font-size: 15px; margin: 0 0 10px; }
+html[data-theme="app"] .mn-v7-fold { margin: 0 0 18px; border-bottom: 1px solid var(--line-soft); padding-bottom: 14px; }
+html[data-theme="app"] .mn-v7-fold > summary {
+  cursor: pointer;
+  color: var(--ink-2);
+  font-size: 13px;
+  font-weight: 600;
+  list-style: none;
+}
+html[data-theme="app"] .mn-v7-fold > summary::-webkit-details-marker { display: none; }
+html[data-theme="app"] .mn-v7-fold > summary::after { content: " ▾"; color: var(--muted); font-weight: 400; }
+html[data-theme="app"] .mn-v7-fold[open] > summary::after { content: " ▴"; }
+html[data-theme="app"] .mn-v7-fold .section { margin: 12px 0 0; padding: 0; border: 0; background: none; box-shadow: none; }
+html[data-theme="app"] .mn-v7-fold .section > h2 { display: none; }
+html[data-theme="app"] .mn-v7-segwrap { border-top: 1px solid var(--line-soft); padding-top: 14px; }
+html[data-theme="app"] .mn-v7-segwrap .seg-list { max-height: 420px; }
+
+/* 5) 底部工具条：横跨内容 */
+html[data-theme="app"] .mn-v7-toolbar {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  flex-wrap: wrap;
+  margin-top: 12px;
+  padding: 11px 2px 2px;
+  border-top: 1px solid var(--line);
+}
+html[data-theme="app"] .mn-v7-font { display: flex; align-items: center; gap: 2px; margin-right: 6px; color: var(--muted); font-size: 11.5px; }
+html[data-theme="app"] .mn-v7-font button {
+  padding: 5px 5px;
+  border: 0;
+  border-bottom: 2px solid transparent;
+  background: none;
+  color: var(--muted);
+  font-size: 12px;
+  cursor: pointer;
+}
+html[data-theme="app"] .mn-v7-font button[aria-pressed="true"] { color: var(--primary); font-weight: 700; border-bottom-color: var(--primary); }
+html[data-theme="app"] .mn-v7-tool {
+  padding: 7px 13px;
+  border: 1px solid var(--line);
+  border-radius: 9px;
+  background: var(--surface);
+  color: var(--ink-2);
+  font-size: 12px;
+  cursor: pointer;
+  white-space: nowrap;
+}
+html[data-theme="app"] .mn-v7-tool:hover { border-color: var(--line-strong); color: var(--ink); }
+html[data-theme="app"] .mn-v7-tool.primary { background: var(--primary); border-color: var(--primary); color: #fff; }
+html[data-theme="app"] .mn-v7-tool.primary:hover { background: var(--primary-2); border-color: var(--primary-2); }
+html[data-theme="app"] .mn-v7-tool[aria-disabled="true"] { opacity: .55; cursor: not-allowed; }
+
+/* 6) 更多弹层 / 换角度抽屉（复用 confirm 之下的层级，确认弹窗仍在上） */
+html[data-theme="app"] .mn-v7-modal { position: fixed; inset: 0; z-index: 70; display: flex; align-items: center; justify-content: center; padding: 20px; }
+html[data-theme="app"] .mn-v7-modal[hidden] { display: none; }
+html[data-theme="app"] .mn-v7-modal-mask { position: absolute; inset: 0; background: rgba(20, 18, 14, .45); }
+html[data-theme="app"] .mn-v7-sheet-panel {
+  position: relative;
+  display: flex;
+  flex-direction: column;
+  width: min(560px, 100%);
+  max-height: min(780px, 86vh);
+  overflow: hidden;
+  background: var(--surface);
+  border: 1px solid var(--line);
+  border-radius: 18px;
+  box-shadow: var(--shadow-card-hover);
+}
+html[data-theme="app"] .mn-v7-scene-panel { width: min(640px, 100%); }
+html[data-theme="app"] .mn-v7-sheet-head {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  flex: 0 0 auto;
+  padding: 15px 20px;
+  border-bottom: 1px solid var(--line-soft);
+}
+html[data-theme="app"] .mn-v7-sheet-head h2 { margin: 0; font-size: 17px; }
+html[data-theme="app"] .mn-v7-sheet-close {
+  display: grid;
+  place-items: center;
+  width: 32px;
+  height: 32px;
+  margin-left: auto;
+  border: 0;
+  border-radius: 8px;
+  background: none;
+  color: var(--muted);
+  font-size: 20px;
+  line-height: 1;
+  cursor: pointer;
+}
+html[data-theme="app"] .mn-v7-sheet-close:hover { background: var(--paper-2); color: var(--ink); }
+html[data-theme="app"] .mn-v7-sheet-body { flex: 1 1 auto; min-height: 0; overflow: auto; padding: 18px 20px 22px; }
+html[data-theme="app"] .mn-v7-sheet-body .section { margin: 0; padding: 0; border: 0; background: none; box-shadow: none; }
+html[data-theme="app"] .mn-v7-sheet-body .section > h2 { display: none; }
+html[data-theme="app"] .mn-v7-sheet-body .section + .section { margin-top: 18px; }
+html[data-theme="app"] .mn-v7-sheet-pane[hidden] { display: none; }
+html[data-theme="app"] .mn-v7-scene-tabs { display: flex; align-items: center; gap: 16px; margin-bottom: 12px; border-bottom: 1px solid var(--line-soft); }
+html[data-theme="app"] .mn-v7-scene-tab {
+  padding: 8px 0 9px;
+  border: 0;
+  border-bottom: 2px solid transparent;
+  background: none;
+  color: var(--muted);
+  font-size: 13px;
+  cursor: pointer;
+}
+html[data-theme="app"] .mn-v7-scene-tab.on { color: var(--ink); font-weight: 700; border-bottom-color: var(--primary); }
+html[data-theme="app"] .mn-v7-scene-tab[aria-disabled="true"],
+html[data-theme="app"] .mn-v7-scene-tab:disabled { opacity: .5; cursor: not-allowed; }
+html[data-theme="app"] .mn-v7-scene-search input {
+  width: 100%;
+  height: 38px;
+  padding: 0 12px;
+  border: 1px solid var(--line-strong);
+  border-radius: 10px;
+  background: var(--surface);
+  color: var(--ink);
+  font-size: 13px;
+}
+html[data-theme="app"] .mn-v7-scene-chips { display: flex; flex-wrap: wrap; gap: 8px; margin-top: 14px; }
+html[data-theme="app"] .mn-v7-scene-chips .scene-chip {
+  min-height: 34px;
+  padding: 0 14px;
+  border: 1px solid var(--line);
+  border-radius: 999px;
+  background: var(--surface);
+  color: var(--ink-2);
+  font-size: 12.5px;
+  cursor: pointer;
+}
+html[data-theme="app"] .mn-v7-scene-chips .scene-chip:hover { border-color: var(--line-strong); color: var(--ink); }
+html[data-theme="app"] .mn-v7-scene-chips .scene-chip[aria-pressed="true"] { background: var(--primary); border-color: var(--primary); color: #fff; }
+html[data-theme="app"] .mn-v7-scene-chips .scene-chip.is-off { opacity: .52; cursor: not-allowed; }
+html[data-theme="app"] .mn-v7-scene-chips .mn-v7-need {
+  margin-left: 6px;
+  color: var(--muted);
+  font-size: 9.5px;
+  font-weight: 400;
+}
+html[data-theme="app"] .mn-v7-scene-chips .scene-chip.hidden { display: none; }
+html[data-theme="app"] .mn-v7-scene-note { margin: 12px 0 0; color: var(--muted); font-size: 11.5px; line-height: 1.75; }
+html[data-theme="app"] .mn-v7-scene-msg { margin: 10px 0 0; font-size: 12px; }
+
+/* 7) 响应式：≤1080 单列堆叠（媒体 → 原文限高内滚 → 总结限高内滚 → 工具条） */
+@media (max-width: 1080px) {
+  html[data-theme="app"] .mn-detail-head {
+    grid-template-columns: minmax(0, 1fr) auto;
+    grid-template-areas: "main actions" "meta meta";
+  }
+  html[data-theme="app"] .mn-detail-head > div:first-child { grid-area: main; }
+  html[data-theme="app"] .mn-detail-head dl.meta { grid-area: meta; padding-top: 0; }
+  html[data-theme="app"] .mn-detail-actions { grid-area: actions; align-self: start; }
+  html[data-theme="app"] .mn-v7-cols { display: flex; flex-direction: column; height: auto !important; gap: 12px; }
+  html[data-theme="app"] .mn-v7-left, html[data-theme="app"] .mn-v7-right { display: flex; flex-direction: column; }
+  html[data-theme="app"] .mn-v7-origin { flex: none; height: 340px; }
+  html[data-theme="app"] .mn-v7-summary-card { height: auto; max-height: 62vh; }
+  html[data-theme="app"] .mn-v7-summary-card .mn-v7-pane { max-height: calc(62vh - 52px); }
+  html[data-theme="app"] .mn-v7-toolbar { margin-top: 2px; padding: 9px 0 10px; }
+}
+@media (max-width: 720px) {
+  html[data-theme="app"] .mn-detail-head { padding: 14px 14px; gap: 10px; }
+  html[data-theme="app"] .mn-detail-head dl.meta { display: none; }
+  html[data-theme="app"] .mn-detail-head .js-rename-btn { margin-left: 6px; }
+  html[data-theme="app"] .mn-v7-media { border-radius: 16px; padding: 12px; }
+  html[data-theme="app"] .mn-v7-media .player-main { gap: 7px; padding: 7px 9px; }
+  html[data-theme="app"] .mn-v7-media .pl-btn#plBack { display: none; }
+  html[data-theme="app"] .mn-v7-media .pl-btn#plFwd { display: none; }
+  html[data-theme="app"] .mn-v7-origin { height: 320px; }
+  html[data-theme="app"] .mn-v7-card-head { padding: 10px 13px; }
+  html[data-theme="app"] .mn-v7-origin-scroll { padding: 2px 13px 12px; }
+  html[data-theme="app"] .mn-v7-pane { padding: 13px 14px 18px; }
+  html[data-theme="app"] .mn-v7-scene-chips { gap: 7px; }
+  html[data-theme="app"] .mn-v7-scene-chips .scene-chip { padding: 0 12px; }
+}
+@media (max-width: 430px) {
+  html[data-theme="app"] .mn-detail-head h1 { font-size: 22px; }
+  html[data-theme="app"] .mn-v7-tool { padding: 7px 10px; }
+  html[data-theme="app"] .mn-v7-modal { padding: 12px; }
+  html[data-theme="app"] .mn-v7-sheet-body { padding: 14px 15px 18px; }
+}
 </style>
 <script>
 /* 嵌入判定前置到 head：站内抽屉 iframe 或 ?embed=1 时立刻标记，避免侧栏闪一下再消失。 */
@@ -585,7 +1091,22 @@ html[data-theme="app"] .tpl-pick select { max-width: 100%; }
       '<div><dt>时长</dt><dd>' + fmtDuration(data.duration_sec) + '</dd></div>' +
       '<div><dt>大小</dt><dd>' + fmtBytes(data.size_bytes) + '</dd></div>' +
       '<div><dt>提交时间</dt><dd>' + fmtDate(data.created_at) + '</dd></div>' +
-      '</dl></div>';
+      '</dl>' +
+      /* P6 v7：次要操作收进「更多」菜单（仅 DONE 有导出/分享/删除等写读入口） */
+      (data.status === 'DONE' ? '<div class="mn-detail-actions">' +
+      '<button type="button" class="mn-more-btn" id="moreBtn" aria-haspopup="true" aria-expanded="false">更多</button>' +
+      '<div class="mn-more-menu" id="moreMenu" hidden role="menu" aria-label="更多操作">' +
+      '<button type="button" role="menuitem" data-sheet="export">导出 Markdown</button>' +
+      '<button type="button" role="menuitem" data-sheet="share">分享</button>' +
+      '<button type="button" role="menuitem" data-sheet="meta">标签与收藏</button>' +
+      '<button type="button" role="menuitem" data-sheet="restructure">按模板重新生成</button>' +
+      '<button type="button" role="menuitem" data-sheet="quiz">自测题</button>' +
+      '<button type="button" role="menuitem" data-sheet="cost">模型与费用</button>' +
+      '<button type="button" role="menuitem" data-sheet="facts">转写口径</button>' +
+      '<hr>' +
+      '<button type="button" role="menuitem" data-sheet="delete" class="danger">删除任务</button>' +
+      '</div></div>' : '') +
+      '</div>';
   }
 
   /* ===== T4.43：重命名（PATCH /api/v1/tasks/{id}）——回车保存 / ESC 取消 / 失焦保存；
@@ -1079,7 +1600,8 @@ html[data-theme="app"] .tpl-pick select { max-width: 100%; }
       msg.classList.toggle('error-text', !!isError);
     }
     function setBusy(busy) {
-      box.querySelectorAll('.scene-chip').forEach(function (chip) { chip.disabled = busy; });
+      /* 只切换后端支持的 4 个场景胶囊；「需后端支持」的禁用胶囊永远保持禁用 */
+      box.querySelectorAll('.scene-chip[data-scene]').forEach(function (chip) { chip.disabled = busy; });
     }
     box.querySelectorAll('.scene-chip').forEach(function (chip) {
       chip.addEventListener('click', function () {
@@ -1093,6 +1615,7 @@ html[data-theme="app"] .tpl-pick select { max-width: 100%; }
         show('正在按「' + sceneText(scene) + '」重新生成，请稍候…', false);
         postJson('api/v1/tasks/' + data.task_id + '/scene', { scene: scene }).then(function (resp) {
           if (resp.__httpStatus === 202) {
+            closeV7Modal('scene'); /* v7：成功后关闭抽屉，详情重绘后按新角度展示 */
             refreshDetail(data.task_id, scene);
             return;
           }
@@ -1443,6 +1966,420 @@ html[data-theme="app"] .tpl-pick select { max-width: 100%; }
     return '<p class="hint">已转写 ' + done + '/' + data.slice_total + ' 段（长音频已自动切片）…</p>';
   }
 
+  /* ===== P6 v7：右侧 AI 总结 =====
+   * 只用真实 summary + keypoints（+ course/shortvideo 已有的 scene_output）组织：
+   * 01 核心结论 → 02… 编号小标题（加粗）→ 说明按分号拆成项目符号；不追加任何 AI 未生成的话。
+   * 目录下拉由这些小标题生成；字号三档真改正文。 */
+  function summarySections(data) {
+    var secs = [];
+    if (data.summary) {
+      secs.push({
+        title: '核心结论',
+        plain: data.summary,
+        html: '<p>' + escapeHtml(data.summary) + '</p>' + summaryGroundHtml(data)
+      });
+    }
+    var kps = Array.isArray(data.keypoints) ? data.keypoints : [];
+    kps.forEach(function (kp) {
+      if (!kp) return;
+      var title = typeof kp.title === 'string' && kp.title.trim() ? kp.title.trim() : '要点';
+      var detail = typeof kp.detail === 'string' ? kp.detail.trim() : '';
+      if (!detail) return;
+      var parts = detail.split(/[；;]/).map(function (x) { return x.trim(); }).filter(function (x) { return !!x; });
+      var html = parts.length > 1
+        ? '<ul>' + parts.map(function (x) { return '<li>' + escapeHtml(x) + '</li>'; }).join('') + '</ul>'
+        : '<p>' + escapeHtml(detail) + '</p>';
+      secs.push({ title: title, plain: detail, html: html });
+    });
+    var defs = SCENE_SECTIONS[data.scene];
+    var out = data.scene_output;
+    if (defs && out && typeof out === 'object' && !Array.isArray(out)) {
+      defs.forEach(function (def) {
+        var value = out[def.key];
+        if (def.key === 'one_line_summary') {
+          if (typeof value !== 'string' || !value.trim()) return;
+          secs.push({ title: def.label, plain: value.trim(), html: '<p>' + escapeHtml(value) + '</p>' });
+          return;
+        }
+        if (!Array.isArray(value)) return;
+        var items = value.filter(function (v) { return typeof v === 'string' && v.trim(); });
+        if (!items.length) return;
+        secs.push({
+          title: def.label,
+          plain: items.join('\n'),
+          html: '<ul>' + items.map(function (v) { return '<li>' + escapeHtml(v) + '</li>'; }).join('') + '</ul>'
+        });
+      });
+    }
+    return secs;
+  }
+
+  function v7SummaryPaneHtml(data) {
+    var secs = summarySections(data);
+    if (!secs.length) {
+      return '<div class="mn-v7-pane mn-v7-summary fs-m" id="summaryPane" role="tabpanel" aria-labelledby="v7TabSummary">' +
+        (transcript === '' ? noSpeechHint(NO_SPEECH_SUMMARY) : nullHint()) + '</div>';
+    }
+    var html = '<div class="mn-v7-pane mn-v7-summary fs-m" id="summaryPane" role="tabpanel" aria-labelledby="v7TabSummary">';
+    secs.forEach(function (s, i) {
+      var num = i + 1 < 10 ? '0' + (i + 1) : String(i + 1);
+      html += '<section id="v7sec' + i + '"><h3><span class="mn-v7-num">' + num + '</span><strong>' +
+        escapeHtml(s.title) + '</strong></h3>' + s.html + '</section>';
+    });
+    /* 真实产出的关键词/待办/候选行动项收在总结 tab 底部：可操作、不伪造，也不占满页面 */
+    html += keywordsHtml(data) + todosHtml(data) + agentCandidatesHtml(data);
+    return html + '</div>';
+  }
+
+  function v7OriginPaneHtml(data) {
+    var evidenceRowsCount = evidenceRows(data).length;
+    return '<div class="mn-v7-pane mn-v7-origin-tab" id="originPane" role="tabpanel" aria-labelledby="v7TabOrigin" hidden>' +
+      transcriptHtml(data) +
+      (evidenceRowsCount
+        ? '<details class="mn-v7-fold"><summary>原文证据（' + evidenceRowsCount + ' 条）</summary>' + evidenceHtml(data) + '</details>'
+        : '') +
+      (player.segs
+        ? '<details class="mn-v7-fold"><summary>逐句播放与说话人标注</summary>' + playerSegListHtml() + '</details>'
+        : '') +
+      '</div>';
+  }
+
+  function v7RightCardHtml(data) {
+    var secs = summarySections(data);
+    var toc = secs.map(function (s, i) {
+      return '<option value="v7sec' + i + '">' + (i + 1) + '. ' + escapeHtml(s.title) + '</option>';
+    }).join('');
+    return '<div class="mn-v7-card mn-v7-summary-card" id="v7Right">' +
+      '<div class="mn-v7-right-head">' +
+      '<div class="mn-v7-tabs" role="tablist">' +
+      '<button type="button" class="mn-v7-tab" role="tab" aria-selected="true" data-v7tab="summary" id="v7TabSummary" aria-controls="summaryPane">AI 总结</button>' +
+      '<button type="button" class="mn-v7-tab" role="tab" aria-selected="false" data-v7tab="origin" id="v7TabOrigin" aria-controls="originPane">原文</button>' +
+      '</div>' +
+      (secs.length
+        ? '<select class="mn-v7-toc" id="summaryToc" aria-label="总结目录"><option value="">目录</option>' + toc + '</select>'
+        : '') +
+      '</div>' +
+      v7SummaryPaneHtml(data) +
+      v7OriginPaneHtml(data) +
+      '</div>';
+  }
+
+  /* 「更多」弹层：把不再平铺的次要功能收进来，原 id/事件/失败提示全部保留。 */
+  function v7MoreSheetHtml(data) {
+    var panes = [
+      ['export', exportHtml(data)],
+      ['share', shareHtml(data)],
+      ['meta', metaHtml()],
+      ['restructure', restructureHtml(data)],
+      ['quiz', quizHtml(data)],
+      ['cost', modelCostHtml(data)],
+      ['facts', factsHtml(data)],
+      ['delete', deleteHtml(data)]
+    ];
+    return '<div class="mn-v7-modal" id="moreSheet" hidden>' +
+      '<div class="mn-v7-modal-mask" data-v7close="more"></div>' +
+      '<div class="mn-v7-sheet-panel" role="dialog" aria-modal="true" aria-labelledby="moreSheetTitle">' +
+      '<header class="mn-v7-sheet-head"><h2 id="moreSheetTitle">更多</h2>' +
+      '<button type="button" class="mn-v7-sheet-close" id="moreSheetClose" aria-label="关闭更多面板">×</button></header>' +
+      '<div class="mn-v7-sheet-body">' +
+      panes.map(function (p, i) {
+        return '<div class="mn-v7-sheet-pane" data-pane="' + p[0] + '"' + (i === 0 ? '' : ' hidden') + '>' + p[1] + '</div>';
+      }).join('') +
+      '</div></div></div>';
+  }
+
+  /* 换角度抽屉：内置场景/我的场景 + 搜索 + 14 个胶囊。
+   * 后端当前只支持 会议/课程/短视频/通用 —— 只有这 4 个可点，其余明确标「需后端支持」并禁用。 */
+  var V7_SCENES = [
+    { key: 'meeting', label: '会议', supported: true },
+    { key: 'course', label: '课程', supported: true },
+    { key: 'shortvideo', label: '短视频', supported: true },
+    { key: 'generic', label: '通用', supported: true },
+    { key: 'interview', label: '访谈', supported: false },
+    { key: 'podcast', label: '播客', supported: false },
+    { key: 'sales', label: '销售复盘', supported: false },
+    { key: 'client', label: '客户沟通', supported: false },
+    { key: 'interview_review', label: '面试复盘', supported: false },
+    { key: 'training', label: '培训', supported: false },
+    { key: 'live', label: '直播', supported: false },
+    { key: 'reading', label: '读书笔记', supported: false },
+    { key: 'project_review', label: '项目复盘', supported: false },
+    { key: 'idea', label: '灵感记录', supported: false }
+  ];
+
+  function v7SceneDrawerHtml(data) {
+    var current = data.scene || 'generic';
+    var chips = V7_SCENES.map(function (s) {
+      if (s.supported) return sceneChipHtml(s.key, current);
+      return '<button type="button" class="scene-chip is-off" disabled title="需后端支持">' +
+        escapeHtml(s.label) + '<span class="mn-v7-need">需后端支持</span></button>';
+    }).join('');
+    return '<div class="mn-v7-modal" id="sceneDrawer" hidden>' +
+      '<div class="mn-v7-modal-mask" data-v7close="scene"></div>' +
+      '<div class="mn-v7-sheet-panel mn-v7-scene-panel" role="dialog" aria-modal="true" aria-labelledby="sceneDrawerTitle">' +
+      '<header class="mn-v7-sheet-head"><h2 id="sceneDrawerTitle">换角度总结</h2>' +
+      '<button type="button" class="mn-v7-sheet-close" id="sceneDrawerClose" aria-label="关闭换角度面板">×</button></header>' +
+      '<div class="mn-v7-sheet-body">' +
+      '<div class="mn-v7-scene-tabs">' +
+      '<button type="button" class="mn-v7-scene-tab on" id="sceneTabBuiltin">内置场景</button>' +
+      '<button type="button" class="mn-v7-scene-tab" id="sceneTabMine" disabled title="自定义场景需要后端支持，当前不可用">我的场景</button>' +
+      '</div>' +
+      '<div class="mn-v7-scene-search"><input type="search" id="sceneSearch" placeholder="搜索场景（如 会议 / 课程）" aria-label="搜索场景"></div>' +
+      '<p class="mn-v7-scene-note">按另一种用途重看这份材料。只重跑结构化，不重跑转写、不消耗配额；会覆盖当前摘要/要点等结果。</p>' +
+      '<div class="chips mn-v7-scene-chips" id="sceneChips" role="group" aria-label="换角度">' + chips + '</div>' +
+      '<p class="mn-v7-scene-note">当前后端只支持 会议 / 课程 / 短视频 / 通用；其余场景需后端支持，暂不可点击。「我的场景」为自定义提示词，当前同样不可用。</p>' +
+      '<p class="hint mn-v7-scene-msg" id="sceneMineMsg" hidden>「我的场景」需要后端支持自定义提示词，当前不可用。</p>' +
+      '<p class="hint mn-v7-scene-msg" id="sceneMsg" hidden></p>' +
+      '</div></div></div>';
+  }
+
+  function v7ToolbarHtml() {
+    return '<div class="mn-v7-toolbar" id="v7Toolbar">' +
+      '<div class="mn-v7-font" role="group" aria-label="总结字号">字号' +
+      '<button type="button" data-font="s" aria-pressed="false">小</button>' +
+      '<button type="button" data-font="m" aria-pressed="true">中</button>' +
+      '<button type="button" data-font="l" aria-pressed="false">大</button></div>' +
+      '<button type="button" class="mn-v7-tool" id="v7EditBtn">编辑</button>' +
+      '<button type="button" class="mn-v7-tool primary" id="v7SceneBtn">换角度总结</button>' +
+      '<button type="button" class="mn-v7-tool" id="v7AskBtn" aria-disabled="true" title="追问需要 Agent 接入，当前不可用">追问</button>' +
+      '<button type="button" class="mn-v7-tool" id="v7CopyBtn">复制</button>' +
+      '</div>';
+  }
+
+  function v7BodyHtml(data) {
+    player.segs = null;
+    var media = playerMediaHtml(data);
+    var left = '<section class="mn-v7-left" aria-label="媒体与原文">' + media + originCardHtml(data) + '</section>';
+    var right = '<section class="mn-v7-right" aria-label="AI 总结与原文">' + v7RightCardHtml(data) + '</section>';
+    return '<div class="mn-v7">' +
+      '<div class="mn-v7-cols" id="v7Cols">' + left + right + '</div>' +
+      v7ToolbarHtml() +
+      '</div>' +
+      v7MoreSheetHtml(data) +
+      v7SceneDrawerHtml(data);
+  }
+
+  /* 右侧 tab 切换；跳到原文句子前必须先切到「原文」，否则隐藏元素滚不动。 */
+  function switchV7Tab(name) {
+    var sum = document.getElementById('summaryPane');
+    var org = document.getElementById('originPane');
+    if (!sum || !org) return;
+    var isSum = name !== 'origin';
+    sum.hidden = !isSum;
+    org.hidden = isSum;
+    document.querySelectorAll('.mn-v7-tab').forEach(function (b) {
+      var on = (b.getAttribute('data-v7tab') === 'origin') ? !isSum : isSum;
+      b.setAttribute('aria-selected', on ? 'true' : 'false');
+    });
+    var toc = document.getElementById('summaryToc');
+    if (toc) toc.hidden = !isSum;
+  }
+
+  function openV7Modal(which) {
+    var el = document.getElementById(which === 'more' ? 'moreSheet' : 'sceneDrawer');
+    if (!el) return;
+    el.hidden = false;
+    document.body.style.overflow = 'hidden';
+    var close = document.getElementById(which === 'more' ? 'moreSheetClose' : 'sceneDrawerClose');
+    if (close) close.focus();
+  }
+
+  function closeV7Modal(which) {
+    var el = document.getElementById(which === 'more' ? 'moreSheet' : 'sceneDrawer');
+    if (el && !el.hidden) {
+      el.hidden = true;
+      document.body.style.overflow = '';
+    }
+  }
+
+  function openMoreSheet(key) {
+    var sheet = document.getElementById('moreSheet');
+    if (!sheet) return;
+    var titles = { export: '导出', share: '分享', meta: '标签与收藏', restructure: '按模板重新生成', quiz: '自测题', cost: '模型与费用', facts: '转写口径', delete: '删除任务' };
+    var title = document.getElementById('moreSheetTitle');
+    if (title) title.textContent = titles[key] || '更多';
+    sheet.querySelectorAll('.mn-v7-sheet-pane').forEach(function (p) {
+      p.hidden = p.getAttribute('data-pane') !== key;
+    });
+    openV7Modal('more');
+  }
+
+  /* 桌面用视口高度算两栏高度，保证左右各自内滚、页面不整体滚；≤1080 交给 CSS 单列堆叠。 */
+  function fitV7() {
+    var cols = document.getElementById('v7Cols');
+    if (!cols || !document.body.contains(cols)) return;
+    if (!window.matchMedia('(min-width: 1081px)').matches) { cols.style.height = ''; return; }
+    var rect = cols.getBoundingClientRect();
+    var scrollTop = window.pageYOffset || document.documentElement.scrollTop || 0;
+    var absTop = rect.top + scrollTop;
+    var toolbar = document.getElementById('v7Toolbar');
+    var toolbarH = toolbar ? toolbar.getBoundingClientRect().height : 0;
+    var avail = window.innerHeight - absTop - toolbarH - 30;
+    var h = Math.max(360, Math.round(avail));
+    cols.style.height = h + 'px';
+    /* 主区底部 padding 等叠加可能多出几像素：再校正一次，保证桌面不出现整页滚动条 */
+    var overflow = document.documentElement.scrollHeight - window.innerHeight;
+    if (overflow > 0) {
+      cols.style.height = Math.max(360, h - overflow - 2) + 'px';
+    }
+  }
+
+  function applySummaryFont(level) {
+    var pane = document.getElementById('summaryPane');
+    if (!pane) return;
+    pane.classList.remove('fs-s', 'fs-m', 'fs-l');
+    pane.classList.add('fs-' + level);
+    document.querySelectorAll('.mn-v7-font button').forEach(function (b) {
+      b.setAttribute('aria-pressed', b.getAttribute('data-font') === level ? 'true' : 'false');
+    });
+    try { localStorage.setItem('mn_detail_font', level); } catch (e) { /* 隐私模式忽略 */ }
+  }
+
+  function v7SummaryPlainText(data) {
+    var lines = ['AI 总结'];
+    var secs = summarySections(data);
+    secs.forEach(function (s, i) {
+      lines.push('');
+      lines.push((i + 1) + '. ' + s.title);
+      (s.plain || '').split('\n').forEach(function (line) { if (line.trim()) lines.push(line); });
+    });
+    return lines.join('\n');
+  }
+
+  function bindV7(data) {
+    var moreBtn = document.getElementById('moreBtn');
+    var moreMenu = document.getElementById('moreMenu');
+    if (moreBtn && moreMenu) {
+      moreBtn.addEventListener('click', function (e) {
+        e.stopPropagation();
+        moreMenu.hidden = !moreMenu.hidden;
+        moreBtn.setAttribute('aria-expanded', moreMenu.hidden ? 'false' : 'true');
+      });
+      moreMenu.querySelectorAll('button[data-sheet]').forEach(function (b) {
+        b.addEventListener('click', function () {
+          moreMenu.hidden = true;
+          moreBtn.setAttribute('aria-expanded', 'false');
+          openMoreSheet(b.getAttribute('data-sheet'));
+        });
+      });
+    }
+
+    document.querySelectorAll('.mn-v7-tab').forEach(function (tab) {
+      tab.addEventListener('click', function () { switchV7Tab(tab.getAttribute('data-v7tab')); });
+    });
+    var openOrigin = document.getElementById('openOriginTab');
+    if (openOrigin) {
+      openOrigin.addEventListener('click', function () {
+        switchV7Tab('origin');
+        if (window.matchMedia('(max-width: 1080px)').matches) {
+          var right = document.getElementById('v7Right');
+          if (right) right.scrollIntoView({ behavior: 'smooth', block: 'start' });
+        }
+      });
+    }
+
+    var toc = document.getElementById('summaryToc');
+    if (toc) {
+      toc.addEventListener('change', function () {
+        var pane = document.getElementById('summaryPane');
+        var el = toc.value ? document.getElementById(toc.value) : null;
+        if (pane && el) {
+          var top = el.getBoundingClientRect().top - pane.getBoundingClientRect().top + pane.scrollTop - 8;
+          pane.scrollTo({ top: Math.max(0, top), behavior: 'smooth' });
+        }
+        toc.value = '';
+      });
+    }
+
+    var fontLevel = 'm';
+    try {
+      var saved = localStorage.getItem('mn_detail_font');
+      if (saved === 's' || saved === 'l') fontLevel = saved;
+    } catch (e) { /* 忽略 */ }
+    document.querySelectorAll('.mn-v7-font button').forEach(function (b) {
+      b.addEventListener('click', function () { applySummaryFont(b.getAttribute('data-font')); });
+    });
+    applySummaryFont(fontLevel);
+
+    var editBtn = document.getElementById('v7EditBtn');
+    if (editBtn) editBtn.addEventListener('click', function () { startDetailRename(lastDetail || data); });
+
+    var copyBtn = document.getElementById('v7CopyBtn');
+    if (copyBtn) {
+      copyBtn.addEventListener('click', function () {
+        mnCopyText(v7SummaryPlainText(lastDetail || data), function () {
+          mnToast('已复制总结');
+        }, function () {
+          mnToast('复制失败，请手动选择文本');
+        });
+      });
+    }
+
+    var askBtn = document.getElementById('v7AskBtn');
+    if (askBtn) {
+      askBtn.addEventListener('click', function () {
+        mnToast('追问需要 Agent 接入，当前入口不可用（Agent 仍是原型）。');
+      });
+    }
+
+    var sceneBtn = document.getElementById('v7SceneBtn');
+    if (sceneBtn) sceneBtn.addEventListener('click', function () { openV7Modal('scene'); });
+    var sceneClose = document.getElementById('sceneDrawerClose');
+    if (sceneClose) sceneClose.addEventListener('click', function () { closeV7Modal('scene'); });
+    var moreClose = document.getElementById('moreSheetClose');
+    if (moreClose) moreClose.addEventListener('click', function () { closeV7Modal('more'); });
+    document.querySelectorAll('[data-v7close]').forEach(function (mask) {
+      mask.addEventListener('click', function () { closeV7Modal(mask.getAttribute('data-v7close')); });
+    });
+
+    var search = document.getElementById('sceneSearch');
+    if (search) {
+      search.addEventListener('input', function () {
+        var q = search.value.trim().toLowerCase();
+        document.querySelectorAll('#sceneChips .scene-chip').forEach(function (chip) {
+          var hit = !q || chip.textContent.toLowerCase().indexOf(q) >= 0;
+          chip.classList.toggle('hidden', !hit);
+        });
+      });
+    }
+    var mineTab = document.getElementById('sceneTabMine');
+    if (mineTab) {
+      mineTab.addEventListener('click', function () {
+        var msg = document.getElementById('sceneMineMsg');
+        if (msg) msg.hidden = false;
+      });
+    }
+
+    bindScenePicker(data);
+
+    fitV7();
+    if (!bindV7._global) {
+      bindV7._global = true;
+      document.addEventListener('click', function (e) {
+        var menu = document.getElementById('moreMenu');
+        var btn = document.getElementById('moreBtn');
+        if (menu && !menu.hidden && btn && !btn.parentNode.contains(e.target)) {
+          menu.hidden = true;
+          btn.setAttribute('aria-expanded', 'false');
+        }
+      });
+      document.addEventListener('keydown', function (e) {
+        if (e.key !== 'Escape') return;
+        var scene = document.getElementById('sceneDrawer');
+        var sheet = document.getElementById('moreSheet');
+        var menu = document.getElementById('moreMenu');
+        if (scene && !scene.hidden) { closeV7Modal('scene'); return; }
+        if (sheet && !sheet.hidden) { closeV7Modal('more'); return; }
+        if (menu && !menu.hidden) {
+          menu.hidden = true;
+          var btn = document.getElementById('moreBtn');
+          if (btn) btn.setAttribute('aria-expanded', 'false');
+        }
+      });
+      window.addEventListener('resize', fitV7);
+    }
+  }
+
   function render(data) {
     lastDetail = data;
     if (renameActive) return false; /* T4.43：改名编辑中轮询不重绘（finish 先清 renameActive 再 render） */
@@ -1480,31 +2417,13 @@ html[data-theme="app"] .tpl-pick select { max-width: 100%; }
         '<div class="section"><p class="error-text">转写失败。</p>' +
         '<p class="hint">请检查 ASR 服务是否正常后，可在<a href="tasks.html">任务列表</a>按"失败"筛选并批量重试。</p></div>';
     } else if (status === 'DONE') {
-      /* T4.41：按定稿稿骨架两栏（左：摘要+要点+播放器+逐字稿；右：待办/关键词/标签/模板/转写口径/分享/导出/删除）；
-         <1080 单栏（detail-grid 单列）
-         P3-C3：course/shortvideo 用 scene_output 专属区块替换 legacy 摘要/要点（无内容自动回退 legacy，
-         不因 scene_output 为 null 整页空白）；meeting/generic/旧任务布局不变。短视频不渲染待办/关键词，
-         四段之外不引入任何收藏判断（D-268）。 */
-      var sceneSections = sceneSectionsHtml(data);
-      var mainCol;
-      if (sceneSections) {
-        mainCol = sceneSections + quizHtml(data) + playerHtml(data) + evidenceHtml(data) + transcriptHtml(data);
-      } else {
-        mainCol = summaryHtml(data) + keypointsHtml(data) + quizHtml(data) + playerHtml(data) +
-          evidenceHtml(data) + transcriptHtml(data);
-      }
-      var sideCol = agentCandidatesHtml(data) +
-        (data.scene === 'shortvideo' ? '' : todosHtml(data) + keywordsHtml(data)) +
-        metaHtml(data) + scenePickerHtml(data) + restructureHtml(data) + factsHtml(data) +
-        shareHtml(data) + exportHtml(data) + deleteHtml(data);
-      body = '<div class="detail-grid mn-two-col">' +
-        '<div class="detail-col-main">' + mainCol + '</div>' +
-        '<div class="detail-col-side">' + sideCol + '</div>' +
-        '</div>';
+      /* P6 详情 v7：左（16:9 媒体 + 原文卡）/ 右（AI 总结 + 原文 tab），底部工具条横跨；
+         次要功能（导出/分享/标签/模板/自测题/模型费用/转写口径/删除）收进顶部「更多」。 */
+      body = v7BodyHtml(data);
     } else {
       body = '<p class="hint">未知状态：' + escapeHtml(status) + '</p>';
     }
-    card.innerHTML = head + modelCostHtml(data) + body;
+    card.innerHTML = head + body;
     if (status === 'PENDING' || status === 'RUNNING') {
       /* T4.112：数字晚一拍到位——本轮渲染用上一轮缓存，拉到新快照后就地刷新提示行（拿不到保持原文案） */
       fetchQueueInfo().then(function () {
@@ -1527,18 +2446,19 @@ html[data-theme="app"] .tpl-pick select { max-width: 100%; }
       bindSummaryGround(data);
       initMeta(data);
       bindRestructure(data);
-      bindScenePicker(data);
       bindQuiz(data);
       bindShare(data);
       bindCopyTranscript(data);
       bindEvidence(data);
       initPlayer(data);
+      bindV7(data);
     }
     return status === 'DONE' || status === 'DEAD';
   }
 
   /* ===== T4.15⑧：定位高亮——滚到对应句 + 黄 tint 短暂闪烁；只读，不改任何存储 ===== */
   function jumpToSentence(idx) {
+    switchV7Tab('origin'); /* v7：全文在右侧「原文」tab，先切过去再滚（隐藏元素滚不动） */
     var el = card.querySelector('.sent-target[data-sent="' + idx + '"]');
     if (!el) return;
     card.querySelectorAll('.sent-highlight').forEach(function (n) { n.classList.remove('sent-highlight'); });
@@ -1571,30 +2491,36 @@ html[data-theme="app"] .tpl-pick select { max-width: 100%; }
     return pad(m) + ':' + pad(s % 60);
   }
 
-  function playerHtml(data) {
+  /* ===== P6 v7：媒体区 =====
+   * 音频任务（segments 带 start/end）→ 深色面板 + 底部播放条（沿用 T4.38 全部控件与 id）；
+   * PASTE/旧任务/空音频（segments=null、[] 或只有 speaker/line）→ 不渲染媒体区；
+   * 视频任务只认详情真实返回的视频地址（当前接口没有该字段，因此不会伪造封面/播放器）。 */
+  function hasAudioTime(data) {
     var segs = data.segments;
-    if (!segs || !segs.length) return ''; /* null（旧任务/PASTE）与 []（空音频）都不渲染，卡面双降级 */
-    /* PASTE/旧任务派生段只有 speaker/line、没有 start/end，不能渲染播放器 */
-    var hasAudioTime = false;
+    if (!segs || !segs.length) return false;
     for (var i = 0; i < segs.length; i++) {
-      if (segs[i] && typeof segs[i].start === 'number' && typeof segs[i].end === 'number') {
-        hasAudioTime = true;
-        break;
-      }
+      if (segs[i] && typeof segs[i].start === 'number' && typeof segs[i].end === 'number') return true;
     }
-    if (!hasAudioTime) return '';
-    player.segs = segs;
-    speaker.map = data.speaker_map || null; /* T4.36：第 16 键（null=未标注/清除，不是 {}） */
-    /* T4.38：自绘播放器（替换原生 controls）。竖向音量 hover/点击弹出；倍速 0.75/1/1.25/1.5；
-       进度条可拖 + 缓冲 + hover 时间气泡；ARIA role=slider。图标全部内联 SVG，零 CDN。 */
+    return false;
+  }
+
+  function videoUrlOf(data) {
+    var keys = ['video_url', 'videoUrl', 'media_url'];
+    for (var i = 0; i < keys.length; i++) {
+      var v = data[keys[i]];
+      if (typeof v === 'string' && /^(https?:)?\/\//.test(v)) return v;
+      if (typeof v === 'string' && v.charAt(0) === '/') return v;
+    }
+    return '';
+  }
+
+  /* 自绘播放器控制条（T4.38）：播放/±10s/拖动进度/竖向音量/倍速，图标内联 SVG。 */
+  function playerChromeHtml() {
     var rates = [0.75, 1, 1.25, 1.5].map(function (r) {
       return '<button type="button" role="menuitemradio" aria-checked="' + (r === 1) +
         '" class="' + (r === 1 ? 'on' : '') + '" data-rate="' + r + '">' + r + '×</button>';
     }).join('');
-    return '<div class="section" id="playerCard"><h2>播放</h2>' +
-      '<p id="playerMsg" class="hint" hidden></p>' +
-      '<div id="playerBody" hidden>' +
-      '<div class="player" id="playerBar">' +
+    return '<div class="player" id="playerBar">' +
       '<div class="player-main">' +
       '<button type="button" class="pl-btn pl-play" id="plPlay" aria-label="播放">' + PL_ICON.play + '</button>' +
       '<button type="button" class="pl-btn btn-secondary" id="plBack" aria-label="后退 10 秒">' + PL_ICON.back + '</button>' +
@@ -1620,9 +2546,30 @@ html[data-theme="app"] .tpl-pick select { max-width: 100%; }
       '</div>' +
       '</div>' +
       '<audio id="taskAudio" preload="metadata"></audio>' +
-      '</div>' +
-      '<p class="hint">点任意句子跳到该句；播放时当前句自动高亮。音量条 hover/点击弹出（竖向拖动），倍速在右侧。点行尾「＋标注」给句子打说话人标签。</p>' +
-      '<p><button type="button" class="btn-secondary" id="speakerGroupBtn" hidden></button></p>' +
+      '</div>';
+  }
+
+  function playerMediaHtml(data) {
+    var video = videoUrlOf(data);
+    if (video) {
+      return '<div class="mn-v7-media mn-v7-video" id="playerCard">' +
+        '<video controls preload="metadata" src="' + escapeAttr(video) + '"></video></div>';
+    }
+    if (!hasAudioTime(data)) return '';
+    player.segs = data.segments;
+    speaker.map = data.speaker_map || null;
+    return '<div class="mn-v7-media" id="playerCard">' +
+      '<div class="mn-v7-media-center"><span>音频任务 · 无视频画面</span></div>' +
+      '<p id="playerMsg" class="hint mn-v7-player-msg" hidden></p>' +
+      '<div id="playerBody" class="mn-v7-player-body" hidden>' + playerChromeHtml() + '</div>' +
+      '</div>';
+  }
+
+  /* 逐句台账 + 说话人标注（保留 #segList / #speakerMenu 等全部 id 与事件） */
+  function playerSegListHtml() {
+    if (!player.segs) return '';
+    return '<div class="mn-v7-segwrap"><p class="hint" style="margin:0 0 8px">点任意句子跳到该句；播放时当前句自动高亮。点行尾「＋标注」给句子打说话人标签。</p>' +
+      '<p style="margin:0 0 8px"><button type="button" class="btn-secondary" id="speakerGroupBtn" hidden></button></p>' +
       '<div id="speakerMenu" class="speaker-menu" hidden>' +
       '<div class="speaker-menu-title" id="speakerMenuTitle"></div>' +
       '<div id="speakerMenuLabels" class="speaker-menu-labels"></div>' +
@@ -1632,9 +2579,107 @@ html[data-theme="app"] .tpl-pick select { max-width: 100%; }
       '<div class="speaker-menu-actions"><button type="button" class="btn-secondary" id="speakerClearBtn">清除本句</button>' +
       '<button type="button" class="btn-secondary" id="speakerCloseBtn">关闭</button></div>' +
       '<p id="speakerMsg" class="hint" hidden></p></div>' +
-      '<ol class="seg-list" id="segList"></ol></div></div>';
-      /* ↑ 最后两个 </div>：一个关 #playerBody，一个关 #playerCard section（T4.38 修复原版少一个闭合导致
-         后续 section 全嵌进播放卡的问题——两栏布局下右栏会被吞进左栏，必须闭合） */
+      '<ol class="seg-list" id="segList"></ol></div>';
+  }
+
+  /* ===== P6 v7：左侧原文卡 =====
+   * 有 speaker/speaker_map → 优先按发言人分组；否则按时间分块（每块取首段 start 显示 mm:ss）。
+   * 全部来自详情 segments；没有 segments 时退回转写句子，不编造时间/说话人。 */
+  function fmtClock(sec) {
+    var n = Number(sec);
+    if (!isFinite(n) || n < 0) return '';
+    var s = Math.floor(n);
+    var p = function (x) { return x < 10 ? '0' + x : String(x); };
+    return p(Math.floor(s / 60)) + ':' + p(s % 60);
+  }
+
+  function originSegments(data) {
+    var segs = Array.isArray(data.segments) ? data.segments : [];
+    var rows = [];
+    for (var i = 0; i < segs.length; i++) {
+      var seg = segs[i] || {};
+      var text = typeof seg.text === 'string' ? seg.text.trim() : '';
+      if (!text) continue;
+      rows.push({
+        text: text,
+        start: typeof seg.start === 'number' && isFinite(seg.start) ? seg.start : null,
+        speaker: evidenceSpeaker(data, seg, i)
+      });
+    }
+    return rows;
+  }
+
+  function originBlocks(data) {
+    var rows = originSegments(data);
+    var blocks = [];
+    if (!rows.length) {
+      var sents = mnSplitSentences(data.transcript_punctuated || data.transcript || '');
+      for (var i = 0; i < sents.length; i += 8) {
+        blocks.push({ time: '', speaker: '', text: sents.slice(i, i + 8).join(' ') });
+      }
+      return blocks;
+    }
+    var anySpeaker = false;
+    for (var s = 0; s < rows.length; s++) { if (rows[s].speaker) { anySpeaker = true; break; } }
+    if (anySpeaker) {
+      var order = [], groups = {}, seen = {};
+      rows.forEach(function (r) {
+        var label = r.speaker || '未标注';
+        if (!groups[label]) { groups[label] = []; order.push(label); seen[label] = false; }
+        groups[label].push(r);
+      });
+      order.forEach(function (label) {
+        var list = groups[label];
+        for (var j = 0; j < list.length; j += 10) {
+          var part = list.slice(j, j + 10);
+          blocks.push({
+            time: part[0].start !== null ? fmtClock(part[0].start) : '',
+            speaker: label,
+            text: part.map(function (r) { return r.text; }).join(' ')
+          });
+        }
+      });
+      return blocks;
+    }
+    /* 无说话人：按时间/顺序分块，每块 10 段，时间取块首段 */
+    for (var k = 0; k < rows.length; k += 10) {
+      var chunk = rows.slice(k, k + 10);
+      blocks.push({
+        time: chunk[0].start !== null ? fmtClock(chunk[0].start) : '',
+        speaker: '',
+        text: chunk.map(function (r) { return r.text; }).join(' ')
+      });
+    }
+    return blocks;
+  }
+
+  function originCardHtml(data) {
+    var blocks = originBlocks(data);
+    var sub = '';
+    if (Array.isArray(data.segments) && data.segments.length) {
+      var anySpeaker = false;
+      for (var i = 0; i < data.segments.length; i++) {
+        if (evidenceSpeaker(data, data.segments[i] || {}, i)) { anySpeaker = true; break; }
+      }
+      sub = anySpeaker ? ('按发言人分组 · ' + blocks.length + ' 段') : ('按时间分段 · ' + blocks.length + ' 段');
+    }
+    var body = blocks.length
+      ? blocks.map(function (b) {
+          return '<div class="mn-v7-block">' +
+            (b.time || b.speaker
+              ? '<div class="mn-v7-block-head">' +
+                (b.time ? '<span class="mn-v7-block-time">' + escapeHtml(b.time) + '</span>' : '') +
+                (b.speaker ? '<span class="mn-v7-block-speaker">' + escapeHtml(b.speaker) + '</span>' : '') +
+                '</div>'
+              : '') +
+            '<p>' + escapeHtml(b.text) + '</p></div>';
+        }).join('')
+      : '<p class="mn-v7-empty">这段音频未识别到语音内容，没有可展示的原文。</p>';
+    return '<div class="mn-v7-card mn-v7-origin" id="originCard">' +
+      '<div class="mn-v7-card-head"><b>原文</b>' +
+      (sub ? '<span class="mn-v7-card-sub">' + escapeHtml(sub) + '</span>' : '') +
+      '<button type="button" class="mn-v7-link" id="openOriginTab">查看原文 &gt;</button></div>' +
+      '<div class="mn-v7-origin-scroll">' + body + '</div></div>';
   }
 
   /** 单个句子行（顺序视图与分组视图共用）：seg-line（点→seek）+ seg-chip（点→说话人菜单）。 */
