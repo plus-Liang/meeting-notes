@@ -1,0 +1,339 @@
+package com.meetingnotes.web;
+
+import com.fasterxml.jackson.databind.JsonNode;
+import com.fasterxml.jackson.databind.ObjectMapper;
+import com.meetingnotes.common.ApiException;
+import com.meetingnotes.common.UserContext;
+import com.meetingnotes.quota.QuotaGuard;
+import jakarta.servlet.http.HttpServletRequest;
+import org.junit.jupiter.api.AfterEach;
+import org.junit.jupiter.api.BeforeEach;
+import org.junit.jupiter.api.Test;
+import org.junit.jupiter.api.extension.ExtendWith;
+import org.junit.jupiter.api.function.Executable;
+import org.mockito.Mock;
+import org.mockito.junit.jupiter.MockitoExtension;
+import org.springframework.http.ResponseEntity;
+import org.springframework.jdbc.core.JdbcTemplate;
+import org.springframework.jdbc.datasource.DriverManagerDataSource;
+
+import static org.junit.jupiter.api.Assertions.assertEquals;
+import static org.junit.jupiter.api.Assertions.assertNotNull;
+import static org.junit.jupiter.api.Assertions.assertNull;
+import static org.junit.jupiter.api.Assertions.assertThrows;
+import static org.junit.jupiter.api.Assertions.assertTrue;
+import static org.mockito.Mockito.verify;
+import static org.mockito.Mockito.verifyNoInteractions;
+import static org.mockito.Mockito.when;
+
+/**
+ * P6-C2（t3）：{@link AgentSessionController} 的**就近失败与装配**（契约 §2/§3.3/§5.1/§6.2/§6.4）。
+ *
+ * <p>真 H2（{@code MODE=PostgreSQL}）跑材料归属/状态 SQL，额度用 mock {@link QuotaGuard}
+ * （同源口径由 {@code QuotaGuardDbTest} 与 {@code QuotaControllerTest} 覆盖），{@link AgentProxyClient}
+ * 用 mock 以断言"A 在转发前就拦掉"。
+ *
+ * <p>覆盖：请求体白名单（含 {@code user_id} 必拒）、task_id/goal 校验、8KB 上限、
+ * 他人/已删/未完成材料、额度用尽（含 retry 重新预检）、202/200 语义、{@code no-store}、
+ * 429 AGENT_BUSY 的 {@code Retry-After}、会话 id 形状、GET 不受额度拦截。
+ */
+@ExtendWith(MockitoExtension.class)
+class AgentSessionControllerTest {
+
+    private static final String URL = "jdbc:h2:mem:agent_session;MODE=PostgreSQL;DB_CLOSE_DELAY=-1";
+    private static final long USER = 7L;
+    private static final long OTHER_USER = 8L;
+    private static final long DONE_TASK = 951L;
+    private static final long OTHER_TASK = 952L;
+    private static final long RUNNING_TASK = 953L;
+    private static final long DELETED_TASK = 954L;
+    private static final String SESSION = "6f1c6f1c6f1c6f1c6f1c6f1c6f1c6f1c";
+
+    private final ObjectMapper mapper = new ObjectMapper();
+
+    @Mock
+    private AgentProxyClient proxy;
+    @Mock
+    private QuotaGuard quotaGuard;
+    @Mock
+    private HttpServletRequest request;
+
+    private AgentSessionController controller;
+
+    @BeforeEach
+    void setUp() {
+        JdbcTemplate jdbc = new JdbcTemplate(new DriverManagerDataSource(URL));
+        jdbc.execute("DROP ALL OBJECTS");
+        jdbc.execute("""
+                CREATE TABLE task (
+                    id BIGINT PRIMARY KEY,
+                    user_id BIGINT NOT NULL,
+                    status VARCHAR(16) NOT NULL,
+                    deleted_at TIMESTAMP WITH TIME ZONE
+                )
+                """);
+        jdbc.update("INSERT INTO task (id, user_id, status, deleted_at) VALUES (?, ?, 'DONE', NULL)", DONE_TASK, USER);
+        jdbc.update("INSERT INTO task (id, user_id, status, deleted_at) VALUES (?, ?, 'DONE', NULL)",
+                OTHER_TASK, OTHER_USER);
+        jdbc.update("INSERT INTO task (id, user_id, status, deleted_at) VALUES (?, ?, 'RUNNING', NULL)",
+                RUNNING_TASK, USER);
+        jdbc.update("INSERT INTO task (id, user_id, status, deleted_at) VALUES (?, ?, 'DONE', CURRENT_TIMESTAMP)",
+                DELETED_TASK, USER);
+        UserContext.set(USER);
+        controller = new AgentSessionController(proxy, quotaGuard, jdbc);
+    }
+
+    @AfterEach
+    void tearDown() {
+        UserContext.clear();
+    }
+
+    /* ---------------- 夹具 ---------------- */
+
+    private JsonNode body(String json) {
+        try {
+            return mapper.readTree(json);
+        } catch (Exception e) {
+            throw new IllegalArgumentException(e);
+        }
+    }
+
+    private AgentSessionView session(String status, boolean reused) {
+        return AgentSessionView.from(body("{\"session_id\":\"" + SESSION + "\",\"status\":\"" + status
+                + "\",\"reused\":" + reused + ",\"attempt\":1,\"goal\":\"action_items\",\"task_id\":951}"));
+    }
+
+    private void quota(long used, Long limit, Long remaining) {
+        when(quotaGuard.status(USER)).thenReturn(new QuotaGuard.Status("free", null, null,
+                new QuotaGuard.AgentMeter(used, limit, remaining), null));
+    }
+
+    private ApiException rejected(int status, String code, Executable call) {
+        ApiException e = assertThrows(ApiException.class, call);
+        assertEquals(status, e.getStatus(), "HTTP 状态");
+        assertEquals(code, e.getCode(), "错误码");
+        return e;
+    }
+
+    /* ---------------- 输入白名单（§3.1 / §6.2） ---------------- */
+
+    @Test
+    void rejectsUserIdInBodyAndNeverReachesTaskLookupOrProxy() {
+        ApiException e = rejected(400, "INVALID_PARAM", () -> controller.create(
+                body("{\"task_id\":951,\"goal\":\"action_items\",\"user_id\":7}"), request));
+
+        assertEquals("请求参数不合法", e.getMessage());
+        verifyNoInteractions(proxy);
+    }
+
+    @Test
+    void rejectsAnyKeyOutsideWhitelist() {
+        rejected(400, "INVALID_PARAM", () -> controller.create(
+                body("{\"task_id\":951,\"goal\":\"action_items\",\"scene\":\"meeting\"}"), request));
+        verifyNoInteractions(proxy);
+    }
+
+    @Test
+    void rejectsUnsupportedGoalWithFrozenCopy() {
+        ApiException e = rejected(400, "UNSUPPORTED_GOAL", () -> controller.create(
+                body("{\"task_id\":951,\"goal\":\"chat\"}"), request));
+
+        assertEquals("暂时只支持三种：整理待办、本周回顾、复习计划", e.getMessage());
+        verifyNoInteractions(proxy);
+    }
+
+    @Test
+    void rejectsMissingOrNonNumericTaskId() {
+        rejected(400, "INVALID_PARAM", () -> controller.create(body("{\"goal\":\"action_items\"}"), request));
+        rejected(400, "INVALID_PARAM", () -> controller.create(
+                body("{\"task_id\":\"abc\",\"goal\":\"action_items\"}"), request));
+        rejected(400, "INVALID_PARAM", () -> controller.create(
+                body("{\"task_id\":0,\"goal\":\"action_items\"}"), request));
+        rejected(400, "INVALID_PARAM", () -> controller.create(null, request));
+        verifyNoInteractions(proxy);
+    }
+
+    @Test
+    void rejectsOversizedBodyDeclaredByContentLength() {
+        when(request.getContentLengthLong()).thenReturn(AgentSessionController.MAX_BODY_BYTES + 1);
+
+        rejected(400, "INVALID_PARAM", () -> controller.create(
+                body("{\"task_id\":951,\"goal\":\"action_items\"}"), request));
+        verifyNoInteractions(proxy);
+    }
+
+    /* ---------------- 材料归属 / 状态（§2 预检、§6.2 越权判据） ---------------- */
+
+    @Test
+    void rejectsTaskOfAnotherUserAsNotFound() {
+        ApiException e = rejected(404, "TASK_NOT_FOUND", () -> controller.create(
+                body("{\"task_id\":952,\"goal\":\"action_items\"}"), request));
+
+        assertEquals("材料不存在或无权访问", e.getMessage());
+        verifyNoInteractions(proxy);
+    }
+
+    @Test
+    void rejectsSoftDeletedTaskAsNotFound() {
+        rejected(404, "TASK_NOT_FOUND", () -> controller.create(
+                body("{\"task_id\":954,\"goal\":\"action_items\"}"), request));
+        verifyNoInteractions(proxy);
+    }
+
+    @Test
+    void rejectsTaskThatIsNotDone() {
+        ApiException e = rejected(409, "TASK_NOT_DONE", () -> controller.create(
+                body("{\"task_id\":953,\"goal\":\"action_items\"}"), request));
+
+        assertEquals("这条材料还没处理完，完成后再让 Agent 分析", e.getMessage());
+        verifyNoInteractions(proxy);
+    }
+
+    /* ---------------- 额度（§6.4：与 /api/v1/quota 同源） ---------------- */
+
+    @Test
+    void rejectsWhenMonthlyQuotaExhaustedWithFrozenCopy() {
+        quota(30L, 30L, 0L);
+
+        ApiException e = rejected(429, "AGENT_QUOTA_EXCEEDED", () -> controller.create(
+                body("{\"task_id\":951,\"goal\":\"action_items\"}"), request));
+
+        assertEquals("本月 Agent 额度已用完（任务 + 对话合计 30 次），下月 1 日重置", e.getMessage());
+        verifyNoInteractions(proxy);
+    }
+
+    @Test
+    void retryRechecksQuotaBeforeForwarding() {
+        quota(30L, 30L, 0L);
+
+        rejected(429, "AGENT_QUOTA_EXCEEDED", () -> controller.retry(SESSION));
+        verifyNoInteractions(proxy);
+    }
+
+    @Test
+    void unlimitedPlanPassesEvenWithZeroRemaining() {
+        quota(12L, null, null);
+        when(proxy.create(USER, DONE_TASK, "action_items")).thenReturn(session("queued", false));
+
+        ResponseEntity<?> response = controller.create(
+                body("{\"task_id\":951,\"goal\":\"action_items\"}"), request);
+
+        assertEquals(202, response.getStatusCode().value());
+        assertNull(((AgentSessionView) response.getBody()).quota().limit());
+    }
+
+    /* ---------------- 成功路径与状态码语义 ---------------- */
+
+    @Test
+    void createReturns202WithNoStoreAndRealtimeQuota() {
+        quota(3L, 30L, 27L);
+        when(proxy.create(USER, DONE_TASK, "action_items")).thenReturn(session("queued", false));
+
+        ResponseEntity<?> response = controller.create(
+                body("{\"task_id\":951,\"goal\":\"action_items\"}"), request);
+
+        assertEquals(202, response.getStatusCode().value());
+        assertEquals("no-store", response.getHeaders().getCacheControl());
+        AgentSessionView view = (AgentSessionView) response.getBody();
+        assertNotNull(view);
+        assertEquals(3L, view.quota().used());
+        assertEquals(30L, view.quota().limit());
+        assertEquals(27L, view.quota().remaining());
+        assertNull(view.message(), "进行中不显示失败文案");
+    }
+
+    @Test
+    void acceptsNumericStringTaskId() {
+        quota(0L, 30L, 30L);
+        when(proxy.create(USER, DONE_TASK, "weekly")).thenReturn(session("queued", false));
+
+        ResponseEntity<?> response = controller.create(
+                body("{\"task_id\":\"951\",\"goal\":\"weekly\"}"), request);
+
+        assertEquals(202, response.getStatusCode().value());
+        verify(proxy).create(USER, DONE_TASK, "weekly");
+    }
+
+    @Test
+    void reusedTerminalSessionReturns200() {
+        quota(3L, 30L, 27L);
+        when(proxy.create(USER, DONE_TASK, "action_items")).thenReturn(session("succeeded", true));
+
+        ResponseEntity<?> response = controller.create(
+                body("{\"task_id\":951,\"goal\":\"action_items\"}"), request);
+
+        assertEquals(200, response.getStatusCode().value());
+    }
+
+    @Test
+    void reusedRunningSessionStays202() {
+        quota(3L, 30L, 27L);
+        when(proxy.create(USER, DONE_TASK, "action_items")).thenReturn(session("running", true));
+
+        ResponseEntity<?> response = controller.create(
+                body("{\"task_id\":951,\"goal\":\"action_items\"}"), request);
+
+        assertEquals(202, response.getStatusCode().value());
+    }
+
+    @Test
+    void busyIsForwardedWithRetryAfterHeader() {
+        quota(3L, 30L, 27L);
+        when(proxy.create(USER, DONE_TASK, "action_items"))
+                .thenThrow(new AgentProxyClient.BusyException(3));
+
+        ResponseEntity<?> response = controller.create(
+                body("{\"task_id\":951,\"goal\":\"action_items\"}"), request);
+
+        assertEquals(429, response.getStatusCode().value());
+        assertEquals("3", response.getHeaders().getFirst("Retry-After"));
+        ErrorResponse error = (ErrorResponse) response.getBody();
+        assertNotNull(error);
+        assertEquals("AGENT_BUSY", error.code());
+        assertEquals("Agent 正在处理另一条请求，请约 3 秒后重试", error.message());
+    }
+
+    /* ---------------- GET / retry ---------------- */
+
+    @Test
+    void getRejectsMalformedSessionIdWithoutForwarding() {
+        rejected(404, "SESSION_NOT_FOUND", () -> controller.get("not-a-session"));
+        verifyNoInteractions(proxy);
+    }
+
+    @Test
+    void getReturns200AndIsNotBlockedByExhaustedQuota() {
+        quota(30L, 30L, 0L);
+        when(proxy.get(USER, SESSION)).thenReturn(session("succeeded", false));
+
+        ResponseEntity<?> response = controller.get(SESSION);
+
+        assertEquals(200, response.getStatusCode().value());
+        assertEquals("no-store", response.getHeaders().getCacheControl());
+        assertEquals(0L, ((AgentSessionView) response.getBody()).quota().remaining());
+    }
+
+    @Test
+    void retryReturns202WithAttemptFromB() {
+        quota(4L, 30L, 26L);
+        when(proxy.retry(USER, SESSION)).thenReturn(session("queued", false));
+
+        ResponseEntity<?> response = controller.retry(SESSION);
+
+        assertEquals(202, response.getStatusCode().value());
+        assertEquals("no-store", response.getHeaders().getCacheControl());
+        verify(proxy).retry(USER, SESSION);
+    }
+
+    @Test
+    void proxyRejectionPropagatesToUnifiedHandler() {
+        quota(3L, 30L, 27L);
+        when(proxy.create(USER, DONE_TASK, "action_items"))
+                .thenThrow(new ApiException(503, "AGENT_UNAVAILABLE", "Agent 服务未启动或暂不可用"));
+
+        ApiException e = rejected(503, "AGENT_UNAVAILABLE", () -> controller.create(
+                body("{\"task_id\":951,\"goal\":\"action_items\"}"), request));
+
+        assertTrue(e.getMessage().contains("Agent 服务"));
+    }
+}

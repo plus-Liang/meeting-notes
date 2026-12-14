@@ -285,6 +285,15 @@ app:
     internal:
       token: ${AGENT_INTERNAL_TOKEN:}
       allowed-cidrs: ${AGENT_ALLOWED_CIDRS:10.0.0.0/8,172.16.0.0/12,127.0.0.1}
+    # P6-C2：Agent 页的公开面 /api/v1/agent/sessions 由 A 进程内转发到 B（insight-agent，内网 compose 服务名）。
+    # 浏览器只认 A：B 仍只绑 127.0.0.1，A 用服务间令牌（同一个 X-Agent-Token）转发，并把响应按白名单重建。
+    # token 留空 = 整个代理面 503 AGENT_UNAVAILABLE（不 half-work）；缺省回退 AGENT_INTERNAL_TOKEN（同一个值）。
+    # 超时只覆盖「受理/读取」一跳（2s/10s）：会话执行是异步的，A 只等 B 的 202，不等 120s 会话跑完。
+    proxy:
+      base-url: ${AGENT_PROXY_BASE_URL:http://agent:8090}
+      token: ${AGENT_PROXY_TOKEN:${AGENT_INTERNAL_TOKEN:}}
+      connect-timeout-ms: ${AGENT_PROXY_CONNECT_TIMEOUT_MS:2000}
+      read-timeout-ms: ${AGENT_PROXY_READ_TIMEOUT_MS:10000}
 
   # T4.93：首启安装码（.env 的 SETUP_CODE）。空=禁止认领，只能由向导配合 .env 使用；
   # 向导创建管理员成功后 /setup 整面 404，该码不再被消费。
