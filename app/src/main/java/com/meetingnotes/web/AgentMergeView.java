@@ -5,6 +5,7 @@ import com.meetingnotes.common.ApiException;
 
 import java.util.ArrayList;
 import java.util.List;
+import java.util.Set;
 
 /**
  * P1a：A 侧「两条回答合并」结果的**白名单视图**。
@@ -26,7 +27,9 @@ public record AgentMergeView(
     /** 合并后的行动项：{@code conflict=true} 表示同一事项在两条回答里负责人/时间不同。 */
     public record ActionItem(String id, String who, String what, String when,
                              Integer sourceTurn, String sourceTaskId, Double confidence,
-                             Boolean conflict) {
+                             String evidence, String timePosition, String ownerStatus,
+                             String priority, String dependency, String risk,
+                             String confirmation, Boolean conflict) {
     }
 
     /** 来源：材料 id + 可选段号 + 可选引用（与单条会话同口径）。 */
@@ -38,6 +41,12 @@ public record AgentMergeView(
     }
 
     private static final int MAX_ACTION_ITEMS = 200;
+    private static final Set<String> OWNER_STATUSES =
+            Set.of("explicit", "unconfirmed", "ai_suggested");
+    private static final Set<String> PRIORITIES = Set.of("high", "medium", "low");
+    private static final String CONFIRMATION_PENDING = "pending";
+    private static final int MAX_EVIDENCE_CHARS = 200;
+    private static final int MAX_TEXT_FIELD_CHARS = 200;
 
     public static AgentMergeView from(JsonNode node) {
         if (node == null || !node.isObject()) {
@@ -73,6 +82,13 @@ public record AgentMergeView(
                     intOrNull(raw, "source_turn"),
                     text(raw, "source_task_id"),
                     doubleOrNull(raw, "confidence"),
+                    clipped(text(raw, "evidence"), MAX_EVIDENCE_CHARS),
+                    clipped(text(raw, "time_position"), MAX_TEXT_FIELD_CHARS),
+                    enumOrNull(raw, "owner_status", OWNER_STATUSES),
+                    enumOrNull(raw, "priority", PRIORITIES),
+                    clipped(text(raw, "dependency"), MAX_TEXT_FIELD_CHARS),
+                    clipped(text(raw, "risk"), MAX_TEXT_FIELD_CHARS),
+                    CONFIRMATION_PENDING,
                     boolOrNull(raw, "conflict")));
         }
         return List.copyOf(items);
@@ -146,6 +162,15 @@ public record AgentMergeView(
     private static String text(JsonNode node, String field) {
         JsonNode value = node.get(field);
         return value != null && value.isTextual() ? value.asText() : null;
+    }
+
+    private static String clipped(String value, int limit) {
+        return value != null && value.length() > limit ? value.substring(0, limit) : value;
+    }
+
+    private static String enumOrNull(JsonNode node, String field, Set<String> allowed) {
+        String value = text(node, field);
+        return value != null && allowed.contains(value) ? value : null;
     }
 
     private static Integer intOrNull(JsonNode node, String field) {

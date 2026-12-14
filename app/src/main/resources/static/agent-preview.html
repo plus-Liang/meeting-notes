@@ -106,6 +106,13 @@
   .cand .meta{font-size:10px;color:var(--muted);margin-top:3px}
   .cand .src{font-size:9.5px;color:var(--amber);margin-top:3px}
   .cand .src a{color:var(--amber);text-decoration:underline;text-underline-offset:2px}
+  .cand-main{flex:1;min-width:0}
+  .meta-row{display:flex;flex-wrap:wrap;align-items:center;gap:4px 8px;margin-top:4px;font-size:10px;color:var(--muted);line-height:1.6;overflow-wrap:anywhere}
+  .pill{display:inline-flex;align-items:center;border-radius:99px;padding:1px 6px;font-size:9px;line-height:1.5;border:1px solid var(--line);background:var(--surface-2);color:var(--ink-2);white-space:nowrap}
+  .pill.pending{background:#f3eee4;border-color:#e2d8c6;color:#7a6c56}
+  .pill.ai{background:var(--amber-soft);border-color:#e6cfb4;color:#8f5a16}
+  .field-line{font-size:10.5px;line-height:1.55;color:var(--ink-2);margin-top:3px;overflow-wrap:anywhere;word-break:break-word}
+  .field-line.evidence{color:var(--ink-2)}
   .reply-actions{display:flex;gap:7px;margin-top:10px;flex-wrap:wrap}
   .mini{height:30px;font-size:11px;padding:0 10px;border-radius:8px}
   .mini.primary{background:var(--primary);border-color:var(--primary);color:#fff}
@@ -1024,10 +1031,48 @@
 
   function renderItem(item) {
     var what = item && typeof item.what === 'string' && item.what.trim() ? item.what : '—';
-    var when = item && typeof item.when === 'string' && item.when.trim() ? item.when.trim() : '';
-    var html = '<div class="cand"><div><div class="what">' + esc(what) + '</div>';
-    if (when) html += '<div class="meta">时间：' + esc(when) + '</div>';
+    var html = '<div class="cand"><div class="cand-main"><div class="what">' + esc(what) + '</div>';
+    html += actionFieldHtml(item, '');
     html += '<div class="src">' + sourceText(item) + '</div></div></div>';
+    return html;
+  }
+
+  /* P1b：行动项可验证字段。null 不渲染标签；confirmation 恒显示「待确认」，
+     即使后端误传 confirmed 也不显示「已确认」。 */
+  var PRIORITY_LABELS = { high: '高', medium: '中', low: '低' };
+
+  function cleanText(value) {
+    return typeof value === 'string' ? value.trim() : '';
+  }
+
+  function actionFieldHtml(item, sourceHtml) {
+    var who = cleanText(item && item.who);
+    var ownerStatus = item && typeof item.owner_status === 'string' ? item.owner_status : '';
+    var when = cleanText(item && item.when);
+    var evidence = cleanText(item && item.evidence);
+    var position = cleanText(item && item.time_position);
+    var priority = item && typeof item.priority === 'string' ? item.priority : '';
+    var dependency = cleanText(item && item.dependency);
+    var risk = cleanText(item && item.risk);
+
+    var html = '<div class="meta-row"><span class="pill pending">待确认</span>';
+    if (ownerStatus === 'ai_suggested' && who) {
+      html += '<span class="pill ai">AI 建议</span><span>负责人：' + esc(who) + '</span>';
+    } else if (!who || ownerStatus === 'unconfirmed') {
+      html += '<span>负责人：待确认</span>';
+    } else {
+      html += '<span>负责人：' + esc(who) + '</span>';
+    }
+    if (when) html += '<span>截止：' + esc(when) + '</span>';
+    if (sourceHtml) html += '<span>' + sourceHtml + '</span>';
+    html += '</div>';
+    if (evidence) html += '<div class="field-line evidence">证据：' + esc(evidence) + '</div>';
+    if (position) html += '<div class="field-line">位置：' + esc(position) + '</div>';
+    var extras = [];
+    if (PRIORITY_LABELS[priority]) extras.push('优先级：' + PRIORITY_LABELS[priority]);
+    if (dependency) extras.push('依赖：' + esc(dependency));
+    if (risk) extras.push('风险：' + esc(risk));
+    if (extras.length) html += '<div class="field-line">' + extras.join(' · ') + '</div>';
     return html;
   }
 
@@ -1524,13 +1569,10 @@
       items.forEach(function (item) {
         if (!item || typeof item.what !== 'string' || !item.what.trim()) return;
         var conflict = item.conflict === true;
-        var who = typeof item.who === 'string' && item.who.trim() ? item.who.trim() : '待确认';
-        var when = typeof item.when === 'string' && item.when.trim() ? item.when.trim() : '未写时间';
         html += '<div class="merge-item' + (conflict ? ' conflict' : '') + '">' +
           '<div class="merge-what">' + esc(item.what.trim()) +
           (conflict ? '<span class="merge-badge">冲突</span>' : '') + '</div>' +
-          '<div class="merge-meta"><span>负责人：' + esc(who) + '</span>' +
-          '<span>时间：' + esc(when) + '</span><span>' + mergeItemSource(item) + '</span></div></div>';
+          '<div class="merge-fields">' + actionFieldHtml(item, mergeItemSource(item)) + '</div></div>';
       });
       html += '</div>';
     }
