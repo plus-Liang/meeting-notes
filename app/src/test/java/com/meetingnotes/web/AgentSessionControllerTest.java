@@ -18,6 +18,8 @@ import org.springframework.http.ResponseEntity;
 import org.springframework.jdbc.core.JdbcTemplate;
 import org.springframework.jdbc.datasource.DriverManagerDataSource;
 
+import java.util.List;
+
 import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.junit.jupiter.api.Assertions.assertNotNull;
 import static org.junit.jupiter.api.Assertions.assertNull;
@@ -25,6 +27,7 @@ import static org.junit.jupiter.api.Assertions.assertThrows;
 import static org.junit.jupiter.api.Assertions.assertTrue;
 import static org.mockito.Mockito.verify;
 import static org.mockito.Mockito.verifyNoInteractions;
+import static org.mockito.Mockito.verifyNoMoreInteractions;
 import static org.mockito.Mockito.when;
 
 /**
@@ -359,5 +362,125 @@ class AgentSessionControllerTest {
                 body("{\"task_id\":951,\"goal\":\"action_items\"}"), request));
 
         assertTrue(e.getMessage().contains("Agent 服务"));
+    }
+
+    /* ---------------- P0 多选：material_ids + question（1..5 条 DONE 材料） ---------------- */
+
+    private static final String QUESTION = "这两条材料的共同点和差异？";
+    private static final long SECOND_DONE_TASK = 955L;
+
+    /** 多选成功路径：202 + no-store + 实时额度；代理收到规范化后的 id 列表与问题。 */
+    @Test
+    void multiCreateForwardsMaterialIdsAndQuestionWithGoalAsk() {
+        jdbc.update("INSERT INTO task (id, user_id, status, deleted_at) VALUES (?, ?, 'DONE', NULL)",
+                SECOND_DONE_TASK, USER);
+        quota(3L, 30L, 27L);
+        when(proxy.createMulti(USER, List.of(DONE_TASK, SECOND_DONE_TASK), QUESTION))
+                .thenReturn(session("queued", false));
+
+        ResponseEntity<?> response = controller.create(body("{\"material_ids\":[951,955],"
+                + "\"question\":\"" + QUESTION + "\",\"goal\":\"ask\"}"), request);
+
+        assertEquals(202, response.getStatusCode().value());
+        assertEquals("no-store", response.getHeaders().getCacheControl());
+        AgentSessionView view = (AgentSessionView) response.getBody();
+        assertNotNull(view);
+        assertEquals(27L, view.quota().remaining());
+        verify(proxy).createMulti(USER, List.of(DONE_TASK, SECOND_DONE_TASK), QUESTION);
+        verifyNoMoreInteractions(proxy);
+    }
+
+    /** goal 可省略（多选固定 ask）；数值字符串 id 与整数 id 等价。 */
+    @Test
+    void multiCreateAcceptsNumericStringIdsAndDefaultGoal() {
+        quota(0L, 30L, 30L);
+        when(proxy.createMulti(USER, List.of(DONE_TASK), QUESTION)).thenReturn(session("queued", false));
+
+        ResponseEntity<?> response = controller.create(
+                body("{\"material_ids\":[\"951\"],\"question\":\"" + QUESTION + "\"}"), request);
+
+        assertEquals(202, response.getStatusCode().value());
+        verify(proxy).createMulti(USER, List.of(DONE_TASK), QUESTION);
+    }
+
+    @Test
+    void multiCreateRejectsMoreThanFiveDuplicatesOrEmptyList() {
+        StringBuilder six = new StringBuilder("[951,952,953,954,955,956]");
+        rejected(400, "INVALID_PARAM", () -> controller.create(
+                body("{\"material_ids\":" + six + ",\"question\":\"" + QUESTION + "\"}"), request));
+        rejected(400, "INVALID_PARAM", () -> controller.create(
+                body("{\"material_ids\":[951,951],\"question\":\"" + QUESTION + "\"}"), request));
+        rejected(400, "INVALID_PARAM", () -> controller.create(
+                body("{\"material_ids\":[],\"question\":\"" + QUESTION + "\"}"), request));
+        rejected(400, "INVALID_PARAM", () -> controller.create(
+                body("{\"material_ids\":[951,0],\"question\":\"" + QUESTION + "\"}"), request));
+        verifyNoInteractions(proxy);
+    }
+
+    @Test
+    void multiCreateRejectsMixedShapeAndWrongGoalAndBadQuestion() {
+        rejected(400, "INVALID_PARAM", () -> controller.create(
+                body("{\"task_id\":951,\"material_ids\":[951],\"question\":\"" + QUESTION + "\"}"), request));
+        rejected(400, "INVALID_PARAM", () -> controller.create(
+                body("{\"material_ids\":[951],\"question\":\"" + QUESTION + "\",\"goal\":\"weekly\"}"), request));
+        rejected(400, "INVALID_PARAM", () -> controller.create(
+                body("{\"material_ids\":[951]}"), request));
+        rejected(400, "INVALID_PARAM", () -> controller.create(
+                body("{\"material_ids\":[951],\"question\":\"   \"}"), request));
+        rejected(400, "INVALID_PARAM", () -> controller.create(
+                body("{\"material_ids\":[951],\"question\":\"" + "问".repeat(501) + "\"}"), request));
+        verifyNoInteractions(proxy);
+    }
+
+    @Test
+    void singleModeStillRejectsQuestionKey() {
+        rejected(400, "INVALID_PARAM", () -> controller.create(
+                body("{\"task_id\":951,\"goal\":\"action_items\",\"question\":\"为什么\"}"), request));
+        verifyNoInteractions(proxy);
+    }
+
+    @Test
+    void multiCreateRejectsForeignOrDeletedMaterialAsNotFound() {
+        rejected(404, "TASK_NOT_FOUND", () -> controller.create(
+                body("{\"material_ids\":[951,952],\"question\":\"" + QUESTION + "\"}"), request));
+        rejected(404, "TASK_NOT_FOUND", () -> controller.create(
+                body("{\"material_ids\":[951,954],\"question\":\"" + QUESTION + "\"}"), request));
+        rejected(404, "TASK_NOT_FOUND", () -> controller.create(
+                body("{\"material_ids\":[951,9999],\"question\":\"" + QUESTION + "\"}"), request));
+        verifyNoInteractions(proxy);
+    }
+
+    @Test
+    void multiCreateRejectsWhenAnyMaterialIsNotDone() {
+        ApiException e = rejected(409, "TASK_NOT_DONE", () -> controller.create(
+                body("{\"material_ids\":[951,953],\"question\":\"" + QUESTION + "\"}"), request));
+
+        assertEquals("这条材料还没处理完，完成后再让 Agent 分析", e.getMessage());
+        verifyNoInteractions(proxy);
+    }
+
+    @Test
+    void multiCreateChecksQuotaAfterOwnership() {
+        quota(30L, 30L, 0L);
+        rejected(429, "AGENT_QUOTA_EXCEEDED", () -> controller.create(
+                body("{\"material_ids\":[951],\"question\":\"" + QUESTION + "\"}"), request));
+        // 越权优先于额度：他人的材料仍报 404，不泄露额度状态
+        rejected(404, "TASK_NOT_FOUND", () -> controller.create(
+                body("{\"material_ids\":[952],\"question\":\"" + QUESTION + "\"}"), request));
+        verifyNoInteractions(proxy);
+    }
+
+    @Test
+    void multiCreateBusyIsForwardedWithRetryAfter() {
+        quota(3L, 30L, 27L);
+        when(proxy.createMulti(USER, List.of(DONE_TASK), QUESTION))
+                .thenThrow(new AgentProxyClient.BusyException(4));
+
+        ResponseEntity<?> response = controller.create(
+                body("{\"material_ids\":[951],\"question\":\"" + QUESTION + "\"}"), request);
+
+        assertEquals(429, response.getStatusCode().value());
+        assertEquals("4", response.getHeaders().getFirst("Retry-After"));
+        assertEquals("AGENT_BUSY", ((ErrorResponse) response.getBody()).code());
     }
 }

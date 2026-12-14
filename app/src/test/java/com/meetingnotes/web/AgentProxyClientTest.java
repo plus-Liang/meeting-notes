@@ -83,6 +83,32 @@ class AgentProxyClientTest {
 
     /* ---------------- 三个端点：方法/路径/请求体 ---------------- */
 
+    /** P0 多选：请求体只有 material_ids/question/goal=ask，身份仍来自调用参数。 */
+    @Test
+    void createMultiForwardsMaterialIdsQuestionAndAskGoal() {
+        respondWith(202, """
+                {"session_id":"%s","status":"queued","goal":"ask","task_id":null,"attempt":1,
+                 "reused":false,"source_task_ids":[951,952]}
+                """.formatted(SESSION));
+
+        AgentSessionView view = client.createMulti(USER, List.of(951L, 952L), "共同点和差异？");
+
+        assertEquals("ask", view.goal());
+        assertEquals(1, calls.size());
+        Call call = calls.get(0);
+        assertEquals(HttpMethod.POST, call.method());
+        assertEquals("/api/v1/sessions", call.path());
+        assertEquals(USER, call.userId());
+        JsonNode body = call.body();
+        assertEquals(USER, body.get("user_id").asLong());
+        assertEquals("ask", body.get("goal").asText());
+        assertEquals("共同点和差异？", body.get("question").asText());
+        assertEquals(2, body.get("material_ids").size());
+        assertEquals(951L, body.get("material_ids").get(0).asLong());
+        assertEquals(952L, body.get("material_ids").get(1).asLong());
+        assertTrue(body.get("task_id") == null, "多选不带 task_id");
+    }
+
     @Test
     void createForwardsIdentityFromCallerNotFromBody() {
         respondWith(202, """

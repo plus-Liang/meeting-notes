@@ -44,8 +44,18 @@ public record AgentSessionView(
         String message,
         Quota quota) {
 
-    /** 产物：只保留契约 §4.1 声明的三键，其它（含模型自评之外的调试字段）一律丢弃。 */
-    public record Artifact(String summary, List<ActionItem> actionItems, List<String> notes) {
+    /** 产物：只保留契约 §4.1 声明的三键 + P0 多选的 ``sources``，其它一律丢弃。 */
+    public record Artifact(String summary, List<ActionItem> actionItems, List<String> notes,
+                           List<Source> sources) {
+    }
+
+    /**
+     * P0 多选：一条来源（材料 id + 段号 + 可选引用）。
+     *
+     * <p>{@code turn} 是该材料片段的下标（1 起，"第 N 段"）；{@code null} 表示结论来自该材料的
+     * 摘要/要点/待办而不是某个具体片段——页面只显示「材料 #N」，**不编段号**。
+     */
+    public record Source(Long taskId, Integer turn, String quote) {
     }
 
     /** 单条行动项：{@code confidence} 可透传（页面不渲染，§4.3）。 */
@@ -150,7 +160,44 @@ public record AgentSessionView(
                 }
             }
         }
-        return new Artifact(text(raw, "summary"), List.copyOf(items), List.copyOf(notes));
+        return new Artifact(text(raw, "summary"), List.copyOf(items), List.copyOf(notes), sources(raw));
+    }
+
+    /**
+     * P0 多选来源：只收 {@code {task_id>0, turn>0|null, quote<=200}}，其余键丢弃、重复项去重。
+     *
+     * <p>单材料三 goal 的产物没有 ``sources`` 键 → 返回空数组（响应只多一个空数组，行为不变）；
+     * 模型编一个不存在的材料 id 在这里拦不住（A 不知道本次选中集合），但 B 侧已在产物与响应
+     * 两道闸按选中集合过滤过，A 只做结构白名单。
+     */
+    private static List<Source> sources(JsonNode artifact) {
+        JsonNode array = artifact.get("sources");
+        if (array == null || !array.isArray()) {
+            return List.of();
+        }
+        List<Source> sources = new ArrayList<>();
+        for (JsonNode item : array) {
+            if (item == null || !item.isObject()) {
+                continue;
+            }
+            Long taskId = longOrNumericString(item, "task_id");
+            if (taskId == null || taskId <= 0) {
+                continue;
+            }
+            Integer rawTurn = intOrNull(item, "turn");
+            final Integer turn = rawTurn == null || rawTurn <= 0 ? null : rawTurn;
+            String quote = text(item, "quote");
+            if (quote != null && quote.length() > 200) {
+                quote = quote.substring(0, 200);
+            }
+            boolean duplicated = sources.stream().anyMatch(
+                    existing -> existing.taskId().equals(taskId)
+                            && java.util.Objects.equals(existing.turn(), turn));
+            if (!duplicated && sources.size() < 12) {
+                sources.add(new Source(taskId, turn, quote));
+            }
+        }
+        return List.copyOf(sources);
     }
 
     /** B 的 {@code source_task_ids}（派生值）：只收整型/纯数字字符串，去重保序，缺省空数组。 */
@@ -201,6 +248,19 @@ public record AgentSessionView(
     private static Long longOrNull(JsonNode node, String field) {
         JsonNode value = node.get(field);
         return value != null && value.isIntegralNumber() && value.canConvertToLong() ? value.asLong() : null;
+    }
+
+    /** 兼容 B 侧把 id 序列化成字符串（{@code "952"}）的情况；其它类型按缺失。 */
+    private static Long longOrNumericString(JsonNode node, String field) {
+        Long value = longOrNull(node, field);
+        if (value != null) {
+            return value;
+        }
+        JsonNode raw = node.get(field);
+        if (raw != null && raw.isTextual() && raw.asText().trim().matches("\\d{1,18}")) {
+            return Long.parseLong(raw.asText().trim());
+        }
+        return null;
     }
 
     private static Double doubleOrNull(JsonNode node, String field) {

@@ -172,6 +172,71 @@
   .fail-msg{font-size:12.5px;color:#8f3a22;line-height:1.7}
   .fail-code{font-family:var(--mono);font-size:9.5px;color:var(--muted);margin-top:4px}
 
+  /* P0 多选笔记 → 自由提问（只新增，单材料 + 3 goal 的样式与行为不变） */
+  .ctx-add{border:1px solid var(--line);background:var(--surface);cursor:pointer;color:var(--ink-2);font-family:inherit;font-size:10px;padding:4px 9px}
+  .ctx-add:hover{border-color:#d3c8b6}
+  .ctx-add b{margin-right:2px}
+  .picked-wrap{display:flex;flex-wrap:wrap;align-items:center;gap:6px;margin:-1px 0 8px}
+  .picked-chips{display:flex;flex-wrap:wrap;gap:6px;min-width:0}
+  .picked-chip{display:inline-flex;align-items:center;gap:6px;max-width:100%;background:var(--primary-soft);border:1px solid #e2c7b8;color:#7f3a24;border-radius:99px;padding:3px 7px 3px 9px;font-size:10.5px;line-height:1.4}
+  .picked-chip .picked-name{max-width:170px;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+  .picked-chip button{border:0;background:transparent;color:#8f5a16;cursor:pointer;font-size:12px;line-height:1;padding:0 2px}
+  .picked-chip button:hover{color:var(--primary-2)}
+  .picked-note{font-size:10px;color:#9a9080}
+  .modal{position:fixed;inset:0;z-index:60;display:flex;align-items:center;justify-content:center;padding:22px}
+  .modal[hidden]{display:none!important}
+  .modal-backdrop{position:absolute;inset:0;background:rgba(29,27,24,.38);backdrop-filter:blur(2px)}
+  .modal-dialog{position:relative;width:min(660px,100%);max-height:min(680px,86vh);display:flex;flex-direction:column;background:var(--surface);border:1px solid var(--line);border-radius:18px;box-shadow:var(--shadow);overflow:hidden}
+  .modal-head{display:flex;align-items:center;gap:10px;padding:15px 18px;border-bottom:1px solid var(--line-soft);flex:0 0 auto}
+  .modal-title{font-family:var(--serif);font-size:16px;font-weight:700;letter-spacing:.3px}
+  .modal-sub{font-size:10.5px;color:var(--muted);margin-left:2px}
+  .modal-close{margin-left:auto;width:30px;height:30px;border:1px solid var(--line);border-radius:9px;background:transparent;color:var(--ink-2);cursor:pointer;display:grid;place-items:center;flex:0 0 30px}
+  .modal-close:hover{background:var(--surface-2)}
+  .modal-close svg{width:13px;height:13px}
+  .modal-tools{padding:11px 18px;display:flex;flex-direction:column;gap:9px;border-bottom:1px solid var(--line-soft);flex:0 0 auto}
+  .picker-search{width:100%;height:34px;border:1px solid var(--line);border-radius:9px;background:var(--surface-2);padding:0 11px;font-family:inherit;font-size:12px;color:var(--ink);outline:none}
+  .picker-search:focus{border-color:#cdbba3;background:var(--surface)}
+  .type-tabs{display:flex;gap:6px;flex-wrap:wrap}
+  .type-tab{border:1px solid var(--line-soft);background:transparent;color:var(--muted);border-radius:99px;padding:4px 10px;font-family:inherit;font-size:10.5px;cursor:pointer}
+  .type-tab:hover{border-color:var(--line);color:var(--ink-2)}
+  .type-tab.on{background:var(--primary-soft);border-color:#e2c7b8;color:var(--primary-2);font-weight:600}
+  .modal-list{flex:1;min-height:120px;overflow:auto;padding:6px 10px;-webkit-overflow-scrolling:touch}
+  .pick-row{display:flex;gap:10px;align-items:flex-start;padding:10px 9px;border-radius:11px;cursor:pointer;border:1px solid transparent}
+  .pick-row:hover{background:var(--surface-2)}
+  .pick-row.on{background:var(--primary-soft);border-color:#e8d3c5}
+  .pick-check{width:17px;height:17px;border:1.5px solid #c9bfae;border-radius:5px;flex:0 0 17px;margin-top:2px;display:grid;place-items:center;background:var(--surface);color:#fff;font-size:10px;line-height:1}
+  .pick-row.on .pick-check{background:var(--primary);border-color:var(--primary)}
+  .pick-body{display:block;min-width:0;flex:1}
+  .pick-title{display:block;font-size:12.5px;font-weight:600;color:var(--ink);overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+  .pick-summary{font-size:11px;line-height:1.55;color:var(--muted);margin-top:3px;display:-webkit-box;-webkit-line-clamp:2;-webkit-box-orient:vertical;overflow:hidden}
+  .pick-meta{font-size:9.5px;color:#9a9080;margin-top:4px;display:flex;gap:8px;flex-wrap:wrap}
+  .pick-type{font-size:9px;color:var(--amber);background:var(--amber-soft);border-radius:4px;padding:1px 5px}
+  .picker-empty{padding:22px 12px;text-align:center;font-size:11.5px;color:var(--muted);line-height:1.7}
+  .modal-error{font-size:11px;color:#9b3b23;padding:0 18px 8px;flex:0 0 auto}
+  .modal-foot{display:flex;align-items:center;gap:10px;padding:11px 18px;border-top:1px solid var(--line-soft);background:var(--surface-2);flex:0 0 auto}
+  .modal-count{font-size:11px;color:var(--muted)}
+  .modal-count b{color:var(--ink-2)}
+  .modal-actions{display:flex;gap:8px;margin-left:auto}
+  .multi-src{margin-top:13px;display:flex;flex-direction:column;gap:5px}
+  .multi-src .src-label{font-size:9.5px;letter-spacing:1.3px;color:var(--muted)}
+  .multi-src .src-line{font-size:11px;line-height:1.6;color:var(--ink-2);display:flex;gap:7px;align-items:baseline;flex-wrap:wrap}
+  .multi-src .src-line a{color:var(--primary);font-weight:600;text-decoration:none}
+  .multi-src .src-line a:hover{text-decoration:underline;text-underline-offset:2px}
+  .multi-src .src-quote{font-size:10px;color:var(--muted);flex:1 1 100%;padding-left:1px}
+  .ask-meta .picked-tag{color:var(--amber)}
+  @media (max-width:900px){
+    .modal{padding:14px}
+  }
+  @media (max-width:640px){
+    .modal{padding:8px}
+    .modal-dialog{max-height:92vh;border-radius:14px}
+    .modal-head{padding:12px 14px}
+    .modal-tools{padding:9px 14px}
+    .modal-foot{padding:9px 14px}
+    .picked-chip .picked-name{max-width:120px}
+    .modal-actions .btn{height:32px;padding:0 10px}
+  }
+
   /* P6 UI S6：移动端汉堡（≤900 侧栏收起为抽屉） */
   .nav-toggle{display:none;width:36px;height:36px;flex:0 0 36px;border:1px solid var(--line);border-radius:10px;background:var(--surface);color:var(--ink-2);cursor:pointer;place-items:center;padding:0}
   .nav-toggle svg{width:18px;height:18px}
@@ -190,6 +255,7 @@
     body.nav-open .sidebar{transform:none}
     body.nav-open .nav-backdrop{opacity:1;pointer-events:auto}
     body.nav-open{overflow:hidden}
+    body.modal-open{overflow:hidden}
     .nav-toggle{display:grid}
     .agent-main{padding:16px 18px}
     .suggest{grid-template-columns:repeat(2,minmax(0,1fr))}
@@ -275,20 +341,59 @@
   <div class="composer-wrap">
     <div class="context-bar">
       <label class="ctx-pill ctx-select" for="materialSelect"><b>材料</b><select id="materialSelect" disabled><option value="">加载中…</option></select></label>
+      <button type="button" class="ctx-pill ctx-add" id="pickBtn" aria-haspopup="dialog" aria-controls="pickerModal"><b>选择笔记</b><span id="pickCount">0/5</span></button>
       <span class="ctx-pill">只读 · 不写回待办</span>
-      <span class="ctx-pill">支持 3 种目标</span>
+      <span class="ctx-pill">支持 3 种目标 + 多选提问</span>
       <span class="ctx-pill" id="materialHint">材料加载中…</span>
+    </div>
+    <div class="picked-wrap" id="pickedWrap" hidden>
+      <div class="picked-chips" id="pickedChips"></div>
+      <span class="picked-note" id="pickedNote"></span>
     </div>
     <div class="composer">
       <textarea id="input" disabled placeholder="当前支持上方 3 种目标，暂不支持自由输入"></textarea>
       <div class="composer-foot">
-        <span class="composer-note">自由输入暂未开放：Agent 只有 3 个预设目标，输入框暂不可用。</span>
+        <span class="composer-note" id="composerNote">自由输入暂未开放：Agent 只有 3 个预设目标，输入框暂不可用。</span>
         <button class="send" id="send" aria-label="发送（暂不可用）" disabled><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.9"><path d="M4 12l16-8-6 16-3-6z"/></svg></button>
       </div>
     </div>
     <div class="foot-note">AI 生成，请核对来源；不会自动写入待办 · 候选请到材料详情页确认</div>
   </div>
 </main>
+
+<!-- P0 多选笔记：选择笔记弹窗（只新增；单材料下拉 + 3 目标按钮保持原样） -->
+<div class="modal" id="pickerModal" hidden role="dialog" aria-modal="true" aria-labelledby="pickerTitle">
+  <div class="modal-backdrop" id="pickerBackdrop"></div>
+  <div class="modal-dialog">
+    <div class="modal-head">
+      <div class="modal-title" id="pickerTitle">选择笔记</div>
+      <span class="modal-sub">1–5 条已完成材料</span>
+      <button type="button" class="modal-close" id="pickerClose" aria-label="关闭">
+        <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round"><path d="M6 6l12 12M18 6L6 18"/></svg>
+      </button>
+    </div>
+    <div class="modal-tools">
+      <input class="picker-search" id="pickerSearch" type="search" autocomplete="off" placeholder="搜索标题或摘要…" aria-label="搜索笔记">
+      <div class="type-tabs" id="pickerTypes" role="group" aria-label="按类型筛选">
+        <button type="button" class="type-tab on" data-type="all">全部</button>
+        <button type="button" class="type-tab" data-type="audio">录音</button>
+        <button type="button" class="type-tab" data-type="image">图片</button>
+        <button type="button" class="type-tab" data-type="document">文档</button>
+        <button type="button" class="type-tab" data-type="link">链接</button>
+        <button type="button" class="type-tab" data-type="text">文字</button>
+      </div>
+    </div>
+    <div class="modal-list" id="pickerList" role="listbox" aria-multiselectable="true" aria-label="已完成材料"></div>
+    <div class="modal-error" id="pickerError" hidden></div>
+    <div class="modal-foot">
+      <span class="modal-count" id="pickerCount">已选 <b>0</b> / 5</span>
+      <span class="modal-actions">
+        <button type="button" class="btn" id="pickerCancel">取消</button>
+        <button type="button" class="btn mini primary" id="pickerConfirm" disabled>确定</button>
+      </span>
+    </div>
+  </div>
+</div>
 
 <div class="toast" id="toast"></div>
 <script src="auth.js"></script>
@@ -315,7 +420,10 @@
     materials: [],
     materialId: null,
     busy: false,
-    active: null
+    active: null,
+    /* P0 多选：已选笔记（{id,title,type}）+ 弹窗临时状态 */
+    picked: [],
+    picker: { open: false, loaded: false, loading: false, items: null, type: 'all', q: '', selected: [] }
   };
 
   function $(id) { return document.getElementById(id); }
@@ -335,6 +443,28 @@
   var userAvatarEl = $('userAvatar');
   var userRoleEl = $('userRole');
   var goalButtons = Array.prototype.slice.call(document.querySelectorAll('#suggest button'));
+
+  /* P0 多选：元素与常量 */
+  var pickBtn = $('pickBtn');
+  var pickCountEl = $('pickCount');
+  var pickedWrap = $('pickedWrap');
+  var pickedChipsEl = $('pickedChips');
+  var pickedNoteEl = $('pickedNote');
+  var inputEl = $('input');
+  var sendEl = $('send');
+  var composerNoteEl = $('composerNote');
+  var pickerModal = $('pickerModal');
+  var pickerBackdrop = $('pickerBackdrop');
+  var pickerClose = $('pickerClose');
+  var pickerCancel = $('pickerCancel');
+  var pickerConfirm = $('pickerConfirm');
+  var pickerList = $('pickerList');
+  var pickerCount = $('pickerCount');
+  var pickerError = $('pickerError');
+  var pickerSearch = $('pickerSearch');
+  var pickerTypes = $('pickerTypes');
+  var MAX_PICK = 5;
+  var TYPE_LABEL = { audio: '录音', image: '图片', document: '文档', link: '链接', text: '文字', all: '全部' };
 
   var toastTimer = null;
   function toast(msg) {
@@ -567,6 +697,7 @@
     var ui = addAgentBubble();
     ui.dataset.goal = goal;
     ui.dataset.label = label;
+    ui.dataset.mode = 'single';
     ui.dataset.taskId = String(taskId);
     setMeta(ui, materialName(taskId) + ' · ' + label);
     setBody(ui, loadingBody('正在提交…'));
@@ -581,15 +712,19 @@
     });
   }
 
-  function beginSession(ui, view, taskId, goal, label) {
+  function beginSession(ui, view, taskId, goal, label, extra) {
     stopPolling();
     state.busy = true;
     setGoalEnabled(false);
+    var mode = extra && extra.mode === 'multi' ? 'multi' : 'single';
     state.active = {
       id: view.session_id,
       taskId: taskId,
       goal: goal,
       label: label,
+      mode: mode,
+      question: extra && typeof extra.question === 'string' ? extra.question : '',
+      materialIds: extra && Array.isArray(extra.materialIds) ? extra.materialIds.slice() : [],
       attempt: isNum(view.attempt) ? view.attempt : 1,
       deadline: Date.now() + POLL_TIMEOUT_MS,
       timer: null
@@ -637,16 +772,26 @@
     var status = String(view.status || '');
     setChip(ui, status || 'running', STATUS_LABEL[status] || '处理中');
 
+    var mode = (state.active && state.active.mode) || ui.dataset.mode || 'single';
     var taskId = isNum(view.task_id) ? view.task_id : (state.active ? state.active.taskId : null);
     var attempt = isNum(view.attempt) ? view.attempt : 1;
-    var meta = '材料 #' + (taskId === null ? '—' : esc(taskId)) + ' · 第 ' + attempt + ' 次';
-    if (view.reused === true) meta += ' · 复用已有会话';
+    var meta;
+    if (mode === 'multi') {
+      var count = isNum(view.material_total) ? view.material_total
+        : (state.active && state.active.materialIds ? state.active.materialIds.length : 0);
+      meta = '已选 ' + count + ' 条笔记 · 第 ' + attempt + ' 次';
+      if (view.reused === true) meta += ' · 复用已有会话';
+    } else {
+      meta = '材料 #' + (taskId === null ? '—' : esc(taskId)) + ' · 第 ' + attempt + ' 次';
+      if (view.reused === true) meta += ' · 复用已有会话';
+    }
     setMeta(ui, meta);
 
     if (status === 'succeeded') {
-      renderArtifact(ui, view);
+      if (mode === 'multi') renderMultiArtifact(ui, view);
+      else renderArtifact(ui, view);
     } else if (status === 'failed') {
-      renderFailure(ui, view, taskId);
+      renderFailure(ui, view, mode === 'multi' ? null : taskId);
     } else {
       setBody(ui, loadingBody(status === 'queued' ? '已受理，排队中…' : '正在读取材料并分析…'));
     }
@@ -694,6 +839,65 @@
         encodeURIComponent(view.task_id) + '">去材料详情页确认候选</a></div>';
     }
     setBody(ui, html);
+  }
+
+  /* P0 多选：回答 + 每条来源「材料 #N · 第 N 段」（页面不渲染模型自评 confidence） */
+  function renderMultiArtifact(ui, view) {
+    var artifact = view.artifact || {};
+    var answer = typeof artifact.summary === 'string' ? artifact.summary.trim() : '';
+    var html = '';
+
+    if (!answer) {
+      html += '<div class="run-note">本次没有返回内容。可以换个问法，或减少/更换选择的笔记后重试。</div>';
+    } else {
+      html += '<div class="verdict"><div class="verdict-label">回答</div><div class="verdict-text">' +
+        esc(answer) + '</div></div>';
+    }
+
+    var sources = Array.isArray(artifact.sources) ? artifact.sources : [];
+    var lines = [];
+    sources.forEach(function (source) {
+      if (!source || !isNum(source.task_id)) return;
+      var tid = source.task_id;
+      var turn = isNum(source.turn) ? source.turn : null;
+      var label = '材料 #' + esc(tid) + (turn ? ' · 第 ' + esc(turn) + ' 段' : '');
+      var quote = typeof source.quote === 'string' && source.quote.trim()
+        ? '<span class="src-quote">“' + esc(source.quote.trim()) + '”</span>' : '';
+      lines.push('<div class="src-line"><a href="task.html?id=' + encodeURIComponent(tid) + '">' +
+        label + '</a>' + quote + '</div>');
+    });
+    if (!lines.length) {
+      /* 产物没给 sources 时，用 source_task_ids 兜底（只标材料，不编段号） */
+      var ids = Array.isArray(view.source_task_ids) ? view.source_task_ids.filter(isNum) : [];
+      ids.forEach(function (id) {
+        lines.push('<div class="src-line"><a href="task.html?id=' + encodeURIComponent(id) +
+          '">材料 #' + esc(id) + '</a></div>');
+      });
+    }
+    html += '<div class="multi-src"><div class="src-label">来源</div>' +
+      (lines.length ? lines.join('') : '<div class="src-line">本次没有可引用的来源。</div>') + '</div>';
+
+    var items = Array.isArray(artifact.action_items) ? artifact.action_items : [];
+    if (items.length) {
+      html += '<div class="cand-head">顺带整理的行动项 <b>' + items.length + '</b> 条' +
+        '<span class="cand-hint">需你确认后才写入待办</span></div>' + renderGroups(items);
+    }
+
+    var notes = Array.isArray(artifact.notes) ? artifact.notes.filter(function (n) {
+      return typeof n === 'string' && n.trim();
+    }) : [];
+    if (notes.length) {
+      html += '<div class="notes"><div class="notes-label">备注</div><ul>';
+      notes.forEach(function (n) { html += '<li>' + esc(n) + '</li>'; });
+      html += '</ul></div>';
+    }
+
+    html += '<div class="stats">' + statsText(view.stats) + '</div>';
+    html += '<div class="disclaimer">AI 生成，请核对来源；不会自动写入待办。</div>';
+    html += '<div class="reply-actions"><button type="button" class="btn mini" data-act="repick">换几篇再问</button></div>';
+    setBody(ui, html);
+    var btn = ui.querySelector('[data-act="repick"]');
+    if (btn) btn.addEventListener('click', openPicker);
   }
 
   function renderGroups(items) {
@@ -763,6 +967,8 @@
     html += '<div class="reply-actions"><button type="button" class="btn mini primary" data-act="retry">重试</button>';
     if (taskId !== null && taskId !== undefined) {
       html += '<a class="btn mini" href="task.html?id=' + encodeURIComponent(taskId) + '">去材料详情页</a>';
+    } else {
+      html += '<button type="button" class="btn mini" data-act="repick">换几篇再问</button>';
     }
     html += '</div></div>';
     setBody(ui, html);
@@ -772,6 +978,22 @@
         retrySession(ui, view.session_id, taskId, ui.dataset.goal, ui.dataset.label);
       });
     }
+    var repick = ui.querySelector('[data-act="repick"]');
+    if (repick) repick.addEventListener('click', openPicker);
+  }
+
+  /** ui.dataset 上保存多选会话的上下文（问题/材料列表），重试与刷新都原样复用。 */
+  function uiExtra(ui) {
+    var ids = [];
+    try {
+      var parsed = JSON.parse(ui.dataset.materialIds || '[]');
+      if (Array.isArray(parsed)) ids = parsed.map(Number).filter(function (n) { return isFinite(n) && n > 0; });
+    } catch (e) { ids = []; }
+    return {
+      mode: ui.dataset.mode === 'multi' ? 'multi' : 'single',
+      question: ui.dataset.question || '',
+      materialIds: ids
+    };
   }
 
   function retrySession(ui, sessionId, taskId, goal, label) {
@@ -783,7 +1005,7 @@
     setBody(ui, loadingBody('正在重试…'));
     reqJson('POST', 'api/v1/agent/sessions/' + encodeURIComponent(sessionId) + '/retry').then(function (data) {
       if (data.__httpStatus === 202 && data.session_id) {
-        beginSession(ui, data, taskId, goal, label);
+        beginSession(ui, data, taskId, goal, label, uiExtra(ui));
       } else {
         renderRequestError(ui, data, taskId, goal, label);
         finishBusy();
@@ -818,8 +1040,10 @@
           return;
         }
         if (!state.active) {
+          var extra = uiExtra(ui);
           state.active = {
             id: id, taskId: taskId, goal: goal, label: label,
+            mode: extra.mode, question: extra.question, materialIds: extra.materialIds,
             attempt: isNum(data.attempt) ? data.attempt : 1,
             deadline: Date.now() + POLL_TIMEOUT_MS, timer: null
           };
@@ -871,6 +1095,18 @@
       btn.addEventListener('click', function () {
         btn.disabled = true;
         btn.textContent = '已重试';
+        var extra = uiExtra(ui);
+        if (extra.mode === 'multi') {
+          if (!extra.materialIds.length || !extra.question) {
+            toast('请重新选择笔记后再问');
+            openPicker();
+            return;
+          }
+          state.busy = true;
+          setGoalEnabled(false);
+          submitMulti(ui, extra.question, extra.materialIds);
+          return;
+        }
         var tid = Number(ui.dataset.taskId);
         start(goal, label, isFinite(tid) && tid > 0 ? tid : null, true);
       });
@@ -884,6 +1120,7 @@
     setGoalEnabled(state.materials.length > 0);
     goalNoteTextEl.textContent = state.materials.length
       ? '在底部选材料，再点上面任意目标' : '还没有可用的材料';
+    updateComposer();
   }
 
   function newChat() {
@@ -896,8 +1133,297 @@
     setGoalEnabled(state.materials.length > 0);
     goalNoteTextEl.textContent = state.materials.length
       ? '在底部选材料，再点上面任意目标' : '还没有可用的材料';
+    inputEl.value = '';
+    updateComposer();
     scrollStage();
   }
+
+  /* ---------- P0 多选：选择笔记弹窗 + 自由提问 ---------- */
+
+  function formatTime(value) {
+    if (typeof value !== 'string' || !value) return '';
+    var date = new Date(value);
+    if (isNaN(date.getTime())) return '';
+    function pad(n) { return n < 10 ? '0' + n : '' + n; }
+    return date.getFullYear() + '-' + pad(date.getMonth() + 1) + '-' + pad(date.getDate()) +
+      ' ' + pad(date.getHours()) + ':' + pad(date.getMinutes());
+  }
+
+  function selectedIndex(list, id) {
+    for (var i = 0; i < list.length; i++) {
+      if (Number(list[i].id) === Number(id)) return i;
+    }
+    return -1;
+  }
+
+  function updatePickerCount() {
+    var n = state.picker.selected.length;
+    pickerCount.innerHTML = '已选 <b>' + n + '</b> / ' + MAX_PICK;
+    pickerConfirm.disabled = n === 0;
+    pickerConfirm.textContent = n ? '确定（' + n + '）' : '确定';
+  }
+
+  function showPickerError(text) {
+    pickerError.textContent = text;
+    pickerError.hidden = !text;
+  }
+
+  function renderPickerRows(emptyHtml) {
+    var items = state.picker.items || [];
+    if (!items.length) {
+      pickerList.innerHTML = emptyHtml || ('<div class="picker-empty">没有符合条件的已完成材料。<br>' +
+        '先去工作台处理完一条材料，或换个关键词/类型。</div>');
+      updatePickerCount();
+      return;
+    }
+    var html = '';
+    items.forEach(function (item) {
+      var id = Number(item.id);
+      if (!isFinite(id) || id <= 0) return;
+      var on = selectedIndex(state.picker.selected, id) >= 0;
+      var title = typeof item.title === 'string' && item.title.trim() ? item.title.trim() : ('材料 #' + id);
+      var summary = typeof item.summary === 'string' ? item.summary.trim() : '';
+      var type = TYPE_LABEL[item.type] || '材料';
+      var time = formatTime(item.created_at);
+      html += '<div class="pick-row' + (on ? ' on' : '') + '" role="option" aria-selected="' + on +
+        '" tabindex="0" data-id="' + esc(id) + '">' +
+        '<span class="pick-check" aria-hidden="true">' + (on ? '✓' : '') + '</span>' +
+        '<span class="pick-body"><span class="pick-title">' + esc(title) + '</span>' +
+        (summary ? '<span class="pick-summary">' + esc(summary) + '</span>' : '') +
+        '<span class="pick-meta"><span class="pick-type">' + esc(type) + '</span>' +
+        '<span>材料 #' + esc(id) + '</span>' + (time ? '<span>' + esc(time) + '</span>' : '') +
+        '</span></span></div>';
+    });
+    pickerList.innerHTML = html;
+    updatePickerCount();
+  }
+
+  function loadPickerItems() {
+    if (state.picker.loading) return;
+    state.picker.loading = true;
+    pickerList.innerHTML = '<div class="picker-empty">正在加载材料…</div>';
+    var q = state.picker.q.trim();
+    var url = 'api/v1/agent/materials?limit=50&type=' + encodeURIComponent(state.picker.type) +
+      (q ? '&q=' + encodeURIComponent(q) : '');
+    reqJson('GET', url).then(function (data) {
+      state.picker.loading = false;
+      if (data.__httpStatus === 200 && Array.isArray(data.items)) {
+        state.picker.items = data.items;
+        state.picker.loaded = true;
+        renderPickerRows();
+      } else if (data.__httpStatus === 401) {
+        renderPickerRows('<div class="picker-empty">登录已失效，请刷新页面重新登录。</div>');
+      } else {
+        state.picker.items = [];
+        renderPickerRows('<div class="picker-empty">材料加载失败，请稍后重试。</div>');
+      }
+    });
+  }
+
+  function togglePickerItem(id) {
+    var items = state.picker.items || [];
+    var item = null;
+    for (var i = 0; i < items.length; i++) {
+      if (Number(items[i].id) === Number(id)) { item = items[i]; break; }
+    }
+    if (!item) return;
+    var index = selectedIndex(state.picker.selected, id);
+    if (index >= 0) {
+      state.picker.selected.splice(index, 1);
+      showPickerError('');
+    } else {
+      if (state.picker.selected.length >= MAX_PICK) {
+        showPickerError('最多选择 ' + MAX_PICK + ' 条笔记，请先取消一条');
+        return;
+      }
+      state.picker.selected.push({
+        id: Number(item.id),
+        title: typeof item.title === 'string' && item.title.trim() ? item.title.trim() : ('材料 #' + item.id),
+        type: item.type || 'document'
+      });
+      showPickerError('');
+    }
+    renderPickerRows();
+  }
+
+  function openPicker() {
+    state.picker.open = true;
+    state.picker.selected = state.picked.map(function (p) { return { id: p.id, title: p.title, type: p.type }; });
+    showPickerError('');
+    pickerModal.hidden = false;
+    document.body.classList.add('modal-open');
+    if (!state.picker.loaded && !state.picker.loading) loadPickerItems();
+    else renderPickerRows();
+    pickerSearch.value = state.picker.q;
+    pickerSearch.focus();
+    updatePickerCount();
+  }
+
+  function closePicker() {
+    state.picker.open = false;
+    pickerModal.hidden = true;
+    document.body.classList.remove('modal-open');
+    if (pickBtn) pickBtn.focus();
+  }
+
+  function confirmPicker() {
+    if (!state.picker.selected.length) return;
+    state.picked = state.picker.selected.map(function (p) { return { id: p.id, title: p.title, type: p.type }; });
+    closePicker();
+    updateComposer();
+    toast('已选 ' + state.picked.length + ' 条笔记');
+  }
+
+  function renderPickedChips() {
+    pickedChipsEl.innerHTML = '';
+    state.picked.forEach(function (p) {
+      var chip = document.createElement('span');
+      chip.className = 'picked-chip';
+      var name = document.createElement('span');
+      name.className = 'picked-name';
+      name.textContent = p.title + ' · #' + p.id;
+      name.title = p.title;
+      var remove = document.createElement('button');
+      remove.type = 'button';
+      remove.setAttribute('aria-label', '移除 ' + p.title);
+      remove.textContent = '×';
+      remove.addEventListener('click', function () {
+        state.picked = state.picked.filter(function (q) { return Number(q.id) !== Number(p.id); });
+        updateComposer();
+        if (!state.picked.length) toast('已清空所选笔记');
+      });
+      chip.appendChild(name);
+      chip.appendChild(remove);
+      pickedChipsEl.appendChild(chip);
+    });
+    pickedWrap.hidden = state.picked.length === 0;
+    pickedNoteEl.textContent = state.picked.length
+      ? '最多 ' + MAX_PICK + ' 条 · 问题会基于这些笔记回答' : '';
+    pickCountEl.textContent = state.picked.length + '/' + MAX_PICK;
+  }
+
+  function updateComposer() {
+    var hasPick = state.picked.length > 0;
+    inputEl.disabled = !hasPick || state.busy;
+    if (hasPick) {
+      inputEl.placeholder = '基于已选 ' + state.picked.length + ' 条笔记提问，例如：这些材料的共同点和差异？';
+      composerNoteEl.textContent = 'Ctrl/⌘ + Enter 发送 · 只读，不会写回待办';
+    } else {
+      inputEl.placeholder = '先「选择笔记」再自由提问；或直接选材料 + 上方目标';
+      composerNoteEl.textContent = '自由提问需先选择 1–5 条已完成笔记（不会写回待办）。';
+    }
+    var canSend = hasPick && !state.busy && inputEl.value.trim().length > 0;
+    sendEl.disabled = !canSend;
+    sendEl.setAttribute('aria-label', canSend ? '发送问题' : '发送（需先选择笔记并输入问题）');
+    renderPickedChips();
+  }
+
+  function addUserBubbleMulti(question, ids) {
+    var el = document.createElement('div');
+    el.className = 'msg user';
+    var meta = '已选 ' + ids.length + ' 条笔记：' + ids.map(function (id) {
+      return '材料 #' + esc(id);
+    }).join('、');
+    el.innerHTML = '<div class="msg-avatar">你</div><div class="bubble">' + esc(question) +
+      '<div class="ask-meta picked-tag">' + meta + '</div></div>';
+    chatEl.appendChild(el);
+  }
+
+  function submitMulti(ui, question, ids) {
+    setChip(ui, 'queued', '提交中');
+    setMeta(ui, '已选 ' + ids.length + ' 条笔记 · 第 1 次');
+    setBody(ui, loadingBody('正在提交…'));
+    reqJson('POST', 'api/v1/agent/sessions', {
+      material_ids: ids,
+      question: question,
+      goal: 'ask'
+    }).then(function (data) {
+      if ((data.__httpStatus === 202 || data.__httpStatus === 200) && data.session_id) {
+        beginSession(ui, data, null, 'ask', '多材料提问', {
+          mode: 'multi', question: question, materialIds: ids
+        });
+      } else {
+        renderRequestError(ui, data, null, 'ask', '多材料提问');
+        finishBusy();
+      }
+    });
+  }
+
+  function startMulti() {
+    if (state.busy) { toast('本次分析还在进行，完成后可再发起'); return; }
+    var question = inputEl.value.trim();
+    if (!state.picked.length) { toast('先选择 1–5 条笔记'); openPicker(); return; }
+    if (!question) { toast('请输入你的问题'); inputEl.focus(); return; }
+    if (question.length > 500) { toast('问题最多 500 字'); return; }
+    var ids = state.picked.map(function (p) { return Number(p.id); });
+
+    state.busy = true;
+    setGoalEnabled(false);
+    reloadEl.hidden = true;
+    goalNoteTextEl.textContent = '本次多材料提问进行中，完成后可再发起';
+    emptyEl.classList.add('hide');
+    chatEl.classList.add('on');
+    updateComposer();
+
+    addUserBubbleMulti(question, ids);
+    var ui = addAgentBubble();
+    ui.dataset.mode = 'multi';
+    ui.dataset.goal = 'ask';
+    ui.dataset.label = '多材料提问';
+    ui.dataset.question = question;
+    ui.dataset.materialIds = JSON.stringify(ids);
+    ui.dataset.taskId = '';
+    submitMulti(ui, question, ids);
+  }
+
+  /* 搜索（250ms 防抖）+ 类型筛选：都重新请求服务端，不在本地猜 */
+  var pickerSearchTimer = null;
+  pickerSearch.addEventListener('input', function () {
+    state.picker.q = pickerSearch.value || '';
+    clearTimeout(pickerSearchTimer);
+    pickerSearchTimer = setTimeout(loadPickerItems, 250);
+  });
+  pickerTypes.addEventListener('click', function (e) {
+    var tab = e.target.closest('.type-tab');
+    if (!tab) return;
+    Array.prototype.forEach.call(pickerTypes.querySelectorAll('.type-tab'), function (el) {
+      el.classList.toggle('on', el === tab);
+    });
+    state.picker.type = tab.getAttribute('data-type') || 'all';
+    loadPickerItems();
+  });
+  pickerList.addEventListener('click', function (e) {
+    var row = e.target.closest('.pick-row');
+    if (row) togglePickerItem(row.getAttribute('data-id'));
+  });
+  pickerList.addEventListener('keydown', function (e) {
+    if (e.key !== 'Enter' && e.key !== ' ') return;
+    var row = e.target.closest('.pick-row');
+    if (!row) return;
+    e.preventDefault();
+    togglePickerItem(row.getAttribute('data-id'));
+  });
+  pickBtn.addEventListener('click', function () {
+    if (state.busy) { toast('本次分析还在进行，完成后可再选'); return; }
+    openPicker();
+  });
+  pickerClose.addEventListener('click', closePicker);
+  pickerCancel.addEventListener('click', closePicker);
+  pickerBackdrop.addEventListener('click', closePicker);
+  pickerConfirm.addEventListener('click', confirmPicker);
+  document.addEventListener('keydown', function (e) {
+    if (e.key === 'Escape' && state.picker.open) closePicker();
+  });
+  inputEl.addEventListener('input', updateComposer);
+  inputEl.addEventListener('keydown', function (e) {
+    if (e.key === 'Enter' && (e.ctrlKey || e.metaKey)) {
+      e.preventDefault();
+      startMulti();
+    }
+  });
+  sendEl.addEventListener('click', function () {
+    if (state.picked.length && !state.busy) startMulti();
+  });
 
   /* ---------- 事件 ---------- */
   goalButtons.forEach(function (btn) {
@@ -951,6 +1477,7 @@
   renderUser();
   loadQuota();
   loadMaterials();
+  updateComposer();
 })();
 </script>
 </body>

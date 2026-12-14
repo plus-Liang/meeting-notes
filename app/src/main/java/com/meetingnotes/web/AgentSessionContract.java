@@ -25,11 +25,24 @@ public final class AgentSessionContract {
 
     /* ---------------- 输入白名单（§3.1） ---------------- */
 
-    /** v1 只接受 {@code task_id} + {@code goal}；请求体出现其它键（含 {@code user_id}）一律 400。 */
-    public static final Set<String> ALLOWED_INPUT_KEYS = Set.of("task_id", "goal");
+    /**
+     * v1 只接受 {@code task_id} + {@code goal}；P0 多选再接受 {@code material_ids} + {@code question}
+     * （两种形态互斥，见 {@link AgentSessionController}）。请求体出现其它键（含 {@code user_id}）一律 400。
+     */
+    public static final Set<String> ALLOWED_INPUT_KEYS =
+            Set.of("task_id", "goal", "material_ids", "question");
 
     /** 目标白名单（B 只有三个提示词模板，多一个就是编造映射）。 */
     public static final Set<String> GOALS = Set.of("action_items", "weekly", "study_plan");
+
+    /** P0 多选模式的固定 goal（单材料三 goal 的映射不变，多选只走这一个模板）。 */
+    public static final String GOAL_ASK = "ask";
+
+    /** 多选上限（1..5；A/B/页面三处同口径，超过即 400 INVALID_PARAM）。 */
+    public static final int MAX_MATERIALS = 5;
+
+    /** 自由问题长度上限（字符；空白或超长 → 400 INVALID_PARAM）。 */
+    public static final int MAX_QUESTION_CHARS = 500;
 
     /* ---------------- 会话状态机（§4.1） ---------------- */
 
