@@ -24,21 +24,15 @@ import java.net.http.HttpTimeoutException;
 import java.nio.charset.StandardCharsets;
 
 /**
- * P6-C2（t3）：A → B（insight-agent）的**服务间转发客户端**（契约 §2 数据流、§3.4、§5.1）。
+ * P6-C2（t3/t10）：A → B（insight-agent）的**服务间转发客户端**（契约 §2/§3.4/§5.1/§6.5）。
  *
- * <p>职责边界（写死）：
- * <ul>
- *   <li>只转发三个端点：{@code POST /sessions}、{@code GET /sessions/{id}}、{@code POST /sessions/{id}/retry}；</li>
- *   <li>身份**只**来自调用方传入的 {@code userId}（controller 从登录令牌取），绝不读请求体的身份字段；</li>
- *   <li>B 的响应**不原样透传**：统一经 {@link AgentSessionView#from} 按白名单重建，
- *       英文 {@code reason}/{@code debug}/{@code transcript} 永远到不了浏览器；</li>
- *   <li>B 的错误码**不原样透传**：按 HTTP 状态映射回 A 的冻结码与固定中文文案（§5.1）；</li>
- *   <li>日志只记 {@code op/user_id/session_id/status/http/latency_ms}（§6.3），不记正文/token/Key。</li>
- * </ul>
+ * <p>职责边界（写死）：只转发三个端点；身份**只**取调用方 {@code userId}（不读请求体的身份字段）；
+ * B 的响应经 {@link AgentSessionView#from} 白名单重建（reason/debug/transcript 到不了浏览器）；
+ * B 的错误码按 HTTP 状态映射回 A 的冻结码与固定中文（§5.1）；日志只记
+ * {@code op/user_id/session_id/status/http/latency_ms}（§6.3），不记正文/token/Key。
  *
- * <p>超时语义（§5.3）：connect 2s / read 10s 只覆盖「受理/读取」一跳。B 异步执行并立即回 202/200，
- * 所以读超时等于 B 不可用 → 504；连接被拒 → 503。A **不自动重试**：POST 超时后 B 可能已建会话，
- * 页面重试同一 (task,goal) 会命中同一会话（幂等），自动重试反而变成「重复请求」。
+ * <p>超时语义（§5.3）：connect 2s / read 10s 只覆盖「受理/读取」一跳（B 异步回 202/200）→ 读超时 504、
+ * 连接被拒 503。A **不自动重试**（POST 超时后 B 可能已建会话，页面重试同键会命中幂等会话）。
  */
 @Component
 public class AgentProxyClient {
@@ -47,15 +41,17 @@ public class AgentProxyClient {
 
     static final String TOKEN_HEADER = "X-Agent-Token";
     static final String USER_HEADER = "X-User-Id";
+    /** 429 的等待秒数**只在响应头**（t5 复核 R2：B 的 app/api/sessions.py 只写这个头）。 */
+    static final String RETRY_AFTER_HEADER = "Retry-After";
     static final String PATH_SESSIONS = "/api/v1/sessions";
-    /** B 未给 {@code retry_after_seconds} 时的兜底（契约 §6.5：B 判定 5 秒，A 原样透传）。 */
+    /** B 的 429 没有 {@code Retry-After} 头时的兜底（= B 的 {@code BUSY_RETRY_AFTER_SECONDS}，契约 §6.5）。 */
     static final int DEFAULT_RETRY_AFTER_SECONDS = 5;
 
-    /** 一次转发的原始结果：HTTP 状态 + 响应体文本（不解析，先判状态）。 */
-    record Raw(int status, String body) {
+    /** 一次转发的原始结果：状态 + 响应体 + 429 的 {@code Retry-After} 头（不解析，先判状态）。 */
+    record Raw(int status, String body, String retryAfterHeader) {
     }
 
-    /** 可替换的传输层：生产走 RestClient，单测注入桩（不启网络）。 */
+    /** 传输层：生产走 RestClient，单测注入桩（不启网络）。 */
     @FunctionalInterface
     interface Exchange {
         Raw send(HttpMethod method, String path, JsonNode body, long userId);
@@ -156,7 +152,10 @@ public class AgentProxyClient {
 
     /** 连接类异常分流：超时 504、连不上 503（其余 IO 一律按「不可用」快速失败，不猜原因）。 */
     private ApiException transportFailure(ResourceAccessException e, Operation operation) {
-        Throwable cause = rootCause(e);
+        Throwable cause = e;
+        while (cause.getCause() != null && cause.getCause() != cause) {
+            cause = cause.getCause();
+        }
         boolean timeout = cause instanceof SocketTimeoutException || cause instanceof HttpTimeoutException;
         log.warn("agent session 代理不可达：op={} cause={}（不自动重试，交给页面显式重试）",
                 operation, cause.getClass().getSimpleName());
@@ -174,10 +173,11 @@ public class AgentProxyClient {
             return AgentSessionView.from(parse(raw.body()));
         }
         log.warn("agent session 代理拒绝：op={} http={}", operation, status);
-        throw rejection(status, raw.body(), operation);
+        throw rejection(raw, operation);
     }
 
-    private ApiException rejection(int status, String body, Operation operation) {
+    private ApiException rejection(Raw raw, Operation operation) {
+        int status = raw.status();
         return switch (status) {
             case 400 -> new ApiException(400, AgentSessionContract.CODE_INVALID_PARAM,
                     AgentSessionContract.MSG_INVALID_PARAM);
@@ -187,7 +187,7 @@ public class AgentProxyClient {
             case 404 -> new ApiException(404, AgentSessionContract.CODE_SESSION_NOT_FOUND,
                     AgentSessionContract.MSG_SESSION_NOT_FOUND);
             case 409 -> conflict(operation);
-            case 429 -> busy(body);
+            case 429 -> busy(raw.retryAfterHeader());
             case 504 -> new ApiException(504, AgentSessionContract.CODE_AGENT_TIMEOUT,
                     AgentSessionContract.MSG_AGENT_TIMEOUT);
             default -> status >= 500
@@ -212,17 +212,29 @@ public class AgentProxyClient {
                 AgentSessionContract.MSG_AGENT_BAD_RESPONSE);
     }
 
-    /** 429 只可能是 B 的并发闸：等待秒数取 B 的 {@code retry_after_seconds}，缺失用 5。 */
-    private BusyException busy(String body) {
-        int seconds = DEFAULT_RETRY_AFTER_SECONDS;
-        JsonNode node = tryParse(body);
-        if (node != null) {
-            JsonNode value = node.get("retry_after_seconds");
-            if (value != null && value.isIntegralNumber() && value.canConvertToInt() && value.asInt() > 0) {
-                seconds = value.asInt();
-            }
+    /**
+     * 429 只可能是 B 的并发闸：等待秒数**原样取 B 的 {@code Retry-After} 响应头**（t5 复核 R2：B 只把头写出去，
+     * body 是 {@code {code,message}}）；无头/头不可解析 → 默认 5（B 的常量）。
+     */
+    private BusyException busy(String retryAfterHeader) {
+        Integer seconds = parseRetryAfter(retryAfterHeader);
+        return new BusyException(seconds == null ? DEFAULT_RETRY_AFTER_SECONDS : seconds);
+    }
+
+    /** 解析 {@code Retry-After}：B 发整数秒；空/非正整数/HTTP-date 视为「无头」→ null（不猜）。 */
+    private static Integer parseRetryAfter(String header) {
+        String value = header == null ? "" : header.trim();
+        if (value.isEmpty()) {
+            return null;
         }
-        return new BusyException(seconds);
+        try {
+            int seconds = Integer.parseInt(value);
+            return seconds > 0 ? seconds : null;
+        } catch (NumberFormatException e) {
+            log.warn("agent 429 的 Retry-After 头不是整数秒（{}），按默认 {} 秒处理",
+                    value, DEFAULT_RETRY_AFTER_SECONDS);
+            return null;
+        }
     }
 
     private JsonNode parse(String body) {
@@ -245,14 +257,6 @@ public class AgentProxyClient {
         }
     }
 
-    private static Throwable rootCause(Throwable error) {
-        Throwable current = error;
-        while (current.getCause() != null && current.getCause() != current) {
-            current = current.getCause();
-        }
-        return current;
-    }
-
     /* ---------------- 生产传输层（RestClient，2s/10s） ---------------- */
 
     private static Exchange restExchange(AgentProxyProperties properties) {
@@ -266,7 +270,7 @@ public class AgentProxyClient {
             builder.baseUrl(baseUrl);
         }
         RestClient client = builder.build();
-        String token = properties.getToken();
+        String token = properties.effectiveToken();
         return (method, path, body, userId) -> {
             RestClient.RequestBodySpec spec = client.method(method)
                     .uri(path)
@@ -277,7 +281,8 @@ public class AgentProxyClient {
                 spec.contentType(MediaType.APPLICATION_JSON).body(body.toString());
             }
             return spec.exchange((request, response) -> new Raw(
-                    response.getStatusCode().value(), readBody(response)));
+                    response.getStatusCode().value(), readBody(response),
+                    response.getHeaders().getFirst(RETRY_AFTER_HEADER)));
         };
     }
 

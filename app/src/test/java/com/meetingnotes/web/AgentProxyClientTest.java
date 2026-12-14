@@ -51,11 +51,16 @@ class AgentProxyClientTest {
         calls = new ArrayList<>();
     }
 
-    /** 用固定响应装配被测客户端。 */
+    /** 用固定响应装配被测客户端（无 Retry-After 头）。 */
     private void respondWith(int status, String body) {
+        respondWith(status, body, null);
+    }
+
+    /** 用固定响应 + B 的 {@code Retry-After} 头装配被测客户端。 */
+    private void respondWith(int status, String body, String retryAfterHeader) {
         client = new AgentProxyClient(properties, mapper, (method, path, json, userId) -> {
             calls.add(new Call(method, path, json, userId));
-            return new AgentProxyClient.Raw(status, body);
+            return new AgentProxyClient.Raw(status, body, retryAfterHeader);
         });
     }
 
@@ -196,24 +201,54 @@ class AgentProxyClientTest {
         assertEquals("AGENT_BAD_RESPONSE", e.getCode());
     }
 
+    /* ---------------- 429：等待秒数只认 B 的 Retry-After 头（t5 复核 R2） ---------------- */
+
+    /** B 的真实 429 形状：body 只有 {code,message}（app/api/sessions.py:55-64），秒数在响应头。 */
+    private static final String B_BUSY_BODY = "{\"code\":\"AGENT_BUSY\",\"message\":\"Agent 正在处理另一条请求，请约 5 秒后重试\"}";
+
     @Test
-    void busyCarriesRetryAfterSecondsFromB() {
-        respondWith(429, "{\"code\":\"AGENT_BUSY\",\"retry_after_seconds\":3}");
+    void busyReadsRetryAfterHeaderFromB() {
+        respondWith(429, B_BUSY_BODY, "9");
+
         AgentProxyClient.BusyException e = assertThrows(AgentProxyClient.BusyException.class,
                 () -> client.create(USER, 951L, "action_items"));
+
         assertEquals(429, e.getStatus());
         assertEquals("AGENT_BUSY", e.getCode());
-        assertEquals(3, e.retryAfterSeconds());
-        assertEquals("Agent 正在处理另一条请求，请约 3 秒后重试", e.getMessage());
+        assertEquals(9, e.retryAfterSeconds(), "必须原样读 B 的 Retry-After 头（不是常量 5）");
+        assertEquals("Agent 正在处理另一条请求，请约 9 秒后重试", e.getMessage());
     }
 
     @Test
-    void busyWithoutBodyFallsBackToFiveSeconds() {
-        respondWith(429, "");
+    void busyWithoutRetryAfterHeaderFallsBackToFive() {
+        respondWith(429, B_BUSY_BODY);
+
         AgentProxyClient.BusyException e = assertThrows(AgentProxyClient.BusyException.class,
                 () -> client.create(USER, 951L, "action_items"));
+
         assertEquals(5, e.retryAfterSeconds());
         assertEquals("Agent 正在处理另一条请求，请约 5 秒后重试", e.getMessage());
+    }
+
+    @Test
+    void busyIgnoresBodySecondsBecauseBOnlySendsHeader() {
+        // 旧实现从这里读 body；B 实际不发该字段——body 里的数字不得生效（防「常量巧合」回归）
+        respondWith(429, "{\"code\":\"AGENT_BUSY\",\"retry_after_seconds\":3}");
+
+        AgentProxyClient.BusyException e = assertThrows(AgentProxyClient.BusyException.class,
+                () -> client.create(USER, 951L, "action_items"));
+
+        assertEquals(5, e.retryAfterSeconds());
+    }
+
+    @Test
+    void busyUnparseableRetryAfterHeaderFallsBackToFive() {
+        respondWith(429, B_BUSY_BODY, "Wed, 21 Oct 2015 07:28:00 GMT");
+
+        AgentProxyClient.BusyException e = assertThrows(AgentProxyClient.BusyException.class,
+                () -> client.create(USER, 951L, "action_items"));
+
+        assertEquals(5, e.retryAfterSeconds(), "HTTP-date 不支持（B 只发整数秒）→ 默认 5，不猜");
     }
 
     @Test

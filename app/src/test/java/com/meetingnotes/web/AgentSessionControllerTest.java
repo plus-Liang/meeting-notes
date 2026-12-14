@@ -4,6 +4,7 @@ import com.fasterxml.jackson.databind.JsonNode;
 import com.fasterxml.jackson.databind.ObjectMapper;
 import com.meetingnotes.common.ApiException;
 import com.meetingnotes.common.UserContext;
+import com.meetingnotes.config.AgentProxyProperties;
 import com.meetingnotes.quota.QuotaGuard;
 import jakarta.servlet.http.HttpServletRequest;
 import org.junit.jupiter.api.AfterEach;
@@ -59,10 +60,11 @@ class AgentSessionControllerTest {
     private HttpServletRequest request;
 
     private AgentSessionController controller;
+    private JdbcTemplate jdbc;
 
     @BeforeEach
     void setUp() {
-        JdbcTemplate jdbc = new JdbcTemplate(new DriverManagerDataSource(URL));
+        jdbc = new JdbcTemplate(new DriverManagerDataSource(URL));
         jdbc.execute("DROP ALL OBJECTS");
         jdbc.execute("""
                 CREATE TABLE task (
@@ -291,6 +293,28 @@ class AgentSessionControllerTest {
         assertNotNull(error);
         assertEquals("AGENT_BUSY", error.code());
         assertEquals("Agent 正在处理另一条请求，请约 3 秒后重试", error.message());
+    }
+
+    /** t10/R2 全链：B 的 Retry-After 头 → BusyException 秒数 → A 自己的 Retry-After 头（不是常量 5）。 */
+    @Test
+    void busyRetryAfterHeaderFromBBecomesOwnRetryAfterHeader() {
+        quota(3L, 30L, 27L);
+        AgentProxyProperties properties = new AgentProxyProperties();
+        properties.setBaseUrl("http://agent:8090");
+        properties.setToken("shared-secret");
+        AgentProxyClient realClient = new AgentProxyClient(properties, mapper,
+                (method, path, json, userId) -> new AgentProxyClient.Raw(429,
+                        "{\"code\":\"AGENT_BUSY\",\"message\":\"B english message\"}", "9"));
+        AgentSessionController realController = new AgentSessionController(realClient, quotaGuard, jdbc);
+
+        ResponseEntity<?> response = realController.create(
+                body("{\"task_id\":951,\"goal\":\"action_items\"}"), request);
+
+        assertEquals(429, response.getStatusCode().value());
+        assertEquals("9", response.getHeaders().getFirst("Retry-After"), "A 必须原样透传 B 的秒数");
+        assertEquals("Agent 正在处理另一条请求，请约 9 秒后重试", ((ErrorResponse) response.getBody()).message());
+        assertTrue(!((ErrorResponse) response.getBody()).message().contains("B english"),
+                "B 的英文 message 不得外露");
     }
 
     /* ---------------- GET / retry ---------------- */
