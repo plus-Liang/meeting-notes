@@ -47,7 +47,7 @@
   .quota{background:var(--surface-2);border:1px solid var(--line-soft);border-radius:14px;padding:12px 13px}
   .quota-top{display:flex;justify-content:space-between;font-size:11px;color:var(--muted)}
   .quota-bar{height:5px;border-radius:99px;background:#e7e1d4;margin:9px 0 7px;overflow:hidden}
-  .quota-bar i{display:block;height:100%;width:42%;background:var(--primary);border-radius:99px}
+  .quota-bar i{display:block;height:100%;width:0%;background:var(--primary);border-radius:99px;transition:width .3s}
   .quota-note{font-size:10.5px;color:#8a908a}
   .user{display:flex;align-items:center;gap:10px;padding:7px 6px;border-radius:12px}
   .avatar{width:32px;height:32px;border-radius:50%;background:linear-gradient(145deg,#d8c3a3,#a77f53);color:#fff;display:grid;place-items:center;font-size:12px;font-weight:700}
@@ -60,10 +60,11 @@
   .crumb{font-size:12px;color:var(--muted);letter-spacing:.4px}
   .crumb b{color:var(--ink);font-weight:600}
   .top-actions{margin-left:auto;display:flex;gap:8px;align-items:center}
-  .btn{display:inline-flex;align-items:center;justify-content:center;gap:7px;border-radius:10px;border:1px solid var(--line);background:transparent;color:var(--ink-2);cursor:pointer;font-size:12px;font-weight:600;height:36px;padding:0 13px;transition:background .18s,border-color .18s,transform .15s}
+  .btn{display:inline-flex;align-items:center;justify-content:center;gap:7px;border-radius:10px;border:1px solid var(--line);background:transparent;color:var(--ink-2);cursor:pointer;font-size:12px;font-weight:600;height:36px;padding:0 13px;transition:background .18s,border-color .18s,transform .15s;text-decoration:none}
   .btn:hover{background:var(--surface)}
   .btn:active{transform:translateY(1px)}
   .btn svg{width:14px;height:14px}
+  .btn[disabled]{opacity:.5;cursor:not-allowed;transform:none}
   .beta{font-family:var(--mono);font-size:8px;letter-spacing:1.3px;color:var(--amber);background:var(--amber-soft);border:1px solid #e6cfb4;border-radius:4px;padding:3px 5px}
 
   .stage{flex:1;min-height:0;overflow:auto;display:flex;flex-direction:column}
@@ -74,13 +75,18 @@
   .empty h1{font-family:var(--serif);font-size:clamp(28px,3vw,40px);font-weight:700;letter-spacing:.2px;margin:0 0 10px}
   .empty h1 em{font-style:normal;color:var(--primary)}
   .empty p{font-size:13px;line-height:1.8;color:var(--muted);max-width:560px;margin:0}
-  .suggest{display:grid;grid-template-columns:1fr 1fr;gap:9px;margin-top:28px;max-width:760px;width:100%}
-  .suggest button{display:flex;align-items:center;gap:10px;text-align:left;background:var(--surface);border:1px solid var(--line);border-radius:13px;padding:12px 13px;cursor:pointer;color:var(--ink-2);font-size:12px;line-height:1.45;box-shadow:var(--shadow-soft);transition:transform .16s,border-color .16s}
+  .suggest{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:9px;margin-top:22px;max-width:860px;width:100%}
+  .suggest button{display:flex;align-items:flex-start;gap:10px;text-align:left;background:var(--surface);border:1px solid var(--line);border-radius:13px;padding:12px 13px;cursor:pointer;color:var(--ink-2);font-size:12px;line-height:1.45;box-shadow:var(--shadow-soft);transition:transform .16s,border-color .16s}
   .suggest button:hover{transform:translateY(-1px);border-color:#d3c8b6}
+  .suggest button[disabled]{opacity:.55;cursor:not-allowed;transform:none}
+  .suggest button[disabled]:hover{transform:none;border-color:var(--line)}
   .suggest .s-icon{width:28px;height:28px;flex:0 0 28px;border-radius:8px;background:var(--primary-soft);color:var(--primary);display:grid;place-items:center}
   .suggest .s-icon.amber{background:var(--amber-soft);color:var(--amber)}
   .suggest .s-icon.grey{background:#eee9df;color:#756c5d}
   .suggest svg{width:14px;height:14px}
+  .goal-text{display:flex;flex-direction:column;gap:3px;min-width:0}
+  .goal-text b{font-size:12.5px;color:var(--ink)}
+  .goal-text span{font-size:11px;line-height:1.5;color:var(--muted)}
 
   .chat{display:none;flex-direction:column;gap:18px;max-width:820px;width:100%;margin:0 auto;padding:18px 0 26px}
   .chat.on{display:flex}
@@ -89,19 +95,17 @@
   .msg.user{justify-content:flex-end}
   .msg-avatar{width:28px;height:28px;flex:0 0 28px;border-radius:9px;background:var(--primary);color:#f6d7bd;display:grid;place-items:center;font-family:var(--mono);font-size:9px;font-weight:700;margin-top:2px}
   .msg.user .msg-avatar{order:2;background:#e9e2d4;color:#716756}
-  .bubble{max-width:min(680px,82%);font-size:12.5px;line-height:1.75;color:var(--ink-2)}
+  .bubble{max-width:min(680px,86%);font-size:12.5px;line-height:1.75;color:var(--ink-2)}
   .msg.user .bubble{background:var(--surface-2);border:1px solid var(--line);border-radius:14px 4px 14px 14px;padding:10px 13px;color:var(--ink)}
-  .msg.agent .bubble{background:transparent;padding:2px 0}
+  .msg.agent .bubble{background:transparent;padding:2px 0;flex:1;min-width:0}
   .msg.agent .bubble b{color:var(--ink)}
-  .cand-list{display:flex;flex-direction:column;gap:7px;margin-top:10px}
+  .ask-meta{font-size:10px;color:var(--muted);margin-top:3px}
+  .cand-list{display:flex;flex-direction:column;gap:7px;margin-top:4px}
   .cand{background:var(--surface);border:1px solid var(--line);border-radius:12px;padding:10px 11px;display:flex;gap:9px;align-items:flex-start;box-shadow:var(--shadow-soft)}
-  .cand-check{width:16px;height:16px;flex:0 0 16px;border:1px solid #cfc6b7;border-radius:5px;margin-top:2px;background:#fffdf8;display:grid;place-items:center;cursor:pointer}
-  .cand-check.on{background:var(--primary);border-color:var(--primary);color:#fff}
-  .cand-check svg{width:10px;height:10px;opacity:0}
-  .cand-check.on svg{opacity:1}
   .cand .what{font-size:12px;line-height:1.55;color:var(--ink)}
   .cand .meta{font-size:10px;color:var(--muted);margin-top:3px}
   .cand .src{font-size:9.5px;color:var(--amber);margin-top:3px}
+  .cand .src a{color:var(--amber);text-decoration:underline;text-underline-offset:2px}
   .reply-actions{display:flex;gap:7px;margin-top:10px;flex-wrap:wrap}
   .mini{height:30px;font-size:11px;padding:0 10px;border-radius:8px}
   .mini.primary{background:var(--primary);border-color:var(--primary);color:#fff}
@@ -118,17 +122,55 @@
   .composer{background:var(--surface);border:1px solid var(--line);border-radius:18px;box-shadow:var(--shadow);padding:11px 12px 10px}
   .composer textarea{width:100%;border:0;background:transparent;outline:none;resize:none;font-family:inherit;font-size:13px;line-height:1.65;color:var(--ink);height:54px;padding:2px 2px 6px}
   .composer textarea::placeholder{color:#a39a8b}
-  .composer-foot{display:flex;align-items:center;gap:6px;border-top:1px solid var(--line-soft);padding-top:8px;margin-top:2px}
-  .attach{display:inline-flex;align-items:center;gap:5px;font-size:10.5px;color:var(--ink-2);background:transparent;border:1px solid var(--line-soft);border-radius:8px;padding:5px 8px;cursor:pointer}
-  .attach:hover{background:var(--surface-2)}
-  .attach svg{width:12px;height:12px;opacity:.75}
+  .composer textarea:disabled{color:#8d8577;cursor:not-allowed}
+  .composer-foot{display:flex;align-items:center;gap:8px;border-top:1px solid var(--line-soft);padding-top:8px;margin-top:2px}
+  .composer-note{font-size:9.5px;line-height:1.5;color:#9a9080}
   .send{margin-left:auto;width:32px;height:32px;border:0;border-radius:10px;background:var(--primary);color:#fff;display:grid;place-items:center;cursor:pointer;flex:0 0 32px}
   .send:hover{background:var(--primary-2)}
+  .send:disabled{background:#cbbfb1;cursor:not-allowed}
   .send svg{width:15px;height:15px}
   .foot-note{text-align:center;font-size:9.5px;color:#a09686;margin-top:7px;line-height:1.5}
   .toast{position:fixed;left:50%;bottom:22px;transform:translate(-50%,16px);background:var(--ink);color:#fff;font-size:11.5px;padding:9px 14px;border-radius:9px;opacity:0;pointer-events:none;transition:.2s;z-index:30;box-shadow:0 10px 30px rgba(0,0,0,.18)}
   .toast.on{opacity:1;transform:translate(-50%,0)}
   .hide{display:none!important}
+
+  /* P6-C2：真实数据屏（加载 / 失败 / 结果），配色沿用本页暖色系 */
+  [hidden]{display:none!important}
+  .goal-note{margin-top:20px;min-height:18px;font-size:11.5px;color:var(--muted);display:flex;align-items:center;justify-content:center;gap:8px;flex-wrap:wrap}
+  .link-btn{border:0;background:transparent;color:var(--primary);font-size:11.5px;font-weight:600;cursor:pointer;padding:2px 4px;text-decoration:underline;text-underline-offset:2px}
+  .empty-tip{margin-top:14px;max-width:760px;width:100%;font-size:11.5px;line-height:1.7;color:var(--muted);background:var(--surface-2);border:1px dashed var(--line);border-radius:10px;padding:10px 12px;text-align:left}
+  .empty-tip a{color:var(--primary);font-weight:600}
+  .ctx-select{padding-right:5px}
+  .ctx-select select{border:0;background:transparent;font-family:inherit;font-size:10px;font-weight:600;color:var(--ink-2);max-width:250px;outline:none;cursor:pointer;text-overflow:ellipsis}
+  .ctx-select select:disabled{color:var(--muted);cursor:not-allowed}
+  .run-head{display:flex;align-items:center;gap:8px;margin-bottom:8px;flex-wrap:wrap}
+  .chip{font-size:10px;font-weight:600;border-radius:99px;padding:2px 8px;border:1px solid var(--line);background:var(--surface-2);color:var(--ink-2)}
+  .chip.queued{background:#f3eee4;border-color:#e2d8c6;color:#7a6c56}
+  .chip.running{background:var(--amber-soft);border-color:#e6cfb4;color:#8f5a16}
+  .chip.succeeded{background:#e7efe3;border-color:#cfe0c6;color:#4b6b3f}
+  .chip.failed{background:#f7e4de;border-color:#e8c9bf;color:#9b3b23}
+  .run-meta{font-size:10px;color:var(--muted)}
+  .run-note{font-size:11.5px;color:var(--muted);margin-top:8px;line-height:1.7}
+  .verdict{border-left:3px solid var(--primary);padding:2px 0 2px 11px;margin:4px 0 16px}
+  .verdict-label{font-size:9.5px;letter-spacing:1.4px;color:var(--primary)}
+  .verdict-text{font-size:13px;color:var(--ink);line-height:1.7;margin-top:3px}
+  .cand-head{font-size:12px;color:var(--ink);font-weight:600;margin:14px 0 6px;display:flex;align-items:baseline;gap:8px;flex-wrap:wrap}
+  .cand-head .cand-hint{font-size:10px;color:var(--muted);font-weight:400}
+  .cand-group{margin-bottom:12px}
+  .group-name{font-size:11px;color:var(--ink-2);font-weight:600;margin:8px 0 6px;display:flex;align-items:center;gap:6px}
+  .group-name span{font-size:9px;color:var(--muted);font-weight:400}
+  .notes{margin-top:12px;font-size:11.5px;color:var(--ink-2)}
+  .notes-label{font-size:10px;letter-spacing:1.2px;color:var(--muted);margin-bottom:4px}
+  .notes ul{margin:0;padding-left:16px;line-height:1.7}
+  .src-row{margin-top:14px;display:flex;gap:6px;flex-wrap:wrap;align-items:center;font-size:10px;color:var(--muted)}
+  .src-chip{font-size:10px;color:var(--ink-2);background:var(--surface-2);border:1px solid var(--line-soft);border-radius:99px;padding:2px 8px;text-decoration:none}
+  .src-chip:hover{border-color:#d3c8b6}
+  .stats{margin-top:10px;font-size:10.5px;color:var(--muted);line-height:1.6}
+  .stats b{color:var(--ink-2);font-weight:600}
+  .disclaimer{margin-top:10px;font-size:10px;color:#8f5a16;background:var(--amber-soft);border:1px solid #e6cfb4;border-radius:8px;padding:6px 9px;display:inline-block}
+  .run-fail{border:1px solid #e8c9bf;background:#fdf6f3;border-radius:12px;padding:11px 12px}
+  .fail-msg{font-size:12.5px;color:#8f3a22;line-height:1.7}
+  .fail-code{font-family:var(--mono);font-size:9.5px;color:var(--muted);margin-top:4px}
 
   /* P6 UI S6：移动端汉堡（≤900 侧栏收起为抽屉） */
   .nav-toggle{display:none;width:36px;height:36px;flex:0 0 36px;border:1px solid var(--line);border-radius:10px;background:var(--surface);color:var(--ink-2);cursor:pointer;place-items:center;padding:0}
@@ -150,6 +192,7 @@
     body.nav-open{overflow:hidden}
     .nav-toggle{display:grid}
     .agent-main{padding:16px 18px}
+    .suggest{grid-template-columns:repeat(2,minmax(0,1fr))}
   }
   @media (max-width:640px){
     .agent-main{padding:14px 12px 14px}
@@ -162,7 +205,7 @@
     .chat{padding:10px 0 16px}
     .bubble{max-width:88%}
     .composer textarea{height:46px}
-    .attach{padding:4px 6px;font-size:9.5px}
+    .ctx-select select{max-width:150px}
   }
 </style>
 <script>
@@ -184,8 +227,12 @@
     <a class="nav-item active agent-nav" href="/agent-preview.html" aria-current="page"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7"><path d="M12 3l1.7 5.3L19 10l-5.3 1.7L12 17l-1.7-5.3L5 10l5.3-1.7z"/><path d="M19 16l.9 2.1L22 19l-2.1.9L19 22l-.9-2.1L16 19l2.1-.9z"/></svg><span>Agent</span><i class="dot"></i></a>
   </nav>
   <div class="sidebar-foot">
-    <div class="quota"><div class="quota-top"><span>本月 Agent</span><span>12 / 30</span></div><div class="quota-bar"><i></i></div><div class="quota-note">免费额度 · 任务与对话合计</div></div>
-    <div class="user"><div class="avatar">李</div><div class="user-text"><div class="user-name">李航</div><div class="user-role">个人工作区</div></div></div>
+    <div class="quota">
+      <div class="quota-top"><span>本月 Agent</span><span id="quotaCount">—</span></div>
+      <div class="quota-bar"><i id="quotaBar"></i></div>
+      <div class="quota-note" id="quotaNote">配额加载中…</div>
+    </div>
+    <div class="user"><div class="avatar" id="userAvatar">—</div><div class="user-text"><div class="user-name" id="userName">—</div><div class="user-role" id="userRole">个人工作区</div></div></div>
   </div>
 </aside>
 <div class="nav-backdrop" id="navBackdrop" aria-hidden="true"></div>
@@ -203,127 +250,708 @@
     <div class="empty" id="empty">
       <div class="agent-orb"><svg viewBox="0 0 24 24" fill="none" stroke="#f6d7bd" stroke-width="1.6"><path d="M12 3l1.7 5.3L19 10l-5.3 1.7L12 17l-1.7-5.3L5 10l5.3-1.7z"/><path d="M19 16l.9 2.1L22 19l-2.1.9L19 22l-.9-2.1L16 19l2.1-.9z"/></svg></div>
       <h1>Hi，我是 <em>录音纪要 Agent</em></h1>
-      <p>基于你的会议、课程和访谈材料，找行动项、做周报、出复习计划。候选会先等你确认，再进待办。</p>
+      <p>基于你已完成的一条材料，整理行动项、做本周回顾、出复习计划。候选会标出来源，需你到材料详情页确认后才会进待办。</p>
       <div class="suggest" id="suggest">
-        <button data-q="整理这周会议里的待办，按负责人分组"><span class="s-icon"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8"><path d="M5 5h14v14H5z"/><path d="M8 9h8M8 13h8M8 17h5"/></svg></span><span>整理这周会议里的待办，按负责人分组</span></button>
-        <button data-q="把上次没做完的事带过来，标一下来源"><span class="s-icon amber"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8"><path d="M10 13a5 5 0 0 0 7 0l2-2a5 5 0 0 0-7-7l-1 1"/><path d="M14 11a5 5 0 0 0-7 0l-2 2a5 5 0 0 0 7 7l1-1"/></svg></span><span>把上次没做完的事带过来，标一下来源</span></button>
-        <button data-q="把这门课的材料变成一个复习计划"><span class="s-icon grey"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8"><path d="M3 6l9-3 9 3-9 3z"/><path d="M6 8v7c0 1.7 3 3 6 3s6-1.3 6-3V8"/></svg></span><span>把这门课的材料变成一个复习计划</span></button>
-        <button data-q="从最近的访谈里提炼用户需求变化"><span class="s-icon"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8"><circle cx="12" cy="8" r="3.2"/><path d="M5 20c0-3.6 3-6 7-6s7 2.4 7 6"/></svg></span><span>从最近的访谈里提炼用户需求变化</span></button>
+        <button type="button" data-goal="action_items" data-label="整理待办" disabled>
+          <span class="s-icon"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8"><path d="M5 5h14v14H5z"/><path d="M8 9h8M8 13h8M8 17h5"/></svg></span>
+          <span class="goal-text"><b>整理待办</b><span>整理这周会议里的待办，按负责人分组</span></span>
+        </button>
+        <button type="button" data-goal="weekly" data-label="本周回顾" disabled>
+          <span class="s-icon amber"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8"><path d="M4 5h16v15H4z"/><path d="M8 3v4M16 3v4M4 10h16"/><path d="M8 14h4M8 17h7"/></svg></span>
+          <span class="goal-text"><b>本周回顾</b><span>把本周处理过的材料整理成一份周回顾</span></span>
+        </button>
+        <button type="button" data-goal="study_plan" data-label="复习计划" disabled>
+          <span class="s-icon grey"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8"><path d="M3 6l9-3 9 3-9 3z"/><path d="M6 8v7c0 1.7 3 3 6 3s6-1.3 6-3V8"/></svg></span>
+          <span class="goal-text"><b>复习计划</b><span>把这门课的材料变成一个复习计划</span></span>
+        </button>
       </div>
+      <div class="goal-note"><span id="goalNoteText">正在加载材料…</span><button type="button" class="link-btn" id="reloadMaterials" hidden>重新加载</button></div>
+      <div class="empty-tip" id="emptyTip" hidden>还没有处理完成的材料。先去<a href="/">工作台</a>上传并跑完一条材料，再回来让 Agent 分析。</div>
     </div>
 
     <div class="chat" id="chat" aria-live="polite"></div>
   </section>
 
   <div class="composer-wrap">
-    <div class="context-bar"><span class="ctx-pill"><b>上下文</b> 最近 5 条材料</span><span class="ctx-pill">同场景优先</span><span class="ctx-pill">不读原文正文</span></div>
+    <div class="context-bar">
+      <label class="ctx-pill ctx-select" for="materialSelect"><b>材料</b><select id="materialSelect" disabled><option value="">加载中…</option></select></label>
+      <span class="ctx-pill">只读 · 不写回待办</span>
+      <span class="ctx-pill">支持 3 种目标</span>
+      <span class="ctx-pill" id="materialHint">材料加载中…</span>
+    </div>
     <div class="composer">
-      <textarea id="input" placeholder="向 Agent 提问，比如：把这场会的待办按负责人分组…"></textarea>
+      <textarea id="input" disabled placeholder="当前支持上方 3 种目标，暂不支持自由输入"></textarea>
       <div class="composer-foot">
-        <button class="attach" data-toast="原型：选择材料作为上下文"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8"><path d="M4 7h16v12H4z"/><path d="M8 7V4h8v3"/></svg>材料</button>
-        <button class="attach" data-toast="原型：选择已有笔记"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8"><path d="M6 3h12v18H6z"/><path d="M9 7h6M9 11h6M9 15h4"/></svg>笔记</button>
-        <button class="attach" data-toast="原型：选择指令模板"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8"><path d="M4 6h16M4 12h10M4 18h7"/></svg>指令</button>
-        <button class="send" id="send" aria-label="发送"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.9"><path d="M4 12l16-8-6 16-3-6z"/></svg></button>
+        <span class="composer-note">自由输入暂未开放：Agent 只有 3 个预设目标，输入框暂不可用。</span>
+        <button class="send" id="send" aria-label="发送（暂不可用）" disabled><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.9"><path d="M4 12l16-8-6 16-3-6z"/></svg></button>
       </div>
     </div>
-    <div class="foot-note">候选行动项需你确认后才会写入待办 · 跨材料建议会标明来源</div>
+    <div class="foot-note">AI 生成，请核对来源；不会自动写入待办 · 候选请到材料详情页确认</div>
   </div>
 </main>
 
 <div class="toast" id="toast"></div>
+<script src="auth.js"></script>
 <script>
-  const empty = document.getElementById('empty');
-  const chat = document.getElementById('chat');
-  const input = document.getElementById('input');
-  const toastEl = document.getElementById('toast');
-  let timer;
-  function toast(msg){
-    toastEl.textContent = msg; toastEl.classList.add('on');
-    clearTimeout(timer); timer = setTimeout(()=>toastEl.classList.remove('on'), 2100);
+/* P6-C2（t4）：Agent 页接真实数据。
+ * 数据来源只有 A 的三个代理端点（POST/GET/retry /api/v1/agent/sessions）+ 既有只读端点：
+ *   GET api/v1/tasks?status=DONE&limit=20（材料下拉）、GET api/v1/quota（侧栏额度）。
+ * 纪律：不调任何写接口（不写回待办）；所有数字取自接口，取不到一律「—」，不回落演示数据；
+ *       轮询 3 秒、终态即停、超过 150 秒停止自动轮询（契约 §5.3）；失败文案逐字用接口返回的 message。
+ */
+(function () {
+  'use strict';
+
+  var STATUS_LABEL = { queued: '排队中', running: '分析中', succeeded: '已完成', failed: '未完成' };
+  var POLL_MS = 3000;
+  var POLL_TIMEOUT_MS = 150000;
+  /* 这些请求层错误再点一次也不会成功（契约 §5.1「可重试」列为否的项） */
+  var NO_RETRY_CODES = {
+    INVALID_PARAM: 1, UNSUPPORTED_GOAL: 1, TASK_NOT_FOUND: 1,
+    SESSION_NOT_FOUND: 1, AGENT_QUOTA_EXCEEDED: 1
+  };
+
+  var state = {
+    materials: [],
+    materialId: null,
+    busy: false,
+    active: null
+  };
+
+  function $(id) { return document.getElementById(id); }
+  var emptyEl = $('empty');
+  var chatEl = $('chat');
+  var stageEl = $('stage');
+  var toastEl = $('toast');
+  var selectEl = $('materialSelect');
+  var materialHintEl = $('materialHint');
+  var goalNoteTextEl = $('goalNoteText');
+  var reloadEl = $('reloadMaterials');
+  var emptyTipEl = $('emptyTip');
+  var quotaCountEl = $('quotaCount');
+  var quotaBarEl = $('quotaBar');
+  var quotaNoteEl = $('quotaNote');
+  var userNameEl = $('userName');
+  var userAvatarEl = $('userAvatar');
+  var userRoleEl = $('userRole');
+  var goalButtons = Array.prototype.slice.call(document.querySelectorAll('#suggest button'));
+
+  var toastTimer = null;
+  function toast(msg) {
+    toastEl.textContent = msg;
+    toastEl.classList.add('on');
+    clearTimeout(toastTimer);
+    toastTimer = setTimeout(function () { toastEl.classList.remove('on'); }, 2100);
   }
-  function esc(s){ return String(s).replace(/[&<>"']/g, c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c])); }
-  function addUser(text){
-    const el = document.createElement('div');
+
+  function esc(value) {
+    return String(value === null || value === undefined ? '' : value)
+      .replace(/[&<>"']/g, function (c) {
+        return { '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c];
+      });
+  }
+  function isNum(v) { return typeof v === 'number' && isFinite(v); }
+  function intText(v) { return isNum(v) ? String(Math.trunc(v)) : '—'; }
+  function secText(ms) {
+    if (!isNum(ms) || ms < 0) return '—';
+    if (ms < 60000) return (ms / 1000).toFixed(1) + ' 秒';
+    var m = Math.floor(ms / 60000);
+    var s = Math.round((ms % 60000) / 1000);
+    return m + ' 分 ' + (s < 10 ? '0' + s : s) + ' 秒';
+  }
+  function terminal(status) { return status === 'succeeded' || status === 'failed'; }
+  function scrollStage() { if (stageEl) stageEl.scrollTop = stageEl.scrollHeight; }
+
+  /* ---------- 统一请求：apiFetch（带登录令牌、401 跳登录） + 状态码 + 解析错误兜底 ---------- */
+  function reqJson(method, url, body) {
+    var opts = { method: method, headers: {} };
+    if (body !== undefined && body !== null) {
+      opts.headers['Content-Type'] = 'application/json';
+      opts.body = JSON.stringify(body);
+    }
+    var call = (typeof apiFetch === 'function') ? apiFetch(url, opts) : fetch(url, opts);
+    return call.then(function (resp) {
+      return resp.text().then(function (text) {
+        var data = {};
+        if (text) {
+          try {
+            data = JSON.parse(text);
+          } catch (e) {
+            data = {};
+          }
+        }
+        if (!data || typeof data !== 'object') data = {};
+        data.__httpStatus = resp.status;
+        var retryAfter = resp.headers ? resp.headers.get('Retry-After') : null;
+        if (retryAfter) data.__retryAfter = retryAfter;
+        return data;
+      }, function () {
+        return { __httpStatus: resp.status };
+      });
+    }, function () {
+      return { __httpStatus: 0 };
+    });
+  }
+
+  /* ---------- 侧栏：真实用户与实时额度（GET api/v1/quota） ---------- */
+  function paintUser(user) {
+    var name = (user && user.username) ? String(user.username).trim() : '';
+    userNameEl.textContent = name || '未登录';
+    userAvatarEl.textContent = name ? name.slice(0, 1).toUpperCase() : '?';
+    userRoleEl.textContent = (user && user.role === 'ADMIN') ? '管理员' : '个人工作区';
+  }
+
+  function renderUser() {
+    var user = (typeof mnCurrentUser === 'function') ? mnCurrentUser() : null;
+    if (user && user.username) { paintUser(user); return; }
+    paintUser(null);
+    /* 本地只存了令牌（换浏览器/清过 mn_user）时，沿用 auth.js 的兜底：只读一次 /auth/me */
+    if (typeof mnGetToken === 'function' && mnGetToken()) {
+      reqJson('GET', 'api/v1/auth/me').then(function (me) {
+        if (me.__httpStatus === 200 && me.username) paintUser(me);
+      });
+    }
+  }
+
+  function renderQuota(meter) {
+    if (!meter || !isNum(meter.used)) { quotaFail(); return; }
+    var used = Math.max(0, Number(meter.used));
+    var limit = (meter.limit === null || meter.limit === undefined) ? null : Number(meter.limit);
+    if (limit === null || !isFinite(limit)) {
+      quotaCountEl.textContent = intText(used) + ' / 不限';
+      quotaBarEl.style.width = '0%';
+      quotaNoteEl.textContent = '当前账号不限额度 · 用量按真实调用累计';
+      return;
+    }
+    quotaCountEl.textContent = intText(used) + ' / ' + intText(limit);
+    quotaBarEl.style.width = (limit > 0 ? Math.min(100, Math.round(used * 100 / limit)) : 0) + '%';
+    quotaNoteEl.textContent = '免费额度 · 任务与对话合计';
+  }
+
+  function quotaFail() {
+    quotaCountEl.textContent = '— / —';
+    quotaBarEl.style.width = '0%';
+    quotaNoteEl.textContent = '配额暂不可用（显示 —，不估算）';
+  }
+
+  function loadQuota() {
+    return reqJson('GET', 'api/v1/quota').then(function (data) {
+      if (data.__httpStatus === 200 && data.agent_calls_month) renderQuota(data.agent_calls_month);
+      else quotaFail();
+    });
+  }
+
+  /* ---------- 材料下拉：既有 GET api/v1/tasks?status=DONE ---------- */
+  function materialName(id) {
+    for (var i = 0; i < state.materials.length; i++) {
+      if (Number(state.materials[i].id) === Number(id)) {
+        var m = state.materials[i];
+        return String(m.display_name || m.ai_title || m.original_name || ('材料 #' + m.id));
+      }
+    }
+    return '材料 #' + id;
+  }
+
+  function setGoalEnabled(on) {
+    goalButtons.forEach(function (btn) { btn.disabled = !on; });
+  }
+
+  function renderMaterials(items) {
+    state.materials = items;
+    selectEl.innerHTML = '';
+    items.forEach(function (item) {
+      var opt = document.createElement('option');
+      opt.value = String(item.id);
+      opt.textContent = String(item.display_name || item.ai_title || item.original_name || ('材料 #' + item.id)) + ' · #' + item.id;
+      selectEl.appendChild(opt);
+    });
+    selectEl.disabled = false;
+    state.materialId = Number(items[0].id);
+    selectEl.value = String(state.materialId);
+    materialHintEl.textContent = '共 ' + items.length + ' 条已完成材料';
+    emptyTipEl.hidden = true;
+    reloadEl.hidden = true;
+    goalNoteTextEl.textContent = '在底部选材料，再点上面任意目标';
+    setGoalEnabled(!state.busy);
+  }
+
+  function materialsEmpty() {
+    state.materials = [];
+    state.materialId = null;
+    selectEl.innerHTML = '<option value="">没有已完成的材料</option>';
+    selectEl.disabled = true;
+    materialHintEl.textContent = '没有处理完成的材料';
+    emptyTipEl.hidden = false;
+    reloadEl.hidden = true;
+    goalNoteTextEl.textContent = '还没有可用的材料';
+    setGoalEnabled(false);
+  }
+
+  function materialsFailed() {
+    state.materials = [];
+    state.materialId = null;
+    selectEl.innerHTML = '<option value="">材料加载失败</option>';
+    selectEl.disabled = true;
+    materialHintEl.textContent = '材料加载失败（显示 —，不估算）';
+    emptyTipEl.hidden = true;
+    reloadEl.hidden = false;
+    goalNoteTextEl.textContent = '材料列表加载失败';
+    setGoalEnabled(false);
+  }
+
+  function loadMaterials() {
+    setGoalEnabled(false);
+    emptyTipEl.hidden = true;
+    reloadEl.hidden = true;
+    goalNoteTextEl.textContent = '正在加载材料…';
+    materialHintEl.textContent = '材料加载中…';
+    return reqJson('GET', 'api/v1/tasks?status=DONE&limit=20').then(function (data) {
+      if (data.__httpStatus === 200 && Array.isArray(data.items)) {
+        if (data.items.length) renderMaterials(data.items);
+        else materialsEmpty();
+      } else if (data.__httpStatus === 401) {
+        goalNoteTextEl.textContent = '登录已失效，正在返回登录页…';
+      } else {
+        materialsFailed();
+      }
+    });
+  }
+
+  /* ---------- 会话气泡 ---------- */
+  function addUserBubble(label, taskId) {
+    var el = document.createElement('div');
     el.className = 'msg user';
-    el.innerHTML = '<div class="msg-avatar">你</div><div class="bubble">'+esc(text)+'</div>';
-    chat.appendChild(el);
+    el.innerHTML = '<div class="msg-avatar">你</div><div class="bubble">' + esc(label) +
+      '<div class="ask-meta">材料 #' + esc(taskId) + '</div></div>';
+    chatEl.appendChild(el);
   }
-  function addTyping(){
-    const el = document.createElement('div');
-    el.className = 'msg agent'; el.id = 'typing';
-    el.innerHTML = '<div class="msg-avatar">AI</div><div class="bubble"><div class="typing"><i></i><i></i><i></i></div></div>';
-    chat.appendChild(el);
-  }
-  function addReply(){
-    document.getElementById('typing')?.remove();
-    const el = document.createElement('div');
+
+  function addAgentBubble() {
+    var el = document.createElement('div');
     el.className = 'msg agent';
-    el.innerHTML = `
-      <div class="msg-avatar">AI</div>
-      <div class="bubble">
-        我看了最近 5 条材料，找到 <b>3 条候选行动项</b>。其中一条是从上次增长会带过来的未完成项，需要你判断是否还相关。
-        <div class="cand-list">
-          <div class="cand"><button class="cand-check on" aria-label="勾选"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="3"><path d="M4 12l5 5L20 6"/></svg></button><div><div class="what">砍掉两个低效投放渠道，下周一前给出保留清单</div><div class="meta">王琳 · 下周一前 · 置信度 0.86</div><div class="src">来源：Q4 增长复盘会</div></div></div>
-          <div class="cand"><button class="cand-check" aria-label="勾选"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="3"><path d="M4 12l5 5L20 6"/></svg></button><div><div class="what">把新客首单成本拆到渠道级，补一张对比表</div><div class="meta">李航 · 本周五 · 置信度 0.78</div><div class="src">来源：Q4 增长复盘会</div></div></div>
-          <div class="cand"><button class="cand-check" aria-label="勾选"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="3"><path d="M4 12l5 5L20 6"/></svg></button><div><div class="what">回访两位首日体验受访者，补齐“导入后下一步”的原话</div><div class="meta">李航 · 本周内 · 置信度 0.72</div><div class="src">来源：产品访谈 · 跨材料（上次未完成）</div></div></div>
-        </div>
-        <div class="reply-actions"><button class="btn mini primary" id="confirm">加入待办</button><button class="btn mini" id="more">再找找</button></div>
-      </div>`;
-    chat.appendChild(el);
-    el.querySelectorAll('.cand-check').forEach(b=>b.addEventListener('click',()=>{
-      b.classList.toggle('on'); toast(b.classList.contains('on')?'已选中候选':'已取消选中');
-    }));
-    el.querySelector('#confirm').addEventListener('click',()=>toast('原型演示：确认后才写入待办'));
-    el.querySelector('#more').addEventListener('click',()=>toast('原型演示：继续从材料里找'));
-    chat.scrollTop = chat.scrollHeight;
+    el.innerHTML = '<div class="msg-avatar">AI</div><div class="bubble">' +
+      '<div class="run-head"><span class="chip queued" data-role="chip">提交中</span>' +
+      '<span class="run-meta" data-role="meta"></span></div>' +
+      '<div data-role="body"></div></div>';
+    chatEl.appendChild(el);
+    scrollStage();
+    return el;
   }
-  function send(text){
-    const value = (text ?? input.value).trim();
-    if(!value){ toast('先写一句想让 Agent 做什么'); input.focus(); return; }
-    empty.classList.add('hide'); chat.classList.add('on');
-    addUser(value); input.value = '';
-    addTyping();
-    setTimeout(addReply, 650);
-    chat.scrollTop = chat.scrollHeight;
+
+  function part(ui, role) { return ui.querySelector('[data-role="' + role + '"]'); }
+  function setChip(ui, status, text) {
+    var chip = part(ui, 'chip');
+    chip.className = 'chip ' + status;
+    chip.textContent = text;
   }
-  document.getElementById('send').addEventListener('click',()=>send());
-  input.addEventListener('keydown',e=>{ if(e.key==='Enter' && !e.shiftKey){ e.preventDefault(); send(); } });
-  document.querySelectorAll('#suggest button').forEach(b=>b.addEventListener('click',()=>send(b.dataset.q)));
-  document.querySelectorAll('[data-toast]').forEach(b=>b.addEventListener('click',()=>toast(b.dataset.toast)));
-  document.getElementById('newChat').addEventListener('click',()=>{
-    chat.innerHTML=''; chat.classList.remove('on'); empty.classList.remove('hide'); input.value=''; input.focus(); toast('已开始新对话');
+  function setMeta(ui, text) { part(ui, 'meta').textContent = text; }
+  function setBody(ui, html) { part(ui, 'body').innerHTML = html; scrollStage(); }
+  function loadingBody(text) {
+    return '<div class="typing"><i></i><i></i><i></i></div><div class="run-note">' + esc(text) + '</div>';
+  }
+
+  /* ---------- 发起 / 轮询 / 重试 / 刷新 ---------- */
+  function start(goal, label, taskIdOverride, silent) {
+    if (state.busy) { toast('本次分析还在进行，完成后可再发起'); return; }
+    var taskId = isNum(taskIdOverride) ? taskIdOverride : state.materialId;
+    if (!taskId) { toast('先选一条处理完成的材料'); return; }
+
+    state.busy = true;
+    setGoalEnabled(false);
+    reloadEl.hidden = true;
+    goalNoteTextEl.textContent = '本次分析进行中，完成后可再发起';
+    emptyEl.classList.add('hide');
+    chatEl.classList.add('on');
+    if (!silent) addUserBubble(label, taskId);
+
+    var ui = addAgentBubble();
+    ui.dataset.goal = goal;
+    ui.dataset.label = label;
+    ui.dataset.taskId = String(taskId);
+    setMeta(ui, materialName(taskId) + ' · ' + label);
+    setBody(ui, loadingBody('正在提交…'));
+
+    reqJson('POST', 'api/v1/agent/sessions', { task_id: Number(taskId), goal: goal }).then(function (data) {
+      if ((data.__httpStatus === 202 || data.__httpStatus === 200) && data.session_id) {
+        beginSession(ui, data, taskId, goal, label);
+      } else {
+        renderRequestError(ui, data, taskId, goal, label);
+        finishBusy();
+      }
+    });
+  }
+
+  function beginSession(ui, view, taskId, goal, label) {
+    stopPolling();
+    state.busy = true;
+    setGoalEnabled(false);
+    state.active = {
+      id: view.session_id,
+      taskId: taskId,
+      goal: goal,
+      label: label,
+      attempt: isNum(view.attempt) ? view.attempt : 1,
+      deadline: Date.now() + POLL_TIMEOUT_MS,
+      timer: null
+    };
+    renderSession(ui, view);
+    if (terminal(view.status)) {
+      finishBusy();
+      loadQuota();
+    } else {
+      schedulePoll(ui);
+    }
+  }
+
+  function schedulePoll(ui) {
+    if (!state.active) return;
+    state.active.timer = setTimeout(function () { pollOnce(ui); }, POLL_MS);
+  }
+
+  function stopPolling() {
+    if (state.active && state.active.timer) {
+      clearTimeout(state.active.timer);
+      state.active.timer = null;
+    }
+  }
+
+  function pollOnce(ui) {
+    if (!state.active) return;
+    var active = state.active;
+    if (Date.now() >= active.deadline) { renderStalled(ui, active); finishBusy(); return; }
+    reqJson('GET', 'api/v1/agent/sessions/' + encodeURIComponent(active.id)).then(function (data) {
+      if (!state.active || state.active !== active) return;
+      if (data.__httpStatus === 200 && data.session_id) {
+        renderSession(ui, data);
+        if (terminal(data.status)) { finishBusy(); loadQuota(); return; }
+        if (Date.now() >= active.deadline) { renderStalled(ui, active); finishBusy(); return; }
+        schedulePoll(ui);
+        return;
+      }
+      renderRequestError(ui, data, active.taskId, active.goal, active.label);
+      finishBusy();
+    });
+  }
+
+  function renderSession(ui, view) {
+    var status = String(view.status || '');
+    setChip(ui, status || 'running', STATUS_LABEL[status] || '处理中');
+
+    var taskId = isNum(view.task_id) ? view.task_id : (state.active ? state.active.taskId : null);
+    var attempt = isNum(view.attempt) ? view.attempt : 1;
+    var meta = '材料 #' + (taskId === null ? '—' : esc(taskId)) + ' · 第 ' + attempt + ' 次';
+    if (view.reused === true) meta += ' · 复用已有会话';
+    setMeta(ui, meta);
+
+    if (status === 'succeeded') {
+      renderArtifact(ui, view);
+    } else if (status === 'failed') {
+      renderFailure(ui, view, taskId);
+    } else {
+      setBody(ui, loadingBody(status === 'queued' ? '已受理，排队中…' : '正在读取材料并分析…'));
+    }
+    if (view.quota) renderQuota(view.quota);
+  }
+
+  function renderArtifact(ui, view) {
+    var artifact = view.artifact || {};
+    var items = Array.isArray(artifact.action_items) ? artifact.action_items : [];
+    var html = '';
+
+    html += '<div class="verdict"><div class="verdict-label">结论</div><div class="verdict-text">' +
+      esc(artifact.summary || '—') + '</div></div>';
+
+    html += '<div class="cand-head">候选行动项 <b>' + items.length + '</b> 条' +
+      '<span class="cand-hint">按负责人分组 · 需你确认后才写入待办</span></div>';
+    if (!items.length) {
+      html += '<div class="run-note">本次没有可用的候选行动项。</div>';
+    } else {
+      html += renderGroups(items);
+    }
+
+    var notes = Array.isArray(artifact.notes) ? artifact.notes.filter(function (n) {
+      return typeof n === 'string' && n.trim();
+    }) : [];
+    if (notes.length) {
+      html += '<div class="notes"><div class="notes-label">备注</div><ul>';
+      notes.forEach(function (n) { html += '<li>' + esc(n) + '</li>'; });
+      html += '</ul></div>';
+    }
+
+    var ids = Array.isArray(view.source_task_ids) ? view.source_task_ids.filter(isNum) : [];
+    if (ids.length) {
+      html += '<div class="src-row"><span>参考来源</span>';
+      ids.forEach(function (id) {
+        html += '<a class="src-chip" href="task.html?id=' + encodeURIComponent(id) + '">材料 #' + esc(id) + '</a>';
+      });
+      html += '</div>';
+    }
+
+    html += '<div class="stats">' + statsText(view.stats) + '</div>';
+    html += '<div class="disclaimer">AI 生成，请核对来源；不会自动写入待办。</div>';
+    if (isNum(view.task_id)) {
+      html += '<div class="reply-actions"><a class="btn mini" href="task.html?id=' +
+        encodeURIComponent(view.task_id) + '">去材料详情页确认候选</a></div>';
+    }
+    setBody(ui, html);
+  }
+
+  function renderGroups(items) {
+    var groups = {};
+    var order = [];
+    items.forEach(function (item) {
+      var who = item && typeof item.who === 'string' ? item.who.trim() : '';
+      var key = who || '__unknown__';
+      if (!groups[key]) { groups[key] = []; order.push(key); }
+      groups[key].push(item);
+    });
+    var keys = order.filter(function (k) { return k !== '__unknown__'; });
+    keys.sort(function (a, b) { return a.localeCompare(b, 'zh-Hans-CN'); });
+    if (order.indexOf('__unknown__') >= 0) keys.push('__unknown__');
+
+    var html = '';
+    keys.forEach(function (key) {
+      var list = groups[key];
+      var name = key === '__unknown__' ? '待确认' : key;
+      html += '<div class="cand-group"><div class="group-name">' + esc(name) +
+        ' <span>' + list.length + ' 条</span></div><div class="cand-list">';
+      list.forEach(function (item) { html += renderItem(item); });
+      html += '</div></div>';
+    });
+    return html;
+  }
+
+  function renderItem(item) {
+    var what = item && typeof item.what === 'string' && item.what.trim() ? item.what : '—';
+    var when = item && typeof item.when === 'string' && item.when.trim() ? item.when.trim() : '';
+    var html = '<div class="cand"><div><div class="what">' + esc(what) + '</div>';
+    if (when) html += '<div class="meta">时间：' + esc(when) + '</div>';
+    html += '<div class="src">' + sourceText(item) + '</div></div></div>';
+    return html;
+  }
+
+  function sourceText(item) {
+    var tid = item && item.source_task_id !== null && item.source_task_id !== undefined
+      ? String(item.source_task_id).trim() : '';
+    var parts = [];
+    if (/^\d+$/.test(tid)) {
+      parts.push('<a href="task.html?id=' + encodeURIComponent(tid) + '">材料 #' + esc(tid) + '</a>');
+    } else if (tid) {
+      parts.push('材料 ' + esc(tid));
+    }
+    if (item && isNum(item.source_turn)) parts.push('第 ' + intText(item.source_turn) + ' 段');
+    return '来源：' + (parts.length ? parts.join(' · ') : '—');
+  }
+
+  function statsText(stats) {
+    if (!stats || typeof stats !== 'object') {
+      return '本次模型调用 <b>—</b> 次 · <b>—</b> tokens · 步骤 <b>—</b> · 耗时 <b>—</b>';
+    }
+    return '本次模型调用 <b>' + intText(stats.llm_calls) + '</b> 次 · <b>' +
+      intText(stats.total_tokens) + '</b> tokens · 步骤 <b>' + intText(stats.steps) +
+      '</b> · 耗时 <b>' + secText(stats.latency_ms) + '</b>';
+  }
+
+  function renderFailure(ui, view, taskId) {
+    setChip(ui, 'failed', '未完成');
+    var msg = typeof view.message === 'string' && view.message.trim()
+      ? view.message : '本次会话失败，可稍后重试';
+    var code = typeof view.error_code === 'string' && view.error_code.trim() ? view.error_code : '';
+    var html = '<div class="run-fail"><div class="fail-msg">' + esc(msg) + '</div>';
+    if (code) html += '<div class="fail-code">错误码：' + esc(code) + '</div>';
+    html += '<div class="stats">' + statsText(view.stats) + '</div>';
+    html += '<div class="reply-actions"><button type="button" class="btn mini primary" data-act="retry">重试</button>';
+    if (taskId !== null && taskId !== undefined) {
+      html += '<a class="btn mini" href="task.html?id=' + encodeURIComponent(taskId) + '">去材料详情页</a>';
+    }
+    html += '</div></div>';
+    setBody(ui, html);
+    var btn = ui.querySelector('[data-act="retry"]');
+    if (btn) {
+      btn.addEventListener('click', function () {
+        retrySession(ui, view.session_id, taskId, ui.dataset.goal, ui.dataset.label);
+      });
+    }
+  }
+
+  function retrySession(ui, sessionId, taskId, goal, label) {
+    if (state.busy) { toast('本次分析还在进行，完成后可再重试'); return; }
+    state.busy = true;
+    setGoalEnabled(false);
+    goalNoteTextEl.textContent = '正在重试…';
+    setChip(ui, 'queued', '提交中');
+    setBody(ui, loadingBody('正在重试…'));
+    reqJson('POST', 'api/v1/agent/sessions/' + encodeURIComponent(sessionId) + '/retry').then(function (data) {
+      if (data.__httpStatus === 202 && data.session_id) {
+        beginSession(ui, data, taskId, goal, label);
+      } else {
+        renderRequestError(ui, data, taskId, goal, label);
+        finishBusy();
+      }
+    });
+  }
+
+  function renderStalled(ui, active) {
+    setChip(ui, 'running', '处理中');
+    setBody(ui, '<div class="run-note">仍在处理，可稍后刷新。会话可能仍在后台运行；刷新状态不会重复计费。</div>' +
+      '<div class="reply-actions"><button type="button" class="btn mini" data-act="refresh">刷新状态</button></div>');
+    var btn = ui.querySelector('[data-act="refresh"]');
+    if (btn) {
+      btn.addEventListener('click', function () {
+        btn.disabled = true;
+        btn.textContent = '刷新中…';
+        refreshSession(ui, active.id, active.taskId, active.goal, active.label);
+      });
+    }
+  }
+
+  function refreshSession(ui, id, taskId, goal, label) {
+    setBody(ui, loadingBody('正在刷新状态…'));
+    reqJson('GET', 'api/v1/agent/sessions/' + encodeURIComponent(id)).then(function (data) {
+      if (data.__httpStatus === 200 && data.session_id) {
+        /* 已有别的会话在跟踪时不抢占轮询：只做一次性读取，避免两条会话共用一份定时器 */
+        if (state.active && state.active.id !== id) {
+          renderSession(ui, data);
+          if (!terminal(data.status)) {
+            renderStalled(ui, { id: id, taskId: taskId, goal: goal, label: label });
+          }
+          return;
+        }
+        if (!state.active) {
+          state.active = {
+            id: id, taskId: taskId, goal: goal, label: label,
+            attempt: isNum(data.attempt) ? data.attempt : 1,
+            deadline: Date.now() + POLL_TIMEOUT_MS, timer: null
+          };
+          state.busy = true;
+          setGoalEnabled(false);
+        } else {
+          state.active.deadline = Date.now() + POLL_TIMEOUT_MS;
+        }
+        renderSession(ui, data);
+        if (terminal(data.status)) { finishBusy(); loadQuota(); }
+        else schedulePoll(ui);
+      } else {
+        renderRequestError(ui, data, taskId, goal, label);
+        finishBusy();
+      }
+    });
+  }
+
+  function defaultErrorText(status, code) {
+    if (status === 0) return '无法连接服务，请检查网络后重试';
+    if (status === 429) return '请求太频繁或额度已用完，请稍后重试';
+    if (status === 503) return 'Agent 服务未启动或暂不可用';
+    if (status === 504) return 'Agent 服务响应超时，请稍后重试';
+    if (status === 409) return '当前状态不允许该操作';
+    if (code === 'TASK_NOT_DONE') return '这条材料还没处理完，完成后再让 Agent 分析';
+    return '请求失败，请稍后重试';
+  }
+
+  function renderRequestError(ui, data, taskId, goal, label) {
+    var status = data.__httpStatus || 0;
+    setChip(ui, 'failed', status === 0 ? '连接失败' : '未发起');
+    var code = typeof data.code === 'string' && data.code.trim() ? data.code : (status === 0 ? 'NETWORK' : '');
+    var msg = typeof data.message === 'string' && data.message.trim()
+      ? data.message : defaultErrorText(status, code);
+    var retryable = status === 0 || !NO_RETRY_CODES[code];
+
+    var html = '<div class="run-fail"><div class="fail-msg">' + esc(msg) + '</div>';
+    if (code) html += '<div class="fail-code">错误码：' + esc(code) + '</div>';
+    if (data.__retryAfter) html += '<div class="run-note">可在约 ' + esc(data.__retryAfter) + ' 秒后重试。</div>';
+    html += '<div class="stats">' + statsText(null) + '</div>';
+    if (retryable) {
+      html += '<div class="reply-actions"><button type="button" class="btn mini primary" data-act="again">重试</button></div>';
+    }
+    html += '</div>';
+    setBody(ui, html);
+
+    var btn = ui.querySelector('[data-act="again"]');
+    if (btn) {
+      btn.addEventListener('click', function () {
+        btn.disabled = true;
+        btn.textContent = '已重试';
+        var tid = Number(ui.dataset.taskId);
+        start(goal, label, isFinite(tid) && tid > 0 ? tid : null, true);
+      });
+    }
+  }
+
+  function finishBusy() {
+    stopPolling();
+    state.active = null;
+    state.busy = false;
+    setGoalEnabled(state.materials.length > 0);
+    goalNoteTextEl.textContent = state.materials.length
+      ? '在底部选材料，再点上面任意目标' : '还没有可用的材料';
+  }
+
+  function newChat() {
+    stopPolling();
+    state.active = null;
+    state.busy = false;
+    chatEl.innerHTML = '';
+    chatEl.classList.remove('on');
+    emptyEl.classList.remove('hide');
+    setGoalEnabled(state.materials.length > 0);
+    goalNoteTextEl.textContent = state.materials.length
+      ? '在底部选材料，再点上面任意目标' : '还没有可用的材料';
+    scrollStage();
+  }
+
+  /* ---------- 事件 ---------- */
+  goalButtons.forEach(function (btn) {
+    btn.addEventListener('click', function () {
+      start(btn.getAttribute('data-goal'), btn.getAttribute('data-label'), null, false);
+    });
+  });
+  selectEl.addEventListener('change', function () {
+    var value = Number(selectEl.value);
+    state.materialId = isFinite(value) && value > 0 ? value : null;
+    if (state.materialId) goalNoteTextEl.textContent = '已选：' + materialName(state.materialId) + ' · 再点上面任意目标';
+  });
+  reloadEl.addEventListener('click', loadMaterials);
+  $('newChat').addEventListener('click', function () {
+    newChat();
+    toast('已开始新对话');
   });
 
   /* P6 UI S6：移动端汉堡 / 抽屉（≤900 显示按钮；Esc、点遮罩、点导航后关闭） */
-  (function initNav(){
-    const body = document.body;
-    const toggle = document.getElementById('navToggle');
-    const backdrop = document.getElementById('navBackdrop');
-    const sidebar = document.getElementById('agentSidebar');
+  (function initNav() {
+    var body = document.body;
+    var toggle = $('navToggle');
+    var backdrop = $('navBackdrop');
+    var sidebar = $('agentSidebar');
     if (!toggle || !backdrop || !sidebar) return;
-    function isOpen(){ return body.classList.contains('nav-open'); }
-    function setOpen(open, focusToggle){
+    function isOpen() { return body.classList.contains('nav-open'); }
+    function setOpen(open, focusToggle) {
       body.classList.toggle('nav-open', !!open);
       toggle.setAttribute('aria-expanded', open ? 'true' : 'false');
       if (open) {
-        const first = sidebar.querySelector('a');
+        var first = sidebar.querySelector('a');
         if (first) first.focus();
       } else if (focusToggle) {
         toggle.focus();
       }
     }
-    toggle.addEventListener('click',()=>setOpen(!isOpen(), true));
-    backdrop.addEventListener('click',()=>setOpen(false, true));
-    document.addEventListener('keydown',(e)=>{
+    toggle.addEventListener('click', function () { setOpen(!isOpen(), true); });
+    backdrop.addEventListener('click', function () { setOpen(false, true); });
+    document.addEventListener('keydown', function (e) {
       if (e.key === 'Escape' && isOpen()) setOpen(false, true);
     });
-    sidebar.addEventListener('click',(e)=>{
+    sidebar.addEventListener('click', function (e) {
       if (e.target.closest('a') && isOpen()) setOpen(false, false);
     });
-    window.addEventListener('resize',()=>{
+    window.addEventListener('resize', function () {
       if (window.innerWidth > 900 && isOpen()) setOpen(false, false);
     });
   })();
+
+  /* ---------- 启动 ---------- */
+  renderUser();
+  loadQuota();
+  loadMaterials();
+})();
 </script>
 </body>
 </html>
