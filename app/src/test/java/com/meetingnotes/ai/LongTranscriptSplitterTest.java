@@ -97,11 +97,35 @@ class LongTranscriptSplitterTest {
         String part = LongTranscriptSplitter.partInstruction(2, 5);
         assertTrue(part.contains("2/5"), "分段提示含段号/总数");
         assertTrue(part.contains("summary") && part.contains("keywords"), "分段提示只产 summary/keywords");
-        assertTrue(part.contains("不要输出 todos"), "分段视角不产待办（防幻觉）");
+        assertTrue(part.contains("不要输出 todos") && part.contains("不要输出 todos 或 keypoints"),
+                "分段视角不产待办/要点（防幻觉）");
+        assertFalse(part.contains("\"keypoints\""), "分段提示不给出 keypoints 字段样例");
 
         String merge = LongTranscriptSplitter.mergeInstruction(7);
         assertTrue(merge.contains("7"), "合并提示含段数");
         assertTrue(merge.contains("todos"), "合并提示产最终 todos");
         assertTrue(merge.contains("keypoints"), "T4.115 返工建议②：合并提示产 keypoints（长稿要点不再恒空）");
+    }
+
+    /** P6 长稿旧口径修正：中性文案（不假设会议）+ summary ≤120 字 + keypoints 对象数组 3~6 条。 */
+    @Test
+    void instructionsUseNeutralCopyAndTightenedBudgets() {
+        String part = LongTranscriptSplitter.partInstruction(1, 3);
+        assertTrue(part.contains("同一份转写内容"), "分段提示用中性“转写/内容”表述");
+        assertFalse(part.contains("会议"), "分段提示不假设会议场景");
+        assertTrue(part.contains("不超过 120 字"), "分段 summary 收紧到 ≤120 字");
+        assertTrue(part.contains("本段核心结论") && part.contains("只写一句"), "分段只写本段一句核心结论");
+
+        String merge = LongTranscriptSplitter.mergeInstruction(3);
+        assertFalse(merge.contains("会议"), "合并提示不假设会议场景");
+        assertTrue(merge.contains("不超过 120 字") && merge.contains("只写一句"), "综合 summary 一句核心结论 ≤120 字");
+        assertTrue(merge.contains("不复述过程"), "综合 summary 不复述过程");
+        assertTrue(merge.contains("\"keypoints\":[{\"title\"") && merge.contains("\"detail\""),
+                "keypoints 改为对象数组（title/detail），与既有 Keypoints.parse 一致");
+        assertTrue(merge.contains("3~6 条") && merge.contains("16 字"), "keypoints 3~6 条、title ≤16 字");
+        assertTrue(merge.contains("60~120 字") && merge.contains("先结论后依据") && merge.contains("；"),
+                "detail 60~120 字、先结论后依据、用“；”分句");
+        assertTrue(merge.contains("最多 10 个"), "keywords 仍 ≤10");
+        assertTrue(merge.contains("\"todos\""), "todos 口径保持");
     }
 }
