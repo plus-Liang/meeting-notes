@@ -32,6 +32,12 @@ public final class AgentSessionContract {
     public static final Set<String> ALLOWED_INPUT_KEYS =
             Set.of("task_id", "goal", "material_ids", "question");
 
+    /**
+     * P1a 合并请求体白名单：{@code session_ids}（恰好两条）+ 可选的 {@code question}；
+     * 出现其它键（含 {@code user_id}）一律 400。
+     */
+    public static final Set<String> MERGE_INPUT_KEYS = Set.of("session_ids", "question");
+
     /** 目标白名单（B 只有三个提示词模板，多一个就是编造映射）。 */
     public static final Set<String> GOALS = Set.of("action_items", "weekly", "study_plan");
 
@@ -43,6 +49,20 @@ public final class AgentSessionContract {
 
     /** 自由问题长度上限（字符；空白或超长 → 400 INVALID_PARAM）。 */
     public static final int MAX_QUESTION_CHARS = 500;
+
+    /* ---------------- P1a：回答历史 + 两条回答合并 ---------------- */
+
+    /** 历史列表每页上限（A 的 limit 默认/上限同源；超过即 400）。 */
+    public static final int MAX_HISTORY_LIMIT = 20;
+
+    /** 历史摘要上限（字符；A 再兜一层，防 B 未来放宽）。 */
+    public static final int HISTORY_SUMMARY_CHARS = 120;
+
+    /** 合并恰好两条：少于/多于/同一条都 400（语义校验在 B）。 */
+    public static final int MERGE_SESSIONS = 2;
+
+    /** 合并结果来源上限（两条回答去重后可能多于单条会话的 12）。 */
+    public static final int MERGE_SOURCE_LIMIT = 24;
 
     /* ---------------- 会话状态机（§4.1） ---------------- */
 
@@ -63,6 +83,7 @@ public final class AgentSessionContract {
     public static final String CODE_SESSION_NOT_FOUND = "SESSION_NOT_FOUND";
     public static final String CODE_TASK_NOT_DONE = "TASK_NOT_DONE";
     public static final String CODE_SESSION_NOT_RETRYABLE = "SESSION_NOT_RETRYABLE";
+    public static final String CODE_SESSION_NOT_SUCCEEDED = "SESSION_NOT_SUCCEEDED";
     public static final String CODE_AGENT_QUOTA_EXCEEDED = "AGENT_QUOTA_EXCEEDED";
     public static final String CODE_AGENT_BUSY = "AGENT_BUSY";
     public static final String CODE_AGENT_BAD_RESPONSE = "AGENT_BAD_RESPONSE";
@@ -76,6 +97,7 @@ public final class AgentSessionContract {
     public static final String MSG_SESSION_NOT_FOUND = "会话不存在或无权访问";
     public static final String MSG_TASK_NOT_DONE = "这条材料还没处理完，完成后再让 Agent 分析";
     public static final String MSG_SESSION_NOT_RETRYABLE = "这次会话不需要重试";
+    public static final String MSG_SESSION_NOT_SUCCEEDED = "只能合并两条已完成的回答";
     public static final String MSG_AGENT_BAD_RESPONSE = "Agent 返回异常，请稍后重试";
     public static final String MSG_AGENT_UNAVAILABLE = "Agent 服务未启动或暂不可用";
     public static final String MSG_AGENT_TIMEOUT = "Agent 服务响应超时，请稍后重试";

@@ -17,6 +17,7 @@ import java.util.List;
 
 import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.junit.jupiter.api.Assertions.assertNotNull;
+import static org.junit.jupiter.api.Assertions.assertNull;
 import static org.junit.jupiter.api.Assertions.assertThrows;
 import static org.junit.jupiter.api.Assertions.assertTrue;
 
@@ -149,6 +150,79 @@ class AgentProxyClientTest {
         assertEquals(2, view.attempt());
         assertEquals(HttpMethod.POST, calls.get(0).method());
         assertEquals("/api/v1/sessions/" + SESSION + "/retry", calls.get(0).path());
+    }
+
+    /* ---------------- P1a：回答历史 + 合并 ---------------- */
+
+    @Test
+    void listForwardsLimitAndKeepsOnlyWhitelistedFields() {
+        respondWith(200, """
+                {"items":[{"session_id":"%s","goal":"action_items","status":"succeeded",
+                  "source_task_ids":[951],"created_at":"2026-12-14T02:11:03Z",
+                  "summary":"一句话","has_action_items":true,"reason":"internal"}]}
+                """.formatted(SESSION));
+
+        AgentSessionList list = client.list(USER, 20);
+
+        assertEquals(1, list.items().size());
+        assertEquals("一句话", list.items().get(0).summary());
+        assertEquals(1, calls.size());
+        Call call = calls.get(0);
+        assertEquals(HttpMethod.GET, call.method());
+        assertEquals("/api/v1/sessions?limit=20", call.path());
+        assertNull(call.body());
+        assertEquals(USER, call.userId());
+    }
+
+    @Test
+    void mergeForwardsTwoIdsAndOptionalQuestion() {
+        respondWith(200, """
+                {"summary":"合并","action_items":[],"sources":[],
+                 "notes":[],"stats":{"sessions":2,"action_items":0,"conflicts":0,"sources":0}}
+                """);
+
+        AgentMergeView view = client.merge(USER, List.of(SESSION, "7a1c7a1c7a1c7a1c7a1c7a1c7a1c7a1c"),
+                "共同点？");
+
+        assertEquals("合并", view.summary());
+        Call call = calls.get(0);
+        assertEquals(HttpMethod.POST, call.method());
+        assertEquals("/api/v1/sessions/merge", call.path());
+        assertEquals(USER, call.userId());
+        assertEquals(USER, call.body().get("user_id").asLong());
+        assertEquals(2, call.body().get("session_ids").size());
+        assertEquals("共同点？", call.body().get("question").asText());
+    }
+
+    @Test
+    void mergeOmitsBlankQuestion() {
+        respondWith(200, "{\"summary\":\"s\"}");
+
+        client.merge(USER, List.of(SESSION, "7a1c7a1c7a1c7a1c7a1c7a1c7a1c7a1c"), "   ");
+
+        assertNull(calls.get(0).body().get("question"));
+    }
+
+    @Test
+    void mergeMapsConflictToSessionNotSucceeded() {
+        respondWith(409, "{\"code\":\"SESSION_NOT_SUCCEEDED\"}");
+
+        ApiException e = assertThrows(ApiException.class,
+                () -> client.merge(USER, List.of(SESSION, "7a1c7a1c7a1c7a1c7a1c7a1c7a1c7a1c"), null));
+
+        assertEquals(409, e.getStatus());
+        assertEquals("SESSION_NOT_SUCCEEDED", e.getCode());
+        assertEquals("只能合并两条已完成的回答", e.getMessage());
+    }
+
+    @Test
+    void listRejectsMalformedBodyWith502() {
+        respondWith(200, "{\"items\":\"not-an-array\"}");
+
+        ApiException e = assertThrows(ApiException.class, () -> client.list(USER, 20));
+
+        assertEquals(502, e.getStatus());
+        assertEquals("AGENT_BAD_RESPONSE", e.getCode());
     }
 
     /* ---------------- 2xx：白名单重建 ---------------- */

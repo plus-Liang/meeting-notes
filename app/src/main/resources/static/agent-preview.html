@@ -237,6 +237,51 @@
     .modal-actions .btn{height:32px;padding:0 10px}
   }
 
+  /* P1a：回答历史（左侧栏 / ≤900 顶部横条）+ 两条回答合并结果 */
+  .agent-body{flex:1;min-height:0;display:flex;gap:18px;width:100%}
+  .chat-col{flex:1;min-width:0;min-height:0;display:flex;flex-direction:column}
+  .history-toggle b{font-family:var(--mono);font-size:9.5px;color:var(--primary);margin-left:2px}
+  .history-pane{width:252px;flex:0 0 252px;display:flex;flex-direction:column;min-height:0;background:rgba(255,253,248,.62);border:1px solid var(--line-soft);border-radius:16px;padding:12px 12px 10px;margin-bottom:20px;box-shadow:var(--shadow-soft)}
+  .history-pane[hidden]{display:none!important}
+  .history-head{display:flex;align-items:center;gap:8px;flex:0 0 auto}
+  .history-title{font-family:var(--serif);font-size:14px;font-weight:700;letter-spacing:.2px;display:flex;align-items:baseline;gap:6px}
+  .history-count{font-family:var(--mono);font-size:10px;font-weight:400;color:var(--muted)}
+  .history-refresh{margin-left:auto;border:0;background:transparent;color:var(--primary);font-family:inherit;font-size:10.5px;font-weight:600;cursor:pointer;padding:3px 4px}
+  .history-refresh:hover{text-decoration:underline;text-underline-offset:2px}
+  .history-refresh[disabled]{color:var(--muted);cursor:not-allowed;text-decoration:none}
+  .history-hint{font-size:9.5px;line-height:1.55;color:var(--muted);margin:6px 0 8px;flex:0 0 auto}
+  .history-list{flex:1;min-height:80px;overflow:auto;display:flex;flex-direction:column;gap:7px;padding-right:2px;-webkit-overflow-scrolling:touch}
+  .history-empty{font-size:10.5px;line-height:1.7;color:var(--muted);padding:14px 6px;text-align:center}
+  .history-empty button{margin-top:6px}
+  .history-card{display:flex;gap:8px;align-items:flex-start;text-align:left;background:var(--surface);border:1px solid var(--line-soft);border-radius:12px;padding:9px 10px;cursor:pointer;transition:border-color .16s,background .16s;width:100%;font-family:inherit}
+  .history-card:hover{border-color:#d3c8b6}
+  .history-card.sel{border-color:var(--primary);background:var(--primary-soft)}
+  .history-card.disabled{opacity:.58;cursor:not-allowed}
+  .history-card.disabled:hover{border-color:var(--line-soft)}
+  .history-card:focus-visible{outline:2px solid var(--primary);outline-offset:2px}
+  .history-check{width:16px;height:16px;flex:0 0 16px;margin-top:2px;border:1.5px solid #c9bfae;border-radius:5px;background:var(--surface);color:#fff;display:grid;place-items:center;font-size:10px;line-height:1}
+  .history-card.sel .history-check{background:var(--primary);border-color:var(--primary)}
+  .history-body{min-width:0;flex:1;display:flex;flex-direction:column;gap:3px}
+  .history-goal{font-size:9px;letter-spacing:.6px;color:var(--amber);text-transform:uppercase}
+  .history-summary{font-size:11px;line-height:1.5;color:var(--ink-2);display:-webkit-box;-webkit-line-clamp:3;-webkit-box-orient:vertical;overflow:hidden;word-break:break-word}
+  .history-meta{font-size:9px;color:var(--muted);display:flex;gap:7px;flex-wrap:wrap}
+  .history-meta .bad{color:#9b3b23}
+  .history-foot{flex:0 0 auto;border-top:1px solid var(--line-soft);margin-top:8px;padding-top:9px;display:flex;flex-direction:column;gap:7px}
+  .history-selected{font-size:10px;color:var(--muted)}
+  .history-selected b{color:var(--ink-2)}
+  .history-foot .btn{width:100%;height:32px;font-size:11px}
+  .merge-summary{white-space:pre-line}
+  .merge-head{font-size:12px;color:var(--ink);font-weight:600;margin:14px 0 6px;display:flex;align-items:baseline;gap:8px;flex-wrap:wrap}
+  .merge-head .merge-hint{font-size:10px;color:var(--muted);font-weight:400}
+  .merge-list{display:flex;flex-direction:column;gap:7px}
+  .merge-item{background:var(--surface);border:1px solid var(--line);border-radius:12px;padding:10px 11px;box-shadow:var(--shadow-soft)}
+  .merge-item.conflict{border-color:#e8c9bf;background:#fdf6f3}
+  .merge-what{font-size:12px;line-height:1.55;color:var(--ink);display:flex;gap:7px;align-items:flex-start;flex-wrap:wrap}
+  .merge-badge{font-size:9px;color:#9b3b23;background:#f7e4de;border:1px solid #e8c9bf;border-radius:99px;padding:1px 6px;flex:0 0 auto}
+  .merge-meta{font-size:10px;color:var(--muted);margin-top:4px;line-height:1.6;display:flex;gap:9px;flex-wrap:wrap}
+  .merge-meta a{color:var(--primary);text-decoration:none}
+  .merge-meta a:hover{text-decoration:underline;text-underline-offset:2px}
+
   /* P6 UI S6：移动端汉堡（≤900 侧栏收起为抽屉） */
   .nav-toggle{display:none;width:36px;height:36px;flex:0 0 36px;border:1px solid var(--line);border-radius:10px;background:var(--surface);color:var(--ink-2);cursor:pointer;place-items:center;padding:0}
   .nav-toggle svg{width:18px;height:18px}
@@ -259,6 +304,11 @@
     .nav-toggle{display:grid}
     .agent-main{padding:16px 18px}
     .suggest{grid-template-columns:repeat(2,minmax(0,1fr))}
+    .agent-body{flex-direction:column;gap:10px}
+    .history-pane{width:auto;flex:0 0 auto;max-height:200px;margin-bottom:0;padding:10px 11px 8px}
+    .history-list{flex-direction:row;overflow-x:auto;overflow-y:hidden;padding-bottom:5px;min-height:0}
+    .history-card{flex:0 0 232px}
+    .history-hint{margin:4px 0 6px}
   }
   @media (max-width:640px){
     .agent-main{padding:14px 12px 14px}
@@ -272,6 +322,11 @@
     .bubble{max-width:88%}
     .composer textarea{height:46px}
     .ctx-select select{max-width:150px}
+    .history-pane{max-height:188px}
+    .history-card{flex-basis:204px}
+    .history-title{font-size:13px}
+    .history-foot .btn{height:30px}
+    .history-hint{display:none}
   }
 </style>
 <script>
@@ -309,10 +364,34 @@
       <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" aria-hidden="true"><path d="M4 6h16M4 12h16M4 18h16"/></svg>
     </button>
     <div class="crumb">Agent <b>/ 新对话</b></div>
-    <div class="top-actions"><span class="beta">BETA</span><button class="btn" id="newChat"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8"><path d="M12 5v14M5 12h14"/></svg>新对话</button></div>
+    <div class="top-actions">
+      <button type="button" class="btn history-toggle" id="historyToggle" aria-controls="historyPane" aria-expanded="true">
+        <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M3 12a9 9 0 1 0 3-6.7"/><path d="M3 4v5h5"/><path d="M12 7v5l3 2"/></svg>
+        历史回答 <b id="historyCountTop">0</b>
+      </button>
+      <span class="beta">BETA</span>
+      <button class="btn" id="newChat"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8"><path d="M12 5v14M5 12h14"/></svg>新对话</button>
+    </div>
   </div>
 
-  <section class="stage" id="stage">
+  <div class="agent-body">
+    <aside class="history-pane" id="historyPane" aria-label="历史回答">
+      <div class="history-head">
+        <div class="history-title">历史回答 <span class="history-count" id="historyCount">0</span></div>
+        <button type="button" class="history-refresh" id="historyRefresh">刷新</button>
+      </div>
+      <p class="history-hint">点击卡片恢复该回答；勾选两条可合并。</p>
+      <div class="history-list" id="historyList" aria-live="polite">
+        <div class="history-empty">正在加载历史回答…</div>
+      </div>
+      <div class="history-foot">
+        <span class="history-selected" id="historySelected">已选 <b>0</b> / 2</span>
+        <button type="button" class="btn mini primary" id="mergeBtn" disabled>合并这两条回答</button>
+      </div>
+    </aside>
+
+    <div class="chat-col">
+    <section class="stage" id="stage">
     <div class="empty" id="empty">
       <div class="agent-orb"><svg viewBox="0 0 24 24" fill="none" stroke="#f6d7bd" stroke-width="1.6"><path d="M12 3l1.7 5.3L19 10l-5.3 1.7L12 17l-1.7-5.3L5 10l5.3-1.7z"/><path d="M19 16l.9 2.1L22 19l-2.1.9L19 22l-.9-2.1L16 19l2.1-.9z"/></svg></div>
       <h1>Hi，我是 <em>录音纪要 Agent</em></h1>
@@ -358,6 +437,8 @@
       </div>
     </div>
     <div class="foot-note">AI 生成，请核对来源；不会自动写入待办 · 候选请到材料详情页确认</div>
+  </div>
+    </div>
   </div>
 </main>
 
@@ -421,6 +502,9 @@
     materialId: null,
     busy: false,
     active: null,
+    /* P1a：回答历史（列表 / 勾选两条合并） */
+    history: { items: [], loading: false, error: '', selected: [], open: true },
+    merging: false,
     /* P0 多选：已选笔记（{id,title,type}）+ 弹窗临时状态 */
     picked: [],
     picker: { open: false, loaded: false, loading: false, items: null, type: 'all', q: '', selected: [] }
@@ -443,6 +527,19 @@
   var userAvatarEl = $('userAvatar');
   var userRoleEl = $('userRole');
   var goalButtons = Array.prototype.slice.call(document.querySelectorAll('#suggest button'));
+
+  /* P1a：回答历史元素与文案 */
+  var GOAL_LABEL = {
+    action_items: '整理待办', weekly: '本周回顾', study_plan: '复习计划', ask: '多材料提问'
+  };
+  var historyToggle = $('historyToggle');
+  var historyPane = $('historyPane');
+  var historyList = $('historyList');
+  var historyCount = $('historyCount');
+  var historyCountTop = $('historyCountTop');
+  var historyRefresh = $('historyRefresh');
+  var historySelected = $('historySelected');
+  var mergeBtn = $('mergeBtn');
 
   /* P0 多选：元素与常量 */
   var pickBtn = $('pickBtn');
@@ -1067,7 +1164,9 @@
     if (status === 429) return '请求太频繁或额度已用完，请稍后重试';
     if (status === 503) return 'Agent 服务未启动或暂不可用';
     if (status === 504) return 'Agent 服务响应超时，请稍后重试';
-    if (status === 409) return '当前状态不允许该操作';
+    if (status === 502) return 'Agent 返回异常，请稍后重试';
+    if (status === 404) return '会话不存在或无权访问';
+    if (status === 409) return '只能合并两条已完成的回答';
     if (code === 'TASK_NOT_DONE') return '这条材料还没处理完，完成后再让 Agent 分析';
     return '请求失败，请稍后重试';
   }
@@ -1121,6 +1220,7 @@
     goalNoteTextEl.textContent = state.materials.length
       ? '在底部选材料，再点上面任意目标' : '还没有可用的材料';
     updateComposer();
+    loadHistory();
   }
 
   function newChat() {
@@ -1136,6 +1236,374 @@
     inputEl.value = '';
     updateComposer();
     scrollStage();
+  }
+
+  /* ---------- P1a：回答历史（列表 / 恢复 / 勾选两条合并） ---------- */
+
+  function goalLabel(goal) {
+    return GOAL_LABEL[goal] || '历史回答';
+  }
+
+  function historyItemById(id) {
+    for (var i = 0; i < state.history.items.length; i++) {
+      if (String(state.history.items[i].session_id) === String(id)) return state.history.items[i];
+    }
+    return null;
+  }
+
+  function renderHistory() {
+    var items = state.history.items || [];
+    var selected = state.history.selected || [];
+    if (historyCount) historyCount.textContent = String(items.length);
+    if (historyCountTop) historyCountTop.textContent = String(items.length);
+    if (historySelected) historySelected.innerHTML = '已选 <b>' + selected.length + '</b> / 2';
+    if (mergeBtn) mergeBtn.disabled = selected.length !== 2 || state.busy || state.merging;
+    if (!historyList) return;
+
+    if (state.history.loading && !items.length) {
+      historyList.innerHTML = '<div class="history-empty">正在加载历史回答…</div>';
+      return;
+    }
+    if (state.history.error && !items.length) {
+      historyList.innerHTML = '<div class="history-empty">' + esc(state.history.error) +
+        '<br><button type="button" class="link-btn" data-act="reload-history">重新加载</button></div>';
+      bindHistoryReload();
+      return;
+    }
+    if (!items.length) {
+      historyList.innerHTML = '<div class="history-empty">还没有历史回答。<br>完成一次 Agent 分析后会出现在这里。</div>';
+      return;
+    }
+
+    var html = '';
+    items.forEach(function (item) {
+      var id = String(item.session_id || '');
+      if (!id) return;
+      var on = selected.indexOf(id) >= 0;
+      var disabled = item.status !== 'succeeded';
+      var summary = typeof item.summary === 'string' && item.summary.trim()
+        ? item.summary.trim() : (disabled ? '本次没有完成，没有可恢复的回答。' : '（无摘要）');
+      var sources = Array.isArray(item.source_task_ids) ? item.source_task_ids : [];
+      var sourceText = sources.length
+        ? '<span>来源 ' + sources.map(function (sid) { return '#' + esc(sid); }).join('、') + '</span>' : '';
+      var time = formatTime(item.created_at);
+      html += '<div class="history-card' + (on ? ' sel' : '') + (disabled ? ' disabled' : '') +
+        '" role="button" tabindex="0" aria-pressed="' + on + '" data-session="' + esc(id) +
+        '" data-status="' + esc(item.status || '') + '">' +
+        '<span class="history-check" role="checkbox" aria-checked="' + on + '" aria-label="勾选这条回答">' +
+        (on ? '✓' : '') + '</span>' +
+        '<span class="history-body"><span class="history-goal">' + esc(goalLabel(item.goal)) + '</span>' +
+        '<span class="history-summary">' + esc(summary) + '</span>' +
+        '<span class="history-meta">' + (time ? '<span>' + esc(time) + '</span>' : '') +
+        (item.has_action_items ? '<span>含行动项</span>' : '') + sourceText +
+        (disabled ? '<span class="bad">未完成</span>' : '') +
+        '</span></span></div>';
+    });
+    historyList.innerHTML = html;
+  }
+
+  function bindHistoryReload() {
+    var btn = historyList.querySelector('[data-act="reload-history"]');
+    if (btn) {
+      btn.addEventListener('click', function () {
+        state.history.error = '';
+        loadHistory();
+      });
+    }
+  }
+
+  function loadHistory() {
+    if (state.history.loading) return;
+    state.history.loading = true;
+    if (historyRefresh) historyRefresh.disabled = true;
+    renderHistory();
+    return reqJson('GET', 'api/v1/agent/sessions?limit=20').then(function (data) {
+      state.history.loading = false;
+      if (historyRefresh) historyRefresh.disabled = false;
+      if (data.__httpStatus === 200 && Array.isArray(data.items)) {
+        state.history.items = data.items;
+        state.history.error = '';
+        /* 只保留仍然存在的 succeeded 勾选，避免刷新后合并到已消失的会话 */
+        var alive = {};
+        data.items.forEach(function (item) {
+          if (item && item.session_id && item.status === 'succeeded') alive[String(item.session_id)] = true;
+        });
+        state.history.selected = state.history.selected.filter(function (id) {
+          return alive[String(id)];
+        }).slice(0, 2);
+      } else if (data.__httpStatus === 401) {
+        state.history.error = '登录已失效，请刷新页面重新登录。';
+      } else {
+        state.history.error = typeof data.message === 'string' && data.message.trim()
+          ? data.message : '历史回答加载失败，请稍后重试。';
+      }
+      renderHistory();
+    });
+  }
+
+  function toggleHistorySelection(id) {
+    var item = historyItemById(id);
+    if (!item) return;
+    if (item.status !== 'succeeded') {
+      toast('这条回答没有完成，不能合并');
+      return;
+    }
+    var index = state.history.selected.indexOf(String(id));
+    if (index >= 0) {
+      state.history.selected.splice(index, 1);
+    } else {
+      if (state.history.selected.length >= 2) {
+        toast('最多勾选两条回答，请先取消一条');
+        return;
+      }
+      state.history.selected.push(String(id));
+    }
+    renderHistory();
+  }
+
+  function addHistoryBubble(label, item) {
+    var el = document.createElement('div');
+    el.className = 'msg user';
+    var time = formatTime(item.created_at);
+    var meta = '历史回答' + (time ? ' · ' + esc(time) : '');
+    el.innerHTML = '<div class="msg-avatar">你</div><div class="bubble">恢复历史回答：' +
+      esc(label) + '<div class="ask-meta">' + meta + '</div></div>';
+    chatEl.appendChild(el);
+  }
+
+  function restoreHistory(id) {
+    if (state.busy || state.merging) {
+      toast('本次分析还在进行，完成后可再打开历史回答');
+      return;
+    }
+    var item = historyItemById(id);
+    if (!item) return;
+    if (item.status !== 'succeeded') {
+      toast('这条会话没有完成，没有可恢复的回答');
+      return;
+    }
+    stopPolling();
+    state.active = null;
+    state.busy = true;
+    setGoalEnabled(false);
+    reloadEl.hidden = true;
+    emptyEl.classList.add('hide');
+    chatEl.classList.add('on');
+    goalNoteTextEl.textContent = '正在恢复历史回答…';
+    updateComposer();
+    renderHistory();
+
+    var label = goalLabel(item.goal);
+    addHistoryBubble(label, item);
+    var ui = addAgentBubble();
+    ui.dataset.mode = item.goal === 'ask' ? 'multi' : 'single';
+    ui.dataset.goal = item.goal || '';
+    ui.dataset.label = label;
+    ui.dataset.taskId = '';
+    setMeta(ui, '历史回答 · ' + label);
+    setBody(ui, loadingBody('正在读取历史回答…'));
+
+    reqJson('GET', 'api/v1/agent/sessions/' + encodeURIComponent(item.session_id)).then(function (data) {
+      if (data.__httpStatus === 200 && data.session_id) {
+        var goal = data.goal || item.goal;
+        var multi = goal === 'ask';
+        state.active = {
+          id: data.session_id,
+          taskId: isNum(data.task_id) ? data.task_id : null,
+          goal: goal,
+          label: label,
+          mode: multi ? 'multi' : 'single',
+          question: '',
+          materialIds: Array.isArray(data.source_task_ids) ? data.source_task_ids.slice() : [],
+          attempt: isNum(data.attempt) ? data.attempt : 1,
+          deadline: Date.now() + POLL_TIMEOUT_MS,
+          timer: null
+        };
+        renderSession(ui, data);
+        finishBusy();
+        loadQuota();
+      } else {
+        renderRequestError(ui, data, null, null, label);
+        finishBusy();
+      }
+    });
+  }
+
+  function addMergeBubble(ids) {
+    var el = document.createElement('div');
+    el.className = 'msg user';
+    el.innerHTML = '<div class="msg-avatar">你</div><div class="bubble">合并这两条回答' +
+      '<div class="ask-meta">已选 2 条历史回答：' + ids.map(function (id) {
+        return '会话 ' + esc(String(id).slice(0, 8));
+      }).join('、') + '</div></div>';
+    chatEl.appendChild(el);
+  }
+
+  function mergeSelectedHistory() {
+    if (state.merging || state.busy) {
+      toast('本次分析还在进行，完成后可再合并');
+      return;
+    }
+    var ids = state.history.selected.slice(0, 2);
+    if (ids.length !== 2) {
+      toast('请先勾选两条已完成的回答');
+      return;
+    }
+    state.merging = true;
+    state.busy = true;
+    stopPolling();
+    state.active = null;
+    setGoalEnabled(false);
+    reloadEl.hidden = true;
+    emptyEl.classList.add('hide');
+    chatEl.classList.add('on');
+    goalNoteTextEl.textContent = '正在合并两条历史回答…';
+    updateComposer();
+    renderHistory();
+
+    addMergeBubble(ids);
+    var ui = addAgentBubble();
+    ui.dataset.mode = 'merge';
+    ui.dataset.goal = 'merge';
+    ui.dataset.label = '合并两条回答';
+    ui.dataset.taskId = '';
+    setMeta(ui, '合并 2 条历史回答 · 只读');
+    setBody(ui, loadingBody('正在合并摘要、行动项与来源…'));
+
+    reqJson('POST', 'api/v1/agent/sessions/merge', { session_ids: ids }).then(function (data) {
+      state.merging = false;
+      if (data.__httpStatus === 200 && typeof data.summary === 'string') {
+        state.history.selected = [];
+        renderMergeResult(ui, data);
+        finishBusy();
+        loadQuota();
+      } else {
+        renderMergeError(ui, data);
+        finishBusy();
+      }
+    });
+  }
+
+  function mergeItemSource(item) {
+    var parts = [];
+    var tid = item && item.source_task_id !== null && item.source_task_id !== undefined
+      ? String(item.source_task_id).trim() : '';
+    if (/^\d+$/.test(tid)) {
+      parts.push('<a href="task.html?id=' + encodeURIComponent(tid) + '">材料 #' + esc(tid) + '</a>');
+    } else if (tid) {
+      parts.push('材料 ' + esc(tid));
+    }
+    if (item && isNum(item.source_turn)) parts.push('第 ' + intText(item.source_turn) + ' 段');
+    return parts.length ? parts.join(' · ') : '来源 —';
+  }
+
+  function renderMergeResult(ui, view) {
+    setChip(ui, 'succeeded', '已合并');
+    setMeta(ui, '合并 2 条历史回答 · 只读 · 不写回待办');
+    var summary = typeof view.summary === 'string' ? view.summary.trim() : '';
+    var items = Array.isArray(view.action_items) ? view.action_items : [];
+    var sources = Array.isArray(view.sources) ? view.sources : [];
+    var notes = Array.isArray(view.notes) ? view.notes.filter(function (n) {
+      return typeof n === 'string' && n.trim();
+    }) : [];
+    var conflicts = items.filter(function (item) { return item && item.conflict === true; }).length;
+    var stats = view.stats && typeof view.stats === 'object' ? view.stats : {};
+
+    var html = '';
+    html += '<div class="verdict"><div class="verdict-label">合并摘要</div>' +
+      '<div class="verdict-text merge-summary">' + esc(summary || '—') + '</div></div>';
+
+    html += '<div class="merge-head">行动项 <b>' + items.length + '</b> 条' +
+      (conflicts
+        ? '<span class="merge-hint">其中 ' + conflicts + ' 个存在冲突（同一事项但负责人或时间不同），已保留双方并标注</span>'
+        : '<span class="merge-hint">按 who + what + when 去重</span>') + '</div>';
+    if (!items.length) {
+      html += '<div class="run-note">两条回答都没有可用的行动项。</div>';
+    } else {
+      html += '<div class="merge-list">';
+      items.forEach(function (item) {
+        if (!item || typeof item.what !== 'string' || !item.what.trim()) return;
+        var conflict = item.conflict === true;
+        var who = typeof item.who === 'string' && item.who.trim() ? item.who.trim() : '待确认';
+        var when = typeof item.when === 'string' && item.when.trim() ? item.when.trim() : '未写时间';
+        html += '<div class="merge-item' + (conflict ? ' conflict' : '') + '">' +
+          '<div class="merge-what">' + esc(item.what.trim()) +
+          (conflict ? '<span class="merge-badge">冲突</span>' : '') + '</div>' +
+          '<div class="merge-meta"><span>负责人：' + esc(who) + '</span>' +
+          '<span>时间：' + esc(when) + '</span><span>' + mergeItemSource(item) + '</span></div></div>';
+      });
+      html += '</div>';
+    }
+
+    var sourceLines = [];
+    sources.forEach(function (source) {
+      if (!source || !isNum(source.task_id)) return;
+      var turn = isNum(source.turn) ? source.turn : null;
+      var label = '材料 #' + esc(source.task_id) + (turn ? ' · 第 ' + esc(turn) + ' 段' : '');
+      var quote = typeof source.quote === 'string' && source.quote.trim()
+        ? '<span class="src-quote">“' + esc(source.quote.trim()) + '”</span>' : '';
+      sourceLines.push('<div class="src-line"><a href="task.html?id=' +
+        encodeURIComponent(source.task_id) + '">' + label + '</a>' + quote + '</div>');
+    });
+    html += '<div class="multi-src"><div class="src-label">来源</div>' +
+      (sourceLines.length ? sourceLines.join('') : '<div class="src-line">本次没有可引用的来源。</div>') + '</div>';
+
+    if (notes.length) {
+      html += '<div class="notes"><div class="notes-label">备注</div><ul>';
+      notes.forEach(function (note) { html += '<li>' + esc(note) + '</li>'; });
+      html += '</ul></div>';
+    }
+
+    var sessions = isNum(stats.sessions) ? stats.sessions : 2;
+    var totalItems = isNum(stats.action_items) ? stats.action_items : items.length;
+    var totalConflicts = isNum(stats.conflicts) ? stats.conflicts : conflicts;
+    var totalSources = isNum(stats.sources) ? stats.sources : sources.length;
+    html += '<div class="stats">合并 <b>' + intText(sessions) + '</b> 条回答 · 行动项 <b>' +
+      intText(totalItems) + '</b> 条 · 冲突 <b>' + intText(totalConflicts) +
+      '</b> 个 · 来源 <b>' + intText(totalSources) + '</b> 条</div>';
+    html += '<div class="disclaimer">AI 生成，请核对来源；合并结果只读，不会自动写入待办。</div>';
+    html += '<div class="reply-actions"><button type="button" class="btn mini" data-act="merge-reset">重新选择</button></div>';
+    setBody(ui, html);
+
+    var reset = ui.querySelector('[data-act="merge-reset"]');
+    if (reset) {
+      reset.addEventListener('click', function () {
+        state.history.selected = [];
+        renderHistory();
+        toast('已清空合并选择');
+      });
+    }
+  }
+
+  function renderMergeError(ui, data) {
+    var status = data.__httpStatus || 0;
+    setChip(ui, 'failed', status === 0 ? '连接失败' : '未合并');
+    var code = typeof data.code === 'string' && data.code.trim() ? data.code : (status === 0 ? 'NETWORK' : '');
+    var msg = typeof data.message === 'string' && data.message.trim()
+      ? data.message : defaultErrorText(status, code);
+    var retryable = status === 0 || status === 502 || status === 503 || status === 504;
+
+    var html = '<div class="run-fail"><div class="fail-msg">' + esc(msg) + '</div>';
+    if (code) html += '<div class="fail-code">错误码：' + esc(code) + '</div>';
+    if (data.__retryAfter) html += '<div class="run-note">可在约 ' + esc(data.__retryAfter) + ' 秒后重试。</div>';
+    html += '<div class="stats">合并 <b>2</b> 条回答 · 本次未生成结果</div>';
+    html += '<div class="reply-actions">';
+    if (retryable) html += '<button type="button" class="btn mini primary" data-act="merge-retry">重试合并</button>';
+    html += '<button type="button" class="btn mini" data-act="merge-reset">重新选择</button></div></div>';
+    setBody(ui, html);
+
+    var retry = ui.querySelector('[data-act="merge-retry"]');
+    if (retry) {
+      retry.addEventListener('click', function () { mergeSelectedHistory(); });
+    }
+    var reset = ui.querySelector('[data-act="merge-reset"]');
+    if (reset) {
+      reset.addEventListener('click', function () {
+        state.history.selected = [];
+        renderHistory();
+        toast('已清空合并选择');
+      });
+    }
   }
 
   /* ---------- P0 多选：选择笔记弹窗 + 自由提问 ---------- */
@@ -1425,6 +1893,40 @@
     if (state.picked.length && !state.busy) startMulti();
   });
 
+  /* ---------- P1a：回答历史事件 ---------- */
+  if (historyRefresh) historyRefresh.addEventListener('click', loadHistory);
+  if (mergeBtn) mergeBtn.addEventListener('click', mergeSelectedHistory);
+  if (historyToggle) {
+    historyToggle.addEventListener('click', function () {
+      state.history.open = !state.history.open;
+      if (historyPane) historyPane.hidden = !state.history.open;
+      historyToggle.setAttribute('aria-expanded', state.history.open ? 'true' : 'false');
+      if (state.history.open && !state.history.loading && !state.history.items.length) loadHistory();
+    });
+  }
+  if (historyList) {
+    historyList.addEventListener('click', function (e) {
+      var card = e.target.closest('.history-card');
+      if (!card) return;
+      var id = card.getAttribute('data-session');
+      if (e.target.closest('.history-check')) {
+        e.preventDefault();
+        toggleHistorySelection(id);
+        return;
+      }
+      restoreHistory(id);
+    });
+    historyList.addEventListener('keydown', function (e) {
+      if (e.key !== 'Enter' && e.key !== ' ') return;
+      var card = e.target.closest('.history-card');
+      if (!card) return;
+      e.preventDefault();
+      var id = card.getAttribute('data-session');
+      if (e.target.closest('.history-check')) toggleHistorySelection(id);
+      else restoreHistory(id);
+    });
+  }
+
   /* ---------- 事件 ---------- */
   goalButtons.forEach(function (btn) {
     btn.addEventListener('click', function () {
@@ -1477,6 +1979,7 @@
   renderUser();
   loadQuota();
   loadMaterials();
+  loadHistory();
   updateComposer();
 })();
 </script>
