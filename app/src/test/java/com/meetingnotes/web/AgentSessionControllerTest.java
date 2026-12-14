@@ -483,4 +483,103 @@ class AgentSessionControllerTest {
         assertEquals("4", response.getHeaders().getFirst("Retry-After"));
         assertEquals("AGENT_BUSY", ((ErrorResponse) response.getBody()).code());
     }
+
+    /* ---------------- P1a：回答历史 + 合并两条回答 ---------------- */
+
+    private static final String SESSION_B = "7a1c7a1c7a1c7a1c7a1c7a1c7a1c7a1c";
+
+    @Test
+    void listDefaultsToTwentyAndReturnsNoStore() {
+        AgentSessionList page = new AgentSessionList(List.of(new AgentSessionList.Item(
+                SESSION, "action_items", "succeeded", List.of(951L),
+                "2026-12-14T02:11:03Z", "一句话", true)));
+        when(proxy.list(USER, 20)).thenReturn(page);
+
+        ResponseEntity<?> response = controller.list(null);
+
+        assertEquals(200, response.getStatusCode().value());
+        assertEquals("no-store", response.getHeaders().getCacheControl());
+        assertEquals(page, response.getBody());
+        verify(proxy).list(USER, 20);
+        verifyNoInteractions(quotaGuard);
+    }
+
+    @Test
+    void listRejectsLimitsOutsideOneToTwentyWithoutForwarding() {
+        rejected(400, "INVALID_PARAM", () -> controller.list("0"));
+        rejected(400, "INVALID_PARAM", () -> controller.list("21"));
+        rejected(400, "INVALID_PARAM", () -> controller.list("abc"));
+        rejected(400, "INVALID_PARAM", () -> controller.list("-1"));
+        verifyNoInteractions(proxy);
+    }
+
+    @Test
+    void listAcceptsExplicitLimitWithinRange() {
+        when(proxy.list(USER, 5)).thenReturn(new AgentSessionList(List.of()));
+        ResponseEntity<?> response = controller.list("5");
+        assertEquals(200, response.getStatusCode().value());
+        verify(proxy).list(USER, 5);
+    }
+
+    @Test
+    void mergeForwardsTwoIdsAndReturnsNoStore() {
+        AgentMergeView merged = AgentMergeView.from(body("""
+                {"summary":"合并","action_items":[],"sources":[],"notes":[],
+                 "stats":{"sessions":2,"action_items":0,"conflicts":0,"sources":0}}
+                """));
+        when(proxy.merge(USER, List.of(SESSION, SESSION_B), null)).thenReturn(merged);
+
+        ResponseEntity<?> response = controller.merge(
+                body("{\"session_ids\":[\"" + SESSION + "\",\"" + SESSION_B + "\"]}"), request);
+
+        assertEquals(200, response.getStatusCode().value());
+        assertEquals("no-store", response.getHeaders().getCacheControl());
+        assertEquals(merged, response.getBody());
+        verify(proxy).merge(USER, List.of(SESSION, SESSION_B), null);
+        verifyNoInteractions(quotaGuard);
+    }
+
+    @Test
+    void mergeAcceptsOptionalQuestionAndUppercaseIds() {
+        AgentMergeView merged = AgentMergeView.from(body("{\"summary\":\"s\"}"));
+        when(proxy.merge(USER, List.of(SESSION, SESSION_B), "共同点？")).thenReturn(merged);
+
+        ResponseEntity<?> response = controller.merge(body("{\"session_ids\":[\""
+                + SESSION.toUpperCase() + "\",\"" + SESSION_B.toUpperCase()
+                + "\"],\"question\":\" 共同点？ \"}"), request);
+
+        assertEquals(200, response.getStatusCode().value());
+        verify(proxy).merge(USER, List.of(SESSION, SESSION_B), "共同点？");
+    }
+
+    @Test
+    void mergeRejectsWrongCardinalityDuplicateBadShapeAndExtraKeys() {
+        rejected(400, "INVALID_PARAM", () -> controller.merge(
+                body("{\"session_ids\":[\"" + SESSION + "\"]}"), request));
+        rejected(400, "INVALID_PARAM", () -> controller.merge(
+                body("{\"session_ids\":[\"" + SESSION + "\",\"" + SESSION + "\"]}"), request));
+        rejected(400, "INVALID_PARAM", () -> controller.merge(
+                body("{\"session_ids\":[\"" + SESSION + "\",\"" + SESSION_B + "\",\""
+                        + SESSION + "\"]}"), request));
+        rejected(400, "INVALID_PARAM", () -> controller.merge(
+                body("{\"session_ids\":[\"" + SESSION + "\",\"bad\"]}"), request));
+        rejected(400, "INVALID_PARAM", () -> controller.merge(
+                body("{\"session_ids\":[\"" + SESSION + "\",\"" + SESSION_B
+                        + "\"],\"user_id\":7}"), request));
+        rejected(400, "INVALID_PARAM", () -> controller.merge(
+                body("{\"session_ids\":[\"" + SESSION + "\",\"" + SESSION_B
+                        + "\"],\"question\":\"" + "问".repeat(501) + "\"}"), request));
+        verifyNoInteractions(proxy, quotaGuard);
+    }
+
+    @Test
+    void mergeBlankQuestionIsTreatedAsAbsent() {
+        AgentMergeView merged = AgentMergeView.from(body("{\"summary\":\"s\"}"));
+        when(proxy.merge(USER, List.of(SESSION, SESSION_B), null)).thenReturn(merged);
+
+        controller.merge(body("{\"session_ids\":[\"" + SESSION + "\",\"" + SESSION_B
+                + "\"],\"question\":\"   \"}"), request);
+
+        verify(proxy).merge(USER, List.of(SESSION, SESSION_B), null);
+    }
 }

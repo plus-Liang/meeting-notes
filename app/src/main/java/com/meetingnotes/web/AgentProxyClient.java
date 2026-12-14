@@ -45,6 +45,7 @@ public class AgentProxyClient {
     /** 429 的等待秒数**只在响应头**（t5 复核 R2：B 的 app/api/sessions.py 只写这个头）。 */
     static final String RETRY_AFTER_HEADER = "Retry-After";
     static final String PATH_SESSIONS = "/api/v1/sessions";
+    static final String PATH_SESSIONS_MERGE = PATH_SESSIONS + "/merge";
     /** B 的 429 没有 {@code Retry-After} 头时的兜底（= B 的 {@code BUSY_RETRY_AFTER_SECONDS}，契约 §6.5）。 */
     static final int DEFAULT_RETRY_AFTER_SECONDS = 5;
 
@@ -74,9 +75,9 @@ public class AgentProxyClient {
         }
     }
 
-    /** 调用语义：只影响 409 的落码（建会话=任务未完成；重试=不可重试；读取=结构异常）。 */
+    /** 调用语义：只影响 409 的落码（建会话=任务未完成；重试=不可重试；合并=回答未完成；读取=结构异常）。 */
     private enum Operation {
-        CREATE, GET, RETRY
+        CREATE, GET, RETRY, LIST, MERGE
     }
 
     private final AgentProxyProperties properties;
@@ -136,6 +137,41 @@ public class AgentProxyClient {
         return send(HttpMethod.POST, sessionPath(sessionId) + "/retry", null, userId, Operation.RETRY);
     }
 
+    /**
+     * P1a 回答历史：B 只回白名单字段（summary<=120 / has_action_items），A 再按
+     * {@link AgentSessionList} 重建。列表是只读操作，不占额度、不建会话。
+     */
+    public AgentSessionList list(long userId, int limit) {
+        Raw raw = sendRaw(HttpMethod.GET, PATH_SESSIONS + "?limit=" + limit, null, userId, Operation.LIST);
+        requireSuccess(raw, Operation.LIST);
+        AgentSessionList list = AgentSessionList.from(parse(raw.body()));
+        log.info("agent session 代理：op=LIST user_id={} items={} http={}",
+                userId, list.items().size(), raw.status());
+        return list;
+    }
+
+    /**
+     * P1a 合并两条回答：身份仍只来自调用参数（body 里带 user_id 是 B 的内网契约），
+     * 合并结果按 {@link AgentMergeView} 白名单重建。B 的 409 → {@code SESSION_NOT_SUCCEEDED}。
+     */
+    public AgentMergeView merge(long userId, List<String> sessionIds, String question) {
+        ObjectNode body = mapper.createObjectNode();
+        body.put("user_id", userId);
+        var array = body.putArray("session_ids");
+        for (String sessionId : sessionIds) {
+            array.add(sessionId);
+        }
+        if (question != null && !question.isBlank()) {
+            body.put("question", question);
+        }
+        Raw raw = sendRaw(HttpMethod.POST, PATH_SESSIONS_MERGE, body, userId, Operation.MERGE);
+        requireSuccess(raw, Operation.MERGE);
+        AgentMergeView view = AgentMergeView.from(parse(raw.body()));
+        log.info("agent session 代理：op=MERGE user_id={} sessions={} http={}",
+                userId, sessionIds.size(), raw.status());
+        return view;
+    }
+
     private static String sessionPath(String sessionId) {
         return PATH_SESSIONS + "/" + sessionId;
     }
@@ -143,17 +179,36 @@ public class AgentProxyClient {
     /* ---------------- 转发与落码 ---------------- */
 
     private AgentSessionView send(HttpMethod method, String path, JsonNode body, long userId, Operation operation) {
-        if (!properties.isEnabled()) {
-            throw new ApiException(503, AgentSessionContract.CODE_AGENT_UNAVAILABLE,
-                    AgentSessionContract.MSG_AGENT_UNAVAILABLE);
-        }
         long startedAt = System.currentTimeMillis();
-        Raw raw = exchange(method, path, body, userId, operation);
+        Raw raw = sendRaw(method, path, body, userId, operation);
         AgentSessionView view = interpret(raw, operation);
         log.info("agent session 代理：op={} user_id={} session_id={} status={} http={} latency_ms={}",
                 operation, userId, view.sessionId(), view.status(), raw.status(),
                 System.currentTimeMillis() - startedAt);
         return view;
+    }
+
+    /** 受理/读取前的通用闸：代理未配置 → 503，且不发请求。 */
+    private Raw sendRaw(HttpMethod method, String path, JsonNode body, long userId, Operation operation) {
+        if (!properties.isEnabled()) {
+            throw new ApiException(503, AgentSessionContract.CODE_AGENT_UNAVAILABLE,
+                    AgentSessionContract.MSG_AGENT_UNAVAILABLE);
+        }
+        return exchange(method, path, body, userId, operation);
+    }
+
+    private AgentSessionView interpret(Raw raw, Operation operation) {
+        requireSuccess(raw, operation);
+        return AgentSessionView.from(parse(raw.body()));
+    }
+
+    private void requireSuccess(Raw raw, Operation operation) {
+        int status = raw.status();
+        if (status >= 200 && status < 300) {
+            return;
+        }
+        log.warn("agent session 代理拒绝：op={} http={}", operation, status);
+        throw rejection(raw, operation);
     }
 
     private Raw exchange(HttpMethod method, String path, JsonNode body, long userId, Operation operation) {
@@ -186,15 +241,6 @@ public class AgentProxyClient {
                 AgentSessionContract.MSG_AGENT_UNAVAILABLE);
     }
 
-    private AgentSessionView interpret(Raw raw, Operation operation) {
-        int status = raw.status();
-        if (status >= 200 && status < 300) {
-            return AgentSessionView.from(parse(raw.body()));
-        }
-        log.warn("agent session 代理拒绝：op={} http={}", operation, status);
-        throw rejection(raw, operation);
-    }
-
     private ApiException rejection(Raw raw, Operation operation) {
         int status = raw.status();
         return switch (status) {
@@ -217,7 +263,7 @@ public class AgentProxyClient {
         };
     }
 
-    /** 同一个 409 在不同语义下含义不同：建会话 = 材料未处理完；重试 = 该会话不可重试。 */
+    /** 同一个 409 在不同语义下含义不同：建会话=材料未处理完；重试=不可重试；合并=回答未完成。 */
     private ApiException conflict(Operation operation) {
         if (operation == Operation.CREATE) {
             return new ApiException(409, AgentSessionContract.CODE_TASK_NOT_DONE,
@@ -226,6 +272,10 @@ public class AgentProxyClient {
         if (operation == Operation.RETRY) {
             return new ApiException(409, AgentSessionContract.CODE_SESSION_NOT_RETRYABLE,
                     AgentSessionContract.MSG_SESSION_NOT_RETRYABLE);
+        }
+        if (operation == Operation.MERGE) {
+            return new ApiException(409, AgentSessionContract.CODE_SESSION_NOT_SUCCEEDED,
+                    AgentSessionContract.MSG_SESSION_NOT_SUCCEEDED);
         }
         return new ApiException(502, AgentSessionContract.CODE_AGENT_BAD_RESPONSE,
                 AgentSessionContract.MSG_AGENT_BAD_RESPONSE);
