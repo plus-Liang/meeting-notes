@@ -1,5 +1,7 @@
 package com.meetingnotes.web;
 
+import com.fasterxml.jackson.databind.JsonNode;
+
 import java.util.Map;
 import java.util.Set;
 
@@ -37,6 +39,33 @@ public final class AgentSessionContract {
      * 出现其它键（含 {@code user_id}）一律 400。
      */
     public static final Set<String> MERGE_INPUT_KEYS = Set.of("session_ids", "question");
+
+    /* ---------------- P1b：行动项可验证字段（白名单/枚举/截断口径） ---------------- */
+
+    /** P1b owner_status 白名单；白名单外 = null（不替 B 猜）。 */
+    public static final Set<String> ACTION_OWNER_STATUSES =
+            Set.of("explicit", "unconfirmed", "ai_suggested");
+    /** P1b priority 白名单；白名单外 = null。 */
+    public static final Set<String> ACTION_PRIORITIES = Set.of("high", "medium", "low");
+    /** Agent 行动项恒为待确认；B 误传 confirmed 也不透出。 */
+    public static final String ACTION_CONFIRMATION_PENDING = "pending";
+    public static final int ACTION_EVIDENCE_MAX_CHARS = 200;
+    public static final int ACTION_TEXT_MAX_CHARS = 200;
+
+    /** 文本字段白名单截断；null 保持 null（不补空串）。 */
+    public static String clippedText(String value, int limit) {
+        return value != null && value.length() > limit ? value.substring(0, limit) : value;
+    }
+
+    /** 枚举字段只收白名单值；缺失/非法 → null。 */
+    public static String actionEnum(JsonNode node, String field, Set<String> allowed) {
+        JsonNode value = node.get(field);
+        if (value == null || !value.isTextual()) {
+            return null;
+        }
+        String text = value.asText();
+        return allowed.contains(text) ? text : null;
+    }
 
     /** 目标白名单（B 只有三个提示词模板，多一个就是编造映射）。 */
     public static final Set<String> GOALS = Set.of("action_items", "weekly", "study_plan");

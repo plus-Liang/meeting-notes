@@ -58,9 +58,18 @@ public record AgentSessionView(
     public record Source(Long taskId, Integer turn, String quote) {
     }
 
-    /** 单条行动项：{@code confidence} 可透传（页面不渲染，§4.3）。 */
+    /**
+     * 单条行动项：{@code confidence} 可透传（页面不渲染，§4.3）。
+     *
+     * <p>P1b：{@code evidence/time_position/owner_status/priority/dependency/risk} 为
+     * 可选字段，缺省 null（不补造）；{@code confirmation} 在 Agent 页恒为
+     * {@code pending}——B 传 confirmed 也不透出。
+     */
     public record ActionItem(String id, String who, String what, String when,
-                             Integer sourceTurn, String sourceTaskId, Double confidence) {
+                             Integer sourceTurn, String sourceTaskId, Double confidence,
+                             String evidence, String timePosition, String ownerStatus,
+                             String priority, String dependency, String risk,
+                             String confirmation) {
     }
 
     /** 运行统计：全部来自 B 的 {@code stats}，缺哪个给 null（不编数字）。 */
@@ -147,7 +156,20 @@ public record AgentSessionView(
                             text(item, "when"),
                             intOrNull(item, "source_turn"),
                             text(item, "source_task_id"),
-                            doubleOrNull(item, "confidence")));
+                            doubleOrNull(item, "confidence"),
+                            AgentSessionContract.clippedText(
+                                    text(item, "evidence"), AgentSessionContract.ACTION_EVIDENCE_MAX_CHARS),
+                            AgentSessionContract.clippedText(
+                                    text(item, "time_position"), AgentSessionContract.ACTION_TEXT_MAX_CHARS),
+                            AgentSessionContract.actionEnum(
+                                    item, "owner_status", AgentSessionContract.ACTION_OWNER_STATUSES),
+                            AgentSessionContract.actionEnum(
+                                    item, "priority", AgentSessionContract.ACTION_PRIORITIES),
+                            AgentSessionContract.clippedText(
+                                    text(item, "dependency"), AgentSessionContract.ACTION_TEXT_MAX_CHARS),
+                            AgentSessionContract.clippedText(
+                                    text(item, "risk"), AgentSessionContract.ACTION_TEXT_MAX_CHARS),
+                            AgentSessionContract.ACTION_CONFIRMATION_PENDING));
                 }
             }
         }

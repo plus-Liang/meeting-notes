@@ -33,7 +33,10 @@ class AgentMergeViewTest {
                 {"summary":"合并摘要","reason":"internal","transcript":"正文",
                  "action_items":[
                    {"id":"a1","who":"张三","what":"提交预算","when":"周五","source_turn":1,
-                    "source_task_id":"951","confidence":0.9,"conflict":true,"reason":"x"},
+                    "source_task_id":"951","confidence":0.9,"conflict":true,"reason":"x",
+                     "evidence":"张三说周五前提交预算","time_position":"第 3 行",
+                     "owner_status":"explicit","priority":"high","dependency":"等附件确认",
+                     "risk":"预算未定稿","confirmation":"confirmed","internal":"drop"},
                    {"id":"bad","what":"   ","source_task_id":"951"}
                  ],
                  "sources":[{"task_id":951,"turn":1,"quote":"q","debug":"x"},
@@ -50,7 +53,16 @@ class AgentMergeViewTest {
         assertEquals("合并摘要", json.get("summary").asText());
         JsonNode item = json.get("action_items").get(0);
         assertTrue(item.get("conflict").asBoolean());
-        assertEquals(8, item.size());
+        assertEquals(15, item.size());
+        // P1b：合并结果保留可验证字段；confirmed 在 A 边界仍强制 pending。
+        assertEquals("张三说周五前提交预算", item.get("evidence").asText());
+        assertEquals("第 3 行", item.get("time_position").asText());
+        assertEquals("explicit", item.get("owner_status").asText());
+        assertEquals("high", item.get("priority").asText());
+        assertEquals("等附件确认", item.get("dependency").asText());
+        assertEquals("预算未定稿", item.get("risk").asText());
+        assertEquals("pending", item.get("confirmation").asText());
+        assertFalse(item.has("internal"), "未知字段不得透出");
         assertEquals(2, json.get("sources").size());
         assertEquals(949L, json.get("sources").get(1).get("task_id").asLong());
         assertTrue(json.get("sources").get(1).get("turn").isNull());
