@@ -200,6 +200,43 @@ class AgentSessionViewTest {
         assertEquals("queued", view.status());
     }
 
+    /* ---------------- P0 多选：artifact.sources 白名单 ---------------- */
+
+    @Test
+    void keepsOnlyValidSourcesAndNormalizesTurns() throws Exception {
+        AgentSessionView view = view("""
+                {"session_id":"6f1c6f1c6f1c6f1c6f1c6f1c6f1c6f1c","status":"succeeded","goal":"ask",
+                 "task_id":null,
+                 "artifact":{"summary":"两条材料的共同点…","action_items":[],"notes":[],
+                   "sources":[
+                     {"task_id":951,"turn":2,"quote":"预算周五前给","score":0.9},
+                     {"task_id":"952","turn":0,"quote":"客户反馈"},
+                     {"task_id":0,"turn":1},
+                     {"task_id":951,"turn":2,"quote":"重复项"},
+                     {"task_id":null,"turn":1}
+                   ]}}
+                """);
+
+        List<AgentSessionView.Source> sources = view.artifact().sources();
+        assertEquals(2, sources.size(), "非法 task_id、重复项必须丢弃");
+        assertEquals(951L, sources.get(0).taskId());
+        assertEquals(2, sources.get(0).turn());
+        assertEquals("预算周五前给", sources.get(0).quote());
+        assertEquals(952L, sources.get(1).taskId());
+        assertNull(sources.get(1).turn(), "turn=0 不是合法段号 → 无段号，不编");
+        assertNull(view.taskId(), "多选会话没有单一锚点材料");
+    }
+
+    @Test
+    void artifactWithoutSourcesKeepsEmptyList() throws Exception {
+        AgentSessionView view = view("""
+                {"session_id":"6f1c6f1c6f1c6f1c6f1c6f1c6f1c6f1c","status":"succeeded",
+                 "artifact":{"summary":"一句话","action_items":[],"notes":[]}}
+                """);
+
+        assertTrue(view.artifact().sources().isEmpty());
+    }
+
     private String failedMessage(String code) throws Exception {
         AgentSessionView view = view("{\"session_id\":\"6f1c6f1c6f1c6f1c6f1c6f1c6f1c6f1c\",\"status\":\"failed\","
                 + "\"error_code\":\"" + code + "\"}");

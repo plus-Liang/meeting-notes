@@ -22,6 +22,7 @@ import java.io.IOException;
 import java.net.SocketTimeoutException;
 import java.net.http.HttpTimeoutException;
 import java.nio.charset.StandardCharsets;
+import java.util.List;
 
 /**
  * P6-C2（t3/t10）：A → B（insight-agent）的**服务间转发客户端**（契约 §2/§3.4/§5.1/§6.5）。
@@ -104,6 +105,24 @@ public class AgentProxyClient {
         body.put("user_id", userId);
         body.put("task_id", taskId);
         body.put("goal", goal);
+        return send(HttpMethod.POST, PATH_SESSIONS, body, userId, Operation.CREATE);
+    }
+
+    /**
+     * P0 多选：1..5 条材料 + 自由问题（goal 固定 {@code ask}）。
+     *
+     * <p>与单材料 {@link #create} 并列、互不覆盖：语义差别只在请求体三键（{@code material_ids} /
+     * {@code question} / {@code goal=ask}），错误码映射、超时语义与响应白名单完全复用同一跳。
+     */
+    public AgentSessionView createMulti(long userId, List<Long> materialIds, String question) {
+        ObjectNode body = mapper.createObjectNode();
+        body.put("user_id", userId);
+        var array = body.putArray("material_ids");
+        for (Long id : materialIds) {
+            array.add(id);
+        }
+        body.put("question", question);
+        body.put("goal", AgentSessionContract.GOAL_ASK);
         return send(HttpMethod.POST, PATH_SESSIONS, body, userId, Operation.CREATE);
     }
 

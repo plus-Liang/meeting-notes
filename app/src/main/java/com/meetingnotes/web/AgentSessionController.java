@@ -17,9 +17,13 @@ import org.springframework.web.bind.annotation.RequestBody;
 import org.springframework.web.bind.annotation.RequestMapping;
 import org.springframework.web.bind.annotation.RestController;
 
+import java.util.ArrayList;
+import java.util.Collections;
+import java.util.HashMap;
 import java.util.Iterator;
 import java.util.List;
 import java.util.Locale;
+import java.util.Map;
 
 /**
  * P6-C2（t3）：Agent 页的**公开代理面** {@code /api/v1/agent/sessions}（契约 §3.3）。
@@ -77,16 +81,23 @@ public class AgentSessionController {
         long userId = UserContext.current();
         ensureBodySize(request);
         ValidatedInput input = validate(body);
-        OwnedTask task = ownedTask(input.taskId(), userId);
-        if (!AgentSessionContract.TASK_STATUS_DONE.equals(task.status())) {
-            log.info("agent session 被拒：user={} task={} 未完成（status={}）", userId, input.taskId(), task.status());
-            throw new ApiException(409, AgentSessionContract.CODE_TASK_NOT_DONE,
-                    AgentSessionContract.MSG_TASK_NOT_DONE);
+        if (input.multi()) {
+            requireOwnedDone(input.materialIds(), userId);
+        } else {
+            OwnedTask task = ownedTask(input.taskId(), userId);
+            if (!AgentSessionContract.TASK_STATUS_DONE.equals(task.status())) {
+                log.info("agent session 被拒：user={} task={} 未完成（status={}）",
+                        userId, input.taskId(), task.status());
+                throw new ApiException(409, AgentSessionContract.CODE_TASK_NOT_DONE,
+                        AgentSessionContract.MSG_TASK_NOT_DONE);
+            }
         }
         AgentSessionView.Quota quota = quotaOf(userId);
         ensureQuota(quota);
         try {
-            AgentSessionView view = proxy.create(userId, input.taskId(), input.goal()).withQuota(quota);
+            AgentSessionView view = (input.multi()
+                    ? proxy.createMulti(userId, input.materialIds(), input.question())
+                    : proxy.create(userId, input.taskId(), input.goal())).withQuota(quota);
             return respond(view, createStatus(view));
         } catch (AgentProxyClient.BusyException e) {
             return busy(e);
@@ -118,10 +129,19 @@ public class AgentSessionController {
 
     /* ---------------- 预检：输入 ---------------- */
 
-    private record ValidatedInput(long taskId, String goal) {
+    /** 校验后的入参：单材料（taskId+goal）或多选（materialIds+question），二者互斥。 */
+    private record ValidatedInput(Long taskId, List<Long> materialIds, String question, String goal) {
+
+        boolean multi() {
+            return materialIds != null;
+        }
     }
 
-    /** 请求体白名单校验：只认 {@code task_id} + {@code goal}，出现任何其它键（含 user_id）→ 400。 */
+    /**
+     * 请求体白名单校验：单材料只认 {@code task_id} + {@code goal}；多选只认
+     * {@code material_ids} + {@code question}（+ 可省略的 {@code goal=ask}）。两种形态混用 → 400。
+     * 出现任何其它键（含 {@code user_id}）→ 400。
+     */
     private ValidatedInput validate(JsonNode body) {
         if (body == null || !body.isObject()) {
             throw invalid("请求体缺失或不是 JSON 对象");
@@ -133,9 +153,77 @@ public class AgentSessionController {
                 throw invalid("不支持的输入字段：" + abbreviate(key));
             }
         }
+        boolean hasTask = body.has("task_id");
+        boolean hasMaterials = body.has("material_ids");
+        if (hasTask && hasMaterials) {
+            throw invalid("task_id 与 material_ids 不能同时出现");
+        }
+        if (hasMaterials) {
+            return validateMulti(body);
+        }
+        if (body.has("question")) {
+            throw invalid("单材料模式不接受 question");
+        }
         long taskId = parseTaskId(body.get("task_id"));
         String goal = parseGoal(body.get("goal"));
-        return new ValidatedInput(taskId, goal);
+        return new ValidatedInput(taskId, null, null, goal);
+    }
+
+    /** 多选形态：material_ids（1..5、去重、正整数）+ question（非空、≤500）+ goal 固定 ask。 */
+    private ValidatedInput validateMulti(JsonNode body) {
+        List<Long> materialIds = parseMaterialIds(body.get("material_ids"));
+        String question = parseQuestion(body.get("question"));
+        JsonNode goalNode = body.get("goal");
+        if (goalNode != null && !goalNode.isNull()) {
+            String goal = goalNode.isTextual() ? goalNode.asText().trim() : "";
+            if (!AgentSessionContract.GOAL_ASK.equals(goal)) {
+                throw invalid("多选模式的 goal 只支持 ask");
+            }
+        }
+        return new ValidatedInput(null, materialIds, question, AgentSessionContract.GOAL_ASK);
+    }
+
+    private List<Long> parseMaterialIds(JsonNode node) {
+        if (node == null || !node.isArray()) {
+            throw invalid("material_ids 必须是数组");
+        }
+        if (node.size() < 1 || node.size() > AgentSessionContract.MAX_MATERIALS) {
+            throw invalid("material_ids 必须为 1.." + AgentSessionContract.MAX_MATERIALS + " 条");
+        }
+        List<Long> ids = new ArrayList<>(node.size());
+        for (JsonNode item : node) {
+            long value;
+            if (item != null && item.isIntegralNumber() && item.canConvertToLong()) {
+                value = item.asLong();
+            } else if (item != null && item.isTextual()
+                    && item.asText().trim().matches("\\d{1,18}")) {
+                value = Long.parseLong(item.asText().trim());
+            } else {
+                throw invalid("material_ids 的每一项必须是正整数");
+            }
+            if (value <= 0) {
+                throw invalid("material_ids 的每一项必须是正整数");
+            }
+            if (ids.contains(value)) {
+                throw invalid("material_ids 不能重复");
+            }
+            ids.add(value);
+        }
+        return List.copyOf(ids);
+    }
+
+    private String parseQuestion(JsonNode node) {
+        if (node == null || !node.isTextual()) {
+            throw invalid("question 缺失");
+        }
+        String question = node.asText().trim();
+        if (question.isEmpty()) {
+            throw invalid("question 不能为空");
+        }
+        if (question.length() > AgentSessionContract.MAX_QUESTION_CHARS) {
+            throw invalid("question 超过 " + AgentSessionContract.MAX_QUESTION_CHARS + " 字符");
+        }
+        return question;
     }
 
     private long parseTaskId(JsonNode node) {
@@ -194,6 +282,40 @@ public class AgentSessionController {
                     AgentSessionContract.MSG_TASK_NOT_FOUND);
         }
         return rows.get(0);
+    }
+
+    /**
+     * P0 多选预检：1..5 条**全部**存在、未软删、属于当前用户（任一不满足 → 404，不泄露存在性），
+     * 且全部 {@code DONE}（任一未完成 → 409，口径与单材料一致）。
+     *
+     * <p>一次 {@code IN (...)} 查询拿齐，避免 N 次往返；参数全部走占位符（id 是 Long，但纪律不变）。
+     */
+    private void requireOwnedDone(List<Long> materialIds, long userId) {
+        String placeholders = String.join(",", Collections.nCopies(materialIds.size(), "?"));
+        Map<Long, OwnedTask> found = new HashMap<>();
+        List<Object[]> rows = jdbc.query(
+                "SELECT id, user_id, status FROM task WHERE id IN (" + placeholders + ")"
+                        + " AND deleted_at IS NULL",
+                (rs, index) -> new Object[]{
+                        rs.getLong("id"), rs.getLong("user_id"), rs.getString("status")},
+                materialIds.toArray());
+        for (Object[] row : rows) {
+            found.put((Long) row[0], new OwnedTask((Long) row[1], (String) row[2]));
+        }
+        for (Long id : materialIds) {
+            OwnedTask task = found.get(id);
+            if (task == null || task.userId() != userId) {
+                log.info("agent session 被拒：user={} 多选材料 {} 不存在或不属于该用户", userId, id);
+                throw new ApiException(404, AgentSessionContract.CODE_TASK_NOT_FOUND,
+                        AgentSessionContract.MSG_TASK_NOT_FOUND);
+            }
+            if (!AgentSessionContract.TASK_STATUS_DONE.equals(task.status())) {
+                log.info("agent session 被拒：user={} 多选材料 {} 未完成（status={}）",
+                        userId, id, task.status());
+                throw new ApiException(409, AgentSessionContract.CODE_TASK_NOT_DONE,
+                        AgentSessionContract.MSG_TASK_NOT_DONE);
+            }
+        }
     }
 
     /* ---------------- 预检：额度（与 /api/v1/quota 同源） ---------------- */
