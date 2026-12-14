@@ -56,8 +56,9 @@
 
 ## 6. 发布建议
 
-- 已打：A `v0.4.0-beta`（47649a6）、B `v0.4.0-beta`（ddd934f）。
+- 已打：A `v0.4.0-beta` @ `47649a6`（= 部署镜像的代码 commit）；B `v0.4.0-beta` @ `c12983c`（镜像 commit `ddd934f` + 发布校验 compose 改动）。
 - **未 push**：沿用 P5 流程——push GitHub 需用户确认后执行（`git push origin main --tags`，两仓分别执行）。
+- **入库前须脱敏**：QA 报告 `docs/协作/review/2026-12-14-Agent页真实流程QA.md` 含本地 QA 账号密码明文（§2 与 §6 两处），本轮**未**把它同步进代码仓；提交前请改写为「重置为受控口令（值不落库）」或改为引用 `artifacts\t6\` 的备份文件。
 - 回滚：A 用上一镜像/上一 main 重建 app 即可（数据卷不动）；B `docker compose --profile agent down` 即整体回退，A 主链路不受影响。
 - 未验证（不当作通过）：free 用户第 31 次 429 未在真实栈触发（单测覆盖）；`who=null`→「待确认」真实数据未触发；详情页候选勾选写回真实链路未跑（951 候选为空）；30 天长稳、多副本、公网 HTTPS 未验证。
 
