@@ -921,6 +921,8 @@ html[data-theme="app"] .mn-v7-scene-msg { margin: 10px 0 0; font-size: 12px; }
   /* 徽标三态：有 scene + 置信度 →「判定为 课程（95%）」；有 scene 无置信度（人工改判）→「人工指定」；
      scene 缺失（旧任务/识别失败）→「通用」——不因 scene_output 为 null 而空白。 */
   function sceneBadgeHtml(data) {
+    /* 首次内容总结不套场景模板：不再显示“判定为会议（98%）”，避免与 content 冲突 */
+    if (data && data.template === 'content') return '';
     var scene = data.scene || null;
     var conf = data.scene_confidence;
     var text;
