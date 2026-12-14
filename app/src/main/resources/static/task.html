@@ -534,6 +534,43 @@ html[data-theme="app"] .mn-v7-summary .section .section-head h2 { margin: 0; }
 html[data-theme="app"] .mn-v7-summary .section .chips { margin-top: 0; }
 html[data-theme="app"] .mn-v7-summary .section .hint { font-size: 11.5px; }
 html[data-theme="app"] .mn-v7-summary .summary-ground { margin-top: 12px; font-size: 11.5px; }
+/* P6-RELATED：相关材料（只读参考卡；移动端单列不溢出，摘要单行省略） */
+html[data-theme="app"] .mn-related-list { display: grid; gap: 8px; min-width: 0; }
+html[data-theme="app"] .mn-related-item {
+  display: block;
+  min-width: 0;
+  padding: 10px 12px;
+  border: 1px solid var(--line-soft);
+  border-radius: 10px;
+  background: var(--surface-2);
+  color: inherit;
+  text-decoration: none;
+}
+html[data-theme="app"] .mn-related-item:hover { border-color: var(--line); }
+html[data-theme="app"] .mn-related-item:focus-visible { outline: 2px solid var(--primary); outline-offset: 2px; }
+html[data-theme="app"] .mn-related-title {
+  display: block;
+  min-width: 0;
+  font-size: 13px;
+  font-weight: 600;
+  color: var(--ink);
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+html[data-theme="app"] .mn-related-summary {
+  display: block;
+  min-width: 0;
+  margin-top: 3px;
+  font-size: 12px;
+  line-height: 1.5;
+  color: var(--muted);
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+html[data-theme="app"] .mn-related-meta { display: block; margin-top: 4px; font-size: 11.5px; color: var(--muted); }
+html[data-theme="app"] .mn-related-empty { margin: 0; }
 html[data-theme="app"] .mn-v7-origin-tab .section { margin: 0 0 18px; padding: 0 0 16px; border: 0; border-bottom: 1px solid var(--line-soft); border-radius: 0; background: none; box-shadow: none; }
 html[data-theme="app"] .mn-v7-origin-tab .section:last-child { border-bottom: 0; margin-bottom: 0; }
 html[data-theme="app"] .mn-v7-origin-tab .section > h2 { font-size: 15px; margin: 0 0 10px; }
@@ -1384,6 +1421,53 @@ html[data-theme="app"] .mn-v7-scene-msg { margin: 10px 0 0; font-size: 12px; }
       '</div>';
   }
 
+  /* ===== P6-RELATED：相关材料（只读参考） =====
+   * 数据来自 GET /api/v1/tasks/{id}/related?limit=3（同用户/同场景/已完成，最多 3 条）；
+   * 只展示标题 / 摘要一行 / 更新时间，点击跳详情。没有 → 「暂无相关材料」；
+   * 请求失败 → 如实说暂时无法加载，不编造。不自动复制待办、不写库、不调用 LLM。 */
+  var relatedLoadedFor = null;
+
+  function relatedHtml() {
+    return '<div class="section" id="relatedSection">' +
+      '<div class="section-head"><h2>相关材料</h2></div>' +
+      '<div class="mn-related-list" id="relatedList">' +
+      '<p class="hint mn-related-empty">加载中…</p></div>' +
+      '</div>';
+  }
+
+  function relatedItemsHtml(items) {
+    if (!Array.isArray(items) || !items.length) {
+      return '<p class="hint mn-related-empty">暂无相关材料</p>';
+    }
+    return items.slice(0, 3).map(function (item) {
+      var title = item.display_title || ('任务 ' + item.task_id);
+      var updated = item.updated_at ? '更新于 ' + fmtDate(item.updated_at) : '';
+      return '<a class="mn-related-item" href="task.html?id=' + encodeURIComponent(item.task_id) + '">' +
+        '<span class="mn-related-title">' + escapeHtml(title) + '</span>' +
+        (item.summary_head
+          ? '<span class="mn-related-summary">' + escapeHtml(item.summary_head) + '</span>' : '') +
+        (updated ? '<span class="mn-related-meta">' + escapeHtml(updated) + '</span>' : '') +
+        '</a>';
+    }).join('');
+  }
+
+  function loadRelated(taskId) {
+    if (relatedLoadedFor === taskId) return; /* 同一任务只请求一次（DONE 后不再轮询） */
+    relatedLoadedFor = taskId;
+    var box = document.getElementById('relatedList');
+    if (!box) return;
+    apiFetch('api/v1/tasks/' + taskId + '/related?limit=3').then(function (resp) {
+      if (!resp.ok) throw new Error('HTTP ' + resp.status);
+      return resp.json();
+    }).then(function (items) {
+      var el = document.getElementById('relatedList');
+      if (el) el.innerHTML = relatedItemsHtml(items);
+    }).catch(function () {
+      var el = document.getElementById('relatedList');
+      if (el) el.innerHTML = '<p class="hint mn-related-empty">相关材料暂时无法加载</p>';
+    });
+  }
+
   /* T4.15⑨：待办可勾选（PATCH）/ 可删除（DELETE）/ 依据定位⑧；D-104 口径：匹配不到就写未命中话术（待办措辞保持 T4.120 改动前原样，与摘要依据口径不同） */
   function todosHtml(data) {
     var html = '<div class="section"><div class="section-head"><h2>待办</h2>' +
@@ -2046,7 +2130,7 @@ html[data-theme="app"] .mn-v7-scene-msg { margin: 10px 0 0; font-size: 12px; }
         escapeHtml(s.title) + '</strong></h3>' + s.html + '</section>';
     });
     /* 真实产出的关键词/待办/候选行动项收在总结 tab 底部：可操作、不伪造，也不占满页面 */
-    html += keywordsHtml(data) + todosHtml(data) + agentCandidatesHtml(data);
+    html += keywordsHtml(data) + todosHtml(data) + agentCandidatesHtml(data) + relatedHtml();
     return html + '</div>';
   }
 
@@ -2375,6 +2459,7 @@ html[data-theme="app"] .mn-v7-scene-msg { margin: 10px 0 0; font-size: 12px; }
     }
 
     bindScenePicker(data);
+    loadRelated(data.task_id); /* P6-RELATED：AI 总结下方「相关材料」只读卡 */
 
     fitV7();
     if (!bindV7._global) {
