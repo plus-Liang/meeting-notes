@@ -386,6 +386,50 @@
   .wb-ok{font-size:11px;color:#2f6b3a;padding:0 18px 10px;flex:0 0 auto;line-height:1.65;word-break:break-word}
   .wb-ok[hidden]{display:none}
 
+  /* P3b 知识库问答（只增；材料 Agent 的三目标/多选/历史/卡片行为不变） */
+  .mode-tabs{display:inline-flex;align-items:center;gap:3px;padding:3px;border:1px solid var(--line-soft);border-radius:10px;background:rgba(255,253,248,.7);flex:0 0 auto}
+  .mode-tab{border:0;background:transparent;color:var(--muted);font-family:inherit;font-size:11.5px;font-weight:600;border-radius:8px;padding:5px 11px;cursor:pointer;white-space:nowrap}
+  .mode-tab:hover{color:var(--ink-2)}
+  .mode-tab.on{background:var(--surface);color:var(--ink);box-shadow:var(--shadow-soft)}
+  .mode-tab:focus-visible{outline:2px solid var(--primary);outline-offset:1px}
+  .kb-panel{flex:1;min-height:0;overflow:auto;display:none;flex-direction:column;width:100%;max-width:820px;margin:0 auto;padding:6px 0 18px;-webkit-overflow-scrolling:touch}
+  .kb-panel.on{display:flex}
+  .kb-head h2{font-family:var(--serif);font-size:clamp(20px,2.2vw,26px);font-weight:700;margin:4px 0 7px}
+  .kb-head p{font-size:12px;line-height:1.75;color:var(--muted);margin:0;max-width:640px}
+  .kb-form{margin-top:14px;background:var(--surface);border:1px solid var(--line);border-radius:16px;box-shadow:var(--shadow-soft);padding:11px 12px 10px}
+  .kb-form textarea{width:100%;min-height:74px;max-height:190px;border:0;background:transparent;outline:none;resize:vertical;font-family:inherit;font-size:13px;line-height:1.65;color:var(--ink);padding:2px 2px 6px}
+  .kb-form textarea::placeholder{color:#a39a8b}
+  .kb-form-foot{display:flex;align-items:center;gap:9px;border-top:1px solid var(--line-soft);padding-top:8px;flex-wrap:wrap}
+  .kb-hint{font-size:9.5px;line-height:1.5;color:#9a9080;flex:1 1 160px;min-width:0}
+  .kb-ask{height:32px;padding:0 14px;font-size:11.5px}
+  .kb-examples{display:flex;gap:6px;flex-wrap:wrap;margin-top:10px}
+  .kb-example{border:1px solid var(--line-soft);background:var(--surface-2);color:var(--ink-2);border-radius:99px;padding:4px 10px;font-family:inherit;font-size:10.5px;cursor:pointer;max-width:100%;text-align:left;overflow-wrap:anywhere}
+  .kb-example:hover{border-color:#d3c8b6}
+  .kb-result{margin-top:16px;display:flex;flex-direction:column;gap:10px;min-width:0}
+  .kb-state{border:1px dashed var(--line);background:var(--surface-2);border-radius:12px;padding:14px;font-size:12px;line-height:1.75;color:var(--muted);overflow-wrap:anywhere}
+  .kb-state.error{border-style:solid;border-color:#e8c9bf;background:#fdf6f3;color:#8f3a22}
+  .kb-state b{color:var(--ink-2)}
+  .kb-answer{background:var(--surface);border:1px solid var(--line);border-radius:16px;box-shadow:var(--shadow-soft);padding:14px 15px;min-width:0}
+  .kb-answer-label{font-size:9.5px;letter-spacing:1.5px;color:var(--primary);margin-bottom:6px}
+  .kb-answer-text{font-size:13px;line-height:1.85;color:var(--ink);white-space:pre-wrap;overflow-wrap:anywhere;word-break:break-word}
+  .kb-sources{margin-top:12px;padding-top:10px;border-top:1px dashed var(--line-soft);display:flex;flex-direction:column;gap:6px;min-width:0}
+  .kb-source{display:flex;gap:8px;align-items:baseline;flex-wrap:wrap;font-size:11px;line-height:1.6;color:var(--ink-2);min-width:0}
+  .kb-source a{color:var(--primary);font-weight:600;text-decoration:none;white-space:nowrap}
+  .kb-source a:hover{text-decoration:underline;text-underline-offset:2px}
+  .kb-quote{font-size:10.5px;color:var(--muted);overflow-wrap:anywhere;flex:1 1 100%;padding-left:1px}
+  .kb-empty-src{font-size:10.5px;color:var(--muted);line-height:1.6}
+  .kb-stats{font-size:10px;color:var(--muted);line-height:1.6;overflow-wrap:anywhere}
+  @media (max-width:900px){
+    /* 知识库模式：窄屏把历史/汇总侧栏让给问答面板（切回材料 Agent 即恢复，入口不删） */
+    body.kb-mode .history-pane{display:none!important}
+  }
+  @media (max-width:640px){
+    .mode-tabs{order:3;width:100%;justify-content:flex-start}
+    .topbar{flex-wrap:wrap;row-gap:8px}
+    .kb-panel{padding-bottom:10px}
+    .kb-form textarea{min-height:64px}
+  }
+
   /* P6 UI S6：移动端汉堡（≤900 侧栏收起为抽屉） */
   .nav-toggle{display:none;width:36px;height:36px;flex:0 0 36px;border:1px solid var(--line);border-radius:10px;background:var(--surface);color:var(--ink-2);cursor:pointer;place-items:center;padding:0}
   .nav-toggle svg{width:18px;height:18px}
@@ -480,6 +524,10 @@
       <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" aria-hidden="true"><path d="M4 6h16M4 12h16M4 18h16"/></svg>
     </button>
     <div class="crumb">Agent <b>/ 新对话</b></div>
+    <div class="mode-tabs" id="modeTabs" role="tablist" aria-label="Agent 模式">
+      <button type="button" class="mode-tab on" id="modeMaterials" data-mode="materials" role="tab" aria-selected="true" aria-controls="stage">材料 Agent</button>
+      <button type="button" class="mode-tab" id="modeKnowledge" data-mode="knowledge" role="tab" aria-selected="false" aria-controls="kbPanel">知识库</button>
+    </div>
     <div class="top-actions">
       <button type="button" class="btn history-toggle" id="historyToggle" aria-controls="historyPane" aria-expanded="true">
         <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M3 12a9 9 0 1 0 3-6.7"/><path d="M3 4v5h5"/><path d="M12 7v5l3 2"/></svg>
@@ -564,6 +612,28 @@
     </div>
     <div class="foot-note">AI 生成，请核对来源；不会自动写入待办 · 候选请到材料详情页确认</div>
   </div>
+
+  <!-- P3b 知识库问答：独立面板（与材料 Agent 并列；只读、不写回） -->
+  <section class="kb-panel" id="kbPanel" aria-labelledby="kbTitle" hidden>
+    <div class="kb-head">
+      <h2 id="kbTitle">知识库问答</h2>
+      <p>从你已完成的材料里检索最相关的 5 条，只依据它们回答并标出来源；不写回待办、不改任何材料。</p>
+    </div>
+    <div class="kb-form">
+      <label class="hide" for="kbInput">知识库问题</label>
+      <textarea id="kbInput" maxlength="500" placeholder="问一个关于你已完成材料的问题，例如：项目里有哪些待办？"></textarea>
+      <div class="kb-form-foot">
+        <span class="kb-hint" id="kbHint">1–500 字 · 只检索已完成材料 · 只读</span>
+        <button type="button" class="btn mini primary kb-ask" id="kbAsk">提问</button>
+      </div>
+    </div>
+    <div class="kb-examples" id="kbExamples" aria-label="示例问题">
+      <button type="button" class="kb-example">这些材料里和「项目」相关的内容有哪些？</button>
+      <button type="button" class="kb-example">和「课程」相关的要点是什么？</button>
+      <button type="button" class="kb-example">有哪些待办还没完成？</button>
+    </div>
+    <div class="kb-result" id="kbResult" aria-live="polite"></div>
+  </section>
     </div>
   </div>
 </main>
@@ -709,6 +779,9 @@
     picked: [],
     /* P3a：已选笔记集（{id,name,item_count}）；与 picked 互斥 */
     pickedCollection: null,
+    /* P3b 知识库问答：模式切换 + 单次问答状态（loading/answer/sources/stats/error） */
+    kb: { mode: 'materials', loading: false, answered: false, question: '',
+          answer: '', sources: [], stats: null, error: '' },
     picker: { open: false, loaded: false, loading: false, items: null, type: 'all', q: '', selected: [],
               mode: 'materials', collections: null, collectionsLoaded: false, collectionsLoading: false,
               collectionQ: '', collectionSelected: null,
@@ -804,6 +877,18 @@
   var pickerSub = $('pickerSub');
   var MAX_PICK = 5;
   var TYPE_LABEL = { audio: '录音', image: '图片', document: '文档', link: '链接', text: '文字', all: '全部' };
+
+  /* P3b：知识库元素（独立面板；不影响材料 Agent 的任何现有元素） */
+  var kbPanel = $('kbPanel');
+  var kbInput = $('kbInput');
+  var kbAsk = $('kbAsk');
+  var kbHint = $('kbHint');
+  var kbExamples = $('kbExamples');
+  var kbResult = $('kbResult');
+  var modeTabs = $('modeTabs');
+  var modeMaterials = $('modeMaterials');
+  var modeKnowledge = $('modeKnowledge');
+  var composerWrapEl = document.querySelector('.composer-wrap');
 
   var toastTimer = null;
   function toast(msg) {
@@ -1715,6 +1800,7 @@
   }
 
   function newChat() {
+    setMode('materials');
     stopPolling();
     state.active = null;
     state.busy = false;
@@ -1873,6 +1959,7 @@
       toast('这条会话没有完成，没有可恢复的回答');
       return;
     }
+    setMode('materials');
     stopPolling();
     state.active = null;
     state.busy = true;
@@ -3556,6 +3643,148 @@
       closeWriteback();
     }
   }, true);
+
+  /* ---------- P3b：知识库问答（模式切换 / 提问 / 来源；只读，不写回） ---------- */
+  function setMode(mode) {
+    var knowledge = mode === 'knowledge';
+    state.kb.mode = knowledge ? 'knowledge' : 'materials';
+    document.body.classList.toggle('kb-mode', knowledge);
+    if (kbPanel) {
+      kbPanel.hidden = !knowledge;
+      kbPanel.classList.toggle('on', knowledge);
+    }
+    if (stageEl) stageEl.hidden = knowledge;
+    if (composerWrapEl) composerWrapEl.hidden = knowledge;
+    if (modeMaterials) {
+      modeMaterials.classList.toggle('on', !knowledge);
+      modeMaterials.setAttribute('aria-selected', knowledge ? 'false' : 'true');
+    }
+    if (modeKnowledge) {
+      modeKnowledge.classList.toggle('on', knowledge);
+      modeKnowledge.setAttribute('aria-selected', knowledge ? 'true' : 'false');
+    }
+    if (knowledge) {
+      renderKb();
+      if (kbInput) setTimeout(function () { kbInput.focus(); }, 0);
+    } else {
+      scrollStage();
+    }
+  }
+
+  function kbNum(value) { return isNum(value) ? String(Math.trunc(value)) : '—'; }
+
+  function kbErrorMessage(data) {
+    var status = data.__httpStatus;
+    if (!status) return '网络异常，未能连接知识库，请检查连接后重试。';
+    if (status === 401) return '登录已失效，请重新登录后重试。';
+    if (status === 400) return data.message || '问题不合法，请检查后重试。';
+    if (status === 429) return data.message || '本月 Agent 额度已用完，下月 1 日重置。';
+    if (status === 504) return data.message || '知识库响应超时，请稍后重试。';
+    if (status === 503) return data.message || '知识库服务暂不可用，请稍后重试。';
+    return data.message || '知识库回答失败，请稍后重试。';
+  }
+
+  function renderKb() {
+    if (!kbResult) return;
+    var kb = state.kb;
+    if (kb.loading) {
+      kbResult.innerHTML = '<div class="kb-state"><div class="typing"><i></i><i></i><i></i></div>' +
+        '<div>正在检索知识库并生成回答…</div></div>';
+      return;
+    }
+    if (kb.error) {
+      kbResult.innerHTML = '<div class="kb-state error"><b>没有拿到回答</b><br>' + esc(kb.error) + '</div>';
+      return;
+    }
+    if (!kb.answered) {
+      kbResult.innerHTML = '<div class="kb-state">还没有提问。输入一个问题后点「提问」；' +
+        '答案只依据你已完成的材料，并标出来源。</div>';
+      return;
+    }
+    var stats = kb.stats || {};
+    var sourceLines = '';
+    var sources = Array.isArray(kb.sources) ? kb.sources : [];
+    sources.forEach(function (source) {
+      var id = source && (source.task_id !== undefined ? source.task_id : source.taskId);
+      if (id === null || id === undefined || id === '') return;
+      var quote = source && source.quote ? String(source.quote) : '';
+      sourceLines += '<div class="kb-source"><a href="task.html?id=' + encodeURIComponent(id) + '">材料 #' +
+        esc(id) + '</a>' + (quote ? '<span class="kb-quote">「' + esc(quote) + '」</span>' : '') + '</div>';
+    });
+    if (!sourceLines) {
+      sourceLines = '<div class="kb-empty-src">这次回答没有引用到具体材料（知识库里可能没有直接依据）。</div>';
+    }
+    var statsText = '检索 ' + kbNum(stats.materials) + ' 条已完成材料 · 命中 ' + kbNum(stats.matched) +
+      ' 条 · 引用 ' + kbNum(stats.cited) + ' 条' + (stats.cached === true ? ' · 复用上次回答' : '');
+    kbResult.innerHTML = '<div class="kb-answer">' +
+      '<div class="kb-answer-label">回答</div>' +
+      '<div class="kb-answer-text">' + esc(kb.answer) + '</div>' +
+      '<div class="kb-sources"><div class="kb-answer-label">来源</div>' + sourceLines + '</div>' +
+      '<div class="kb-stats">' + esc(statsText) + '</div>' +
+      '</div>';
+  }
+
+  function askKnowledge() {
+    if (state.kb.loading) return;
+    var question = kbInput ? kbInput.value.trim() : '';
+    if (!question) { toast('请输入问题'); if (kbInput) kbInput.focus(); return; }
+    if (question.length > 500) { toast('问题最多 500 字'); return; }
+    state.kb.loading = true;
+    state.kb.answered = false;
+    state.kb.error = '';
+    state.kb.answer = '';
+    state.kb.sources = [];
+    state.kb.stats = null;
+    state.kb.question = question;
+    if (kbAsk) kbAsk.disabled = true;
+    renderKb();
+    reqJson('POST', 'api/v1/agent/knowledge/ask', { question: question }).then(function (data) {
+      state.kb.loading = false;
+      if (kbAsk) kbAsk.disabled = false;
+      if (data.__httpStatus === 200 && typeof data.answer === 'string') {
+        state.kb.answered = true;
+        state.kb.answer = data.answer;
+        state.kb.sources = Array.isArray(data.sources) ? data.sources : [];
+        state.kb.stats = (data.stats && typeof data.stats === 'object') ? data.stats : null;
+        loadQuota();
+      } else {
+        state.kb.error = kbErrorMessage(data);
+      }
+      renderKb();
+    });
+  }
+
+  if (modeTabs) {
+    modeTabs.addEventListener('click', function (e) {
+      var tab = e.target.closest('.mode-tab');
+      if (!tab) return;
+      setMode(tab.getAttribute('data-mode') === 'knowledge' ? 'knowledge' : 'materials');
+    });
+  }
+  if (kbAsk) kbAsk.addEventListener('click', askKnowledge);
+  if (kbInput) {
+    kbInput.addEventListener('input', function () {
+      if (!kbHint) return;
+      kbHint.textContent = kbInput.value.trim().length + '/500 字 · 只检索已完成材料 · 只读';
+    });
+    kbInput.addEventListener('keydown', function (e) {
+      if (e.key === 'Enter' && (e.ctrlKey || e.metaKey)) {
+        e.preventDefault();
+        askKnowledge();
+      }
+    });
+  }
+  if (kbExamples) {
+    kbExamples.addEventListener('click', function (e) {
+      var btn = e.target.closest('.kb-example');
+      if (!btn) return;
+      if (kbInput) {
+        kbInput.value = btn.textContent.trim();
+        kbInput.focus();
+        kbInput.dispatchEvent(new Event('input'));
+      }
+    });
+  }
 
   /* ---------- 事件 ---------- */
   goalButtons.forEach(function (btn) {

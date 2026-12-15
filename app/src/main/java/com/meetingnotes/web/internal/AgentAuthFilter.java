@@ -4,7 +4,6 @@ import com.fasterxml.jackson.databind.JsonNode;
 import com.fasterxml.jackson.databind.ObjectMapper;
 import com.meetingnotes.common.ApiException;
 import com.meetingnotes.config.AgentInternalProperties;
-import com.meetingnotes.scene.Scene;
 import com.meetingnotes.web.ErrorResponse;
 import jakarta.servlet.FilterChain;
 import jakarta.servlet.ServletException;
@@ -62,7 +61,6 @@ public class AgentAuthFilter extends OncePerRequestFilter {
     static final String CODE_TOKEN_REQUIRED = "AGENT_TOKEN_REQUIRED";
     static final String CODE_FORBIDDEN = "AGENT_FORBIDDEN";
     static final String CODE_DISABLED = "AGENT_INTERNAL_DISABLED";
-    static final String CODE_INVALID_PARAM = "INVALID_PARAM";
     static final String CODE_ENDPOINT_NOT_FOUND = "NOT_FOUND";
     static final String CODE_METHOD_NOT_ALLOWED = "METHOD_NOT_ALLOWED";
     static final String CODE_INTERNAL_ERROR = "INTERNAL_ERROR";
@@ -80,22 +78,26 @@ public class AgentAuthFilter extends OncePerRequestFilter {
     private static final Pattern SIBLINGS = Pattern.compile("^/api/v1/internal/agent/tasks/([^/]+)/siblings$");
     /** P6-C1：本用户 DONE 材料列表（GET，scene/limit 可选）。 */
     private static final Pattern MATERIALS = Pattern.compile("^/api/v1/internal/agent/materials$");
-    /** 数字 ID 形状：≤19 位（Long.MAX 是 19 位；19 位超上界由 parseLong 兜住 → 400，K-76）。 */
-    private static final Pattern ID_DIGITS = Pattern.compile("^\\d{1,19}$");
+    /** P3b 知识库：本用户最近 DONE 材料（GET，limit/q 可选；只回白名单字段，不读 transcript）。 */
+    private static final Pattern RECENT_MATERIALS =
+            Pattern.compile("^/api/v1/internal/agent/materials/recent$");
 
     private final AgentInternalProperties properties;
     private final AgentInternalController controller;
+    private final AgentRecentMaterialsController recentMaterials;
     private final AgentLlmController llmController;
     private final AgentTodoController todoController;
     private final ObjectMapper mapper;
 
     public AgentAuthFilter(AgentInternalProperties properties,
                            AgentInternalController controller,
+                           AgentRecentMaterialsController recentMaterials,
                            AgentLlmController llmController,
                            AgentTodoController todoController,
                            ObjectMapper mapper) {
         this.properties = properties;
         this.controller = controller;
+        this.recentMaterials = recentMaterials;
         this.llmController = llmController;
         this.todoController = todoController;
         this.mapper = mapper;
@@ -152,7 +154,7 @@ public class AgentAuthFilter extends OncePerRequestFilter {
             writeError(response, 405, CODE_METHOD_NOT_ALLOWED, "internal 只读接口只接受 GET");
             return;
         }
-        long userId = parseUserId(request.getHeader(USER_HEADER));
+        long userId = AgentInternalParams.parseUserId(request.getHeader(USER_HEADER));
         controller.requireUser(userId);
         if (chat) {
             writeJson(response, 200, llmController.chat(userId, readJsonBody(request)));
@@ -172,23 +174,23 @@ public class AgentAuthFilter extends OncePerRequestFilter {
     /** 读 JSON body（上限 {@value #MAX_CHAT_BODY_BYTES} 字节）；空体/坏 JSON → 400，不泄露解析细节。 */
     private JsonNode readJsonBody(HttpServletRequest request) throws IOException {
         if (request.getContentLengthLong() > MAX_CHAT_BODY_BYTES) {
-            throw new ApiException(400, CODE_INVALID_PARAM, "请求体过大");
+            throw new ApiException(400, AgentInternalParams.CODE_INVALID_PARAM, "请求体过大");
         }
         byte[] bytes = request.getInputStream().readNBytes(MAX_CHAT_BODY_BYTES + 1);
         if (bytes.length == 0) {
-            throw new ApiException(400, CODE_INVALID_PARAM, "请求体不能为空");
+            throw new ApiException(400, AgentInternalParams.CODE_INVALID_PARAM, "请求体不能为空");
         }
         if (bytes.length > MAX_CHAT_BODY_BYTES) {
-            throw new ApiException(400, CODE_INVALID_PARAM, "请求体过大");
+            throw new ApiException(400, AgentInternalParams.CODE_INVALID_PARAM, "请求体过大");
         }
         try {
             JsonNode body = mapper.readTree(bytes);
             if (body == null) {
-                throw new ApiException(400, CODE_INVALID_PARAM, "请求体不能为空");
+                throw new ApiException(400, AgentInternalParams.CODE_INVALID_PARAM, "请求体不能为空");
             }
             return body;
         } catch (IOException e) {
-            throw new ApiException(400, CODE_INVALID_PARAM, "请求体不是合法 JSON");
+            throw new ApiException(400, AgentInternalParams.CODE_INVALID_PARAM, "请求体不是合法 JSON");
         }
     }
 
@@ -196,89 +198,36 @@ public class AgentAuthFilter extends OncePerRequestFilter {
         String uri = request.getRequestURI();
         Matcher matcher = TASK.matcher(uri);
         if (matcher.matches()) {
-            writeJson(response, 200, controller.task(parseId(matcher.group(1), "任务 id"), userId));
+            writeJson(response, 200, controller.task(AgentInternalParams.parseId(matcher.group(1), "任务 id"), userId));
             return;
         }
         matcher = RESULT.matcher(uri);
         if (matcher.matches()) {
-            writeJson(response, 200, controller.result(parseId(matcher.group(1), "任务 id"), userId));
+            writeJson(response, 200, controller.result(AgentInternalParams.parseId(matcher.group(1), "任务 id"), userId));
             return;
         }
         matcher = SIBLINGS.matcher(uri);
         if (matcher.matches()) {
-            int limit = parseSiblingsLimit(request.getParameter("limit"));
-            writeJson(response, 200, controller.siblings(parseId(matcher.group(1), "任务 id"), userId, limit));
+            int limit = AgentInternalParams.parseSiblingsLimit(request.getParameter("limit"));
+            writeJson(response, 200, controller.siblings(
+                    AgentInternalParams.parseId(matcher.group(1), "任务 id"), userId, limit));
+            return;
+        }
+        matcher = RECENT_MATERIALS.matcher(uri);
+        if (matcher.matches()) {
+            writeJson(response, 200, recentMaterials.recent(userId,
+                    AgentInternalParams.parseRecentQ(request.getParameter("q")),
+                    AgentInternalParams.parseRecentLimit(request.getParameter("limit"))));
             return;
         }
         matcher = MATERIALS.matcher(uri);
         if (matcher.matches()) {
             writeJson(response, 200, controller.materials(userId,
-                    parseMaterialsScene(request.getParameter("scene")),
-                    parseMaterialsLimit(request.getParameter("limit"))));
+                    AgentInternalParams.parseMaterialsScene(request.getParameter("scene")),
+                    AgentInternalParams.parseMaterialsLimit(request.getParameter("limit"))));
             return;
         }
         writeError(response, 404, CODE_ENDPOINT_NOT_FOUND, "内部端点不存在");
-    }
-
-    private static long parseUserId(String raw) {
-        if (raw == null || raw.isEmpty()) {
-            throw new ApiException(400, CODE_INVALID_PARAM, "缺少 X-User-Id");
-        }
-        return parseId(raw, "X-User-Id");
-    }
-
-    /** 纯数字且 ≤19 位才解析；0/超长/非数字 → 400（绝不让 NumberFormatException 冒泡成 500）。 */
-    private static long parseId(String raw, String name) {
-        if (raw == null || !ID_DIGITS.matcher(raw).matches()) {
-            throw new ApiException(400, CODE_INVALID_PARAM, name + " 必须是正整数");
-        }
-        try {
-            return Long.parseLong(raw);
-        } catch (NumberFormatException e) {
-            throw new ApiException(400, CODE_INVALID_PARAM, name + " 必须是正整数");
-        }
-    }
-
-    /** limit 缺省 5；只接受 1..5 的整数，其余（0/6/负数/非数字/超长）→ 400。 */
-    private static int parseSiblingsLimit(String raw) {
-        if (raw == null || raw.isEmpty()) {
-            return AgentInternalController.DEFAULT_SIBLINGS_LIMIT;
-        }
-        if (!raw.matches("\\d{1,9}")) {
-            throw new ApiException(400, CODE_INVALID_PARAM, "limit 必须是 1..5 的整数");
-        }
-        int limit = Integer.parseInt(raw);
-        if (limit < 1 || limit > AgentInternalController.DEFAULT_SIBLINGS_LIMIT) {
-            throw new ApiException(400, CODE_INVALID_PARAM, "limit 必须是 1..5 的整数");
-        }
-        return limit;
-    }
-
-    /** P6-C1 materials：scene 缺省/空白 = 全部；否则只认 4 个场景（大小写不敏感），非法 → 400。 */
-    private static String parseMaterialsScene(String raw) {
-        if (raw == null || raw.isBlank()) {
-            return null;
-        }
-        Scene scene = Scene.fromApi(raw);
-        if (scene == null) {
-            throw new ApiException(400, CODE_INVALID_PARAM, "scene 只支持 meeting/course/shortvideo/generic");
-        }
-        return scene.code();
-    }
-
-    /** P6-C1 materials：limit 缺省 20；只接受 1..100 的整数，其余 → 400。 */
-    private static int parseMaterialsLimit(String raw) {
-        if (raw == null || raw.isEmpty()) {
-            return AgentInternalController.DEFAULT_MATERIALS_LIMIT;
-        }
-        if (!raw.matches("\\d{1,3}")) {
-            throw new ApiException(400, CODE_INVALID_PARAM, "limit 必须是 1..100 的整数");
-        }
-        int limit = Integer.parseInt(raw);
-        if (limit < 1 || limit > AgentInternalController.MAX_MATERIALS_LIMIT) {
-            throw new ApiException(400, CODE_INVALID_PARAM, "limit 必须是 1..100 的整数");
-        }
-        return limit;
     }
 
     /** 常量时间比较（长度不同立即假，内容比较不短路）；不打印、不回显 token。 */

@@ -38,6 +38,7 @@ abstract class AgentFilterTestSupport {
 
     AgentInternalProperties properties;
     AgentInternalController controller;
+    AgentRecentMaterialsController recentMaterials;
     AgentLlmController llmController;
     AgentTodoController todoController;
     ObjectMapper mapper;
@@ -49,17 +50,19 @@ abstract class AgentFilterTestSupport {
         properties.setToken(TOKEN);
         properties.setAllowedCidrs(List.of("10.0.0.0/8", "172.16.0.0/12", "127.0.0.1"));
         controller = Mockito.mock(AgentInternalController.class);
+        recentMaterials = Mockito.mock(AgentRecentMaterialsController.class);
         llmController = Mockito.mock(AgentLlmController.class);
         todoController = Mockito.mock(AgentTodoController.class);
         mapper = snakyMapper();
         mvc = MockMvcBuilders.standaloneSetup()
-                .addFilters(new AgentAuthFilter(properties, controller, llmController, todoController, mapper))
+                .addFilters(new AgentAuthFilter(properties, controller, recentMaterials,
+                        llmController, todoController, mapper))
                 .build();
     }
 
     @AfterEach
     void tearDownBase() {
-        Mockito.reset(controller, llmController, todoController);
+        Mockito.reset(controller, recentMaterials, llmController, todoController);
     }
 
     static ObjectMapper snakyMapper() {
