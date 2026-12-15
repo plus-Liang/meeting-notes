@@ -40,7 +40,7 @@ class AgentKnowledgeViewTest {
         assertEquals(List.of(
                 new AgentKnowledgeView.Source(951L, "项目预算"),
                 new AgentKnowledgeView.Source(952L, "排期已定")), view.sources());
-        assertEquals(new AgentKnowledgeView.Stats(3, 2, 2, 1, 321, false), view.stats());
+        assertEquals(new AgentKnowledgeView.Stats(3, 2, 2, 1, 321, false, null, null, null, null), view.stats());
 
         JsonNode serialized = mapper.valueToTree(view);
         assertTrue(serialized.get("debug") == null);

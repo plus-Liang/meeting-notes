@@ -58,7 +58,7 @@ class AgentKnowledgeControllerTest {
         AgentKnowledgeView view = new AgentKnowledgeView(
                 "项目预算已确认",
                 List.of(new AgentKnowledgeView.Source(951L, "项目预算")),
-                new AgentKnowledgeView.Stats(3, 2, 1, 1, 321, false));
+                new AgentKnowledgeView.Stats(3, 2, 1, 1, 321, false, null, null, null, null));
         when(proxy.askKnowledge(USER, "项目进展如何")).thenReturn(view);
 
         ResponseEntity<?> response = controller.ask(json("{\"question\":\"  项目进展如何  \"}"), request);

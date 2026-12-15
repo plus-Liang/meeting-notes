@@ -22,7 +22,9 @@ public record AgentKnowledgeView(String answer, List<Source> sources, Stats stat
 
     /** 检索/作答统计（全部为可空数字，缺字段不猜 0）。 */
     public record Stats(Integer materials, Integer matched, Integer cited,
-                        Integer llmCalls, Integer totalTokens, Boolean cached) {
+                        Integer llmCalls, Integer totalTokens, Boolean cached,
+                        Integer rerankCalls, Boolean rerankApplied,
+                        Boolean embeddingUsed, Integer embeddingCached) {
     }
 
     public static AgentKnowledgeView from(JsonNode node) {
@@ -81,7 +83,11 @@ public record AgentKnowledgeView(String answer, List<Source> sources, Stats stat
                 intOrNull(raw, "cited"),
                 intOrNull(raw, "llm_calls"),
                 intOrNull(raw, "total_tokens"),
-                boolOrNull(raw, "cached"));
+                boolOrNull(raw, "cached"),
+                intOrNull(raw, "rerank_calls"),
+                boolOrNull(raw, "rerank_applied"),
+                boolOrNull(raw, "embedding_used"),
+                intOrNull(raw, "embedding_cached"));
     }
 
     private static ApiException badResponse() {
