@@ -32,7 +32,7 @@ import java.nio.charset.StandardCharsets;
  * <p>边界（与 session 代理同纪律）：身份只取调用方 {@code userId}（body 里带 user_id 是 B 的内网契约）；
  * B 的响应经 {@link AgentKnowledgeView} 白名单重建（reason/debug/正文到不了浏览器）；B 的英文 message
  * 一律不外露；只记 {@code op/user_id/status/http/latency_ms}，不记正文与 token。
- * 超时语义沿用 {@link AgentProxyProperties} 的 connect 2s / read 10s：读超时 504、连接被拒 503、不自动重试。
+ * 超时语义：connect 2s / read 60s（知识库含本地向量 + LLM rerank，10s 会误杀）；读超时 504、连接被拒 503、不自动重试。
  */
 @Component
 public class AgentKnowledgeProxyClient {
@@ -203,7 +203,7 @@ public class AgentKnowledgeProxyClient {
     private static Exchange restExchange(AgentProxyProperties properties) {
         SimpleClientHttpRequestFactory factory = new SimpleClientHttpRequestFactory();
         factory.setConnectTimeout(properties.getConnectTimeoutMs());
-        factory.setReadTimeout(properties.getReadTimeoutMs());
+        factory.setReadTimeout(60_000);
         RestClient.Builder builder = RestClient.builder().requestFactory(factory);
         String baseUrl = properties.normalizedBaseUrl();
         if (!baseUrl.isEmpty()) {
