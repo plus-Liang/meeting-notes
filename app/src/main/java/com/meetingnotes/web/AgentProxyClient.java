@@ -10,18 +10,10 @@ import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
 import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.http.HttpMethod;
-import org.springframework.http.MediaType;
-import org.springframework.http.client.SimpleClientHttpRequestFactory;
 import org.springframework.stereotype.Component;
-import org.springframework.util.StreamUtils;
 import org.springframework.web.client.ResourceAccessException;
-import org.springframework.web.client.RestClient;
 import org.springframework.web.client.RestClientException;
 
-import java.io.IOException;
-import java.net.SocketTimeoutException;
-import java.net.http.HttpTimeoutException;
-import java.nio.charset.StandardCharsets;
 import java.util.List;
 
 /**
@@ -34,20 +26,17 @@ import java.util.List;
  *
  * <p>超时语义（§5.3）：connect 2s / read 10s 只覆盖「受理/读取」一跳（B 异步回 202/200）→ 读超时 504、
  * 连接被拒 503。A **不自动重试**（POST 超时后 B 可能已建会话，页面重试同键会命中幂等会话）。
+ *
+ * <p>本类只保留「调用语义 + 响应白名单重建」；生产传输层在 {@link AgentProxyTransport}，
+ * 状态码落码在 {@link AgentProxyErrors}。
  */
 @Component
 public class AgentProxyClient {
 
     private static final Logger log = LoggerFactory.getLogger(AgentProxyClient.class);
 
-    static final String TOKEN_HEADER = "X-Agent-Token";
-    static final String USER_HEADER = "X-User-Id";
-    /** 429 的等待秒数**只在响应头**（t5 复核 R2：B 的 app/api/sessions.py 只写这个头）。 */
-    static final String RETRY_AFTER_HEADER = "Retry-After";
     static final String PATH_SESSIONS = "/api/v1/sessions";
     static final String PATH_SESSIONS_MERGE = PATH_SESSIONS + "/merge";
-    /** B 的 429 没有 {@code Retry-After} 头时的兜底（= B 的 {@code BUSY_RETRY_AFTER_SECONDS}，契约 §6.5）。 */
-    static final int DEFAULT_RETRY_AFTER_SECONDS = 5;
 
     /** 一次转发的原始结果：状态 + 响应体 + 429 的 {@code Retry-After} 头（不解析，先判状态）。 */
     record Raw(int status, String body, String retryAfterHeader) {
@@ -76,7 +65,7 @@ public class AgentProxyClient {
     }
 
     /** 调用语义：只影响 409 的落码（建会话=任务未完成；重试=不可重试；合并=回答未完成；读取=结构异常）。 */
-    private enum Operation {
+    enum Operation {
         CREATE, GET, RETRY, LIST, MERGE
     }
 
@@ -86,7 +75,7 @@ public class AgentProxyClient {
 
     @Autowired
     public AgentProxyClient(AgentProxyProperties properties, ObjectMapper mapper) {
-        this(properties, mapper, restExchange(properties));
+        this(properties, mapper, AgentProxyTransport.restExchange(properties));
     }
 
     /** 单测构造：注入桩传输层。 */
@@ -143,7 +132,7 @@ public class AgentProxyClient {
      */
     public AgentSessionList list(long userId, int limit) {
         Raw raw = sendRaw(HttpMethod.GET, PATH_SESSIONS + "?limit=" + limit, null, userId, Operation.LIST);
-        requireSuccess(raw, Operation.LIST);
+        AgentProxyErrors.requireSuccess(raw, Operation.LIST, log);
         AgentSessionList list = AgentSessionList.from(parse(raw.body()));
         log.info("agent session 代理：op=LIST user_id={} items={} http={}",
                 userId, list.items().size(), raw.status());
@@ -165,7 +154,7 @@ public class AgentProxyClient {
             body.put("question", question);
         }
         Raw raw = sendRaw(HttpMethod.POST, PATH_SESSIONS_MERGE, body, userId, Operation.MERGE);
-        requireSuccess(raw, Operation.MERGE);
+        AgentProxyErrors.requireSuccess(raw, Operation.MERGE, log);
         AgentMergeView view = AgentMergeView.from(parse(raw.body()));
         log.info("agent session 代理：op=MERGE user_id={} sessions={} http={}",
                 userId, sessionIds.size(), raw.status());
@@ -198,111 +187,20 @@ public class AgentProxyClient {
     }
 
     private AgentSessionView interpret(Raw raw, Operation operation) {
-        requireSuccess(raw, operation);
+        AgentProxyErrors.requireSuccess(raw, operation, log);
         return AgentSessionView.from(parse(raw.body()));
-    }
-
-    private void requireSuccess(Raw raw, Operation operation) {
-        int status = raw.status();
-        if (status >= 200 && status < 300) {
-            return;
-        }
-        log.warn("agent session 代理拒绝：op={} http={}", operation, status);
-        throw rejection(raw, operation);
     }
 
     private Raw exchange(HttpMethod method, String path, JsonNode body, long userId, Operation operation) {
         try {
             return exchange.send(method, path, body, userId);
         } catch (ResourceAccessException e) {
-            throw transportFailure(e, operation);
+            throw AgentProxyErrors.transportFailure(e, operation, log);
         } catch (RestClientException e) {
             log.warn("agent session 代理传输失败（非 IO）：op={} user_id={} {}",
                     operation, userId, e.getClass().getSimpleName());
             throw new ApiException(502, AgentSessionContract.CODE_AGENT_BAD_RESPONSE,
                     AgentSessionContract.MSG_AGENT_BAD_RESPONSE);
-        }
-    }
-
-    /** 连接类异常分流：超时 504、连不上 503（其余 IO 一律按「不可用」快速失败，不猜原因）。 */
-    private ApiException transportFailure(ResourceAccessException e, Operation operation) {
-        Throwable cause = e;
-        while (cause.getCause() != null && cause.getCause() != cause) {
-            cause = cause.getCause();
-        }
-        boolean timeout = cause instanceof SocketTimeoutException || cause instanceof HttpTimeoutException;
-        log.warn("agent session 代理不可达：op={} cause={}（不自动重试，交给页面显式重试）",
-                operation, cause.getClass().getSimpleName());
-        if (timeout) {
-            return new ApiException(504, AgentSessionContract.CODE_AGENT_TIMEOUT,
-                    AgentSessionContract.MSG_AGENT_TIMEOUT);
-        }
-        return new ApiException(503, AgentSessionContract.CODE_AGENT_UNAVAILABLE,
-                AgentSessionContract.MSG_AGENT_UNAVAILABLE);
-    }
-
-    private ApiException rejection(Raw raw, Operation operation) {
-        int status = raw.status();
-        return switch (status) {
-            case 400 -> new ApiException(400, AgentSessionContract.CODE_INVALID_PARAM,
-                    AgentSessionContract.MSG_INVALID_PARAM);
-            // 服务间凭据/网段不被接受 = A 侧配置错误：按「服务未就绪」对外，绝不泄漏内部鉴权细节
-            case 401, 403 -> new ApiException(503, AgentSessionContract.CODE_AGENT_UNAVAILABLE,
-                    AgentSessionContract.MSG_AGENT_UNAVAILABLE);
-            case 404 -> new ApiException(404, AgentSessionContract.CODE_SESSION_NOT_FOUND,
-                    AgentSessionContract.MSG_SESSION_NOT_FOUND);
-            case 409 -> conflict(operation);
-            case 429 -> busy(raw.retryAfterHeader());
-            case 504 -> new ApiException(504, AgentSessionContract.CODE_AGENT_TIMEOUT,
-                    AgentSessionContract.MSG_AGENT_TIMEOUT);
-            default -> status >= 500
-                    ? new ApiException(503, AgentSessionContract.CODE_AGENT_UNAVAILABLE,
-                            AgentSessionContract.MSG_AGENT_UNAVAILABLE)
-                    : new ApiException(502, AgentSessionContract.CODE_AGENT_BAD_RESPONSE,
-                            AgentSessionContract.MSG_AGENT_BAD_RESPONSE);
-        };
-    }
-
-    /** 同一个 409 在不同语义下含义不同：建会话=材料未处理完；重试=不可重试；合并=回答未完成。 */
-    private ApiException conflict(Operation operation) {
-        if (operation == Operation.CREATE) {
-            return new ApiException(409, AgentSessionContract.CODE_TASK_NOT_DONE,
-                    AgentSessionContract.MSG_TASK_NOT_DONE);
-        }
-        if (operation == Operation.RETRY) {
-            return new ApiException(409, AgentSessionContract.CODE_SESSION_NOT_RETRYABLE,
-                    AgentSessionContract.MSG_SESSION_NOT_RETRYABLE);
-        }
-        if (operation == Operation.MERGE) {
-            return new ApiException(409, AgentSessionContract.CODE_SESSION_NOT_SUCCEEDED,
-                    AgentSessionContract.MSG_SESSION_NOT_SUCCEEDED);
-        }
-        return new ApiException(502, AgentSessionContract.CODE_AGENT_BAD_RESPONSE,
-                AgentSessionContract.MSG_AGENT_BAD_RESPONSE);
-    }
-
-    /**
-     * 429 只可能是 B 的并发闸：等待秒数**原样取 B 的 {@code Retry-After} 响应头**（t5 复核 R2：B 只把头写出去，
-     * body 是 {@code {code,message}}）；无头/头不可解析 → 默认 5（B 的常量）。
-     */
-    private BusyException busy(String retryAfterHeader) {
-        Integer seconds = parseRetryAfter(retryAfterHeader);
-        return new BusyException(seconds == null ? DEFAULT_RETRY_AFTER_SECONDS : seconds);
-    }
-
-    /** 解析 {@code Retry-After}：B 发整数秒；空/非正整数/HTTP-date 视为「无头」→ null（不猜）。 */
-    private static Integer parseRetryAfter(String header) {
-        String value = header == null ? "" : header.trim();
-        if (value.isEmpty()) {
-            return null;
-        }
-        try {
-            int seconds = Integer.parseInt(value);
-            return seconds > 0 ? seconds : null;
-        } catch (NumberFormatException e) {
-            log.warn("agent 429 的 Retry-After 头不是整数秒（{}），按默认 {} 秒处理",
-                    value, DEFAULT_RETRY_AFTER_SECONDS);
-            return null;
         }
     }
 
@@ -323,44 +221,6 @@ public class AgentProxyClient {
             return mapper.readTree(body);
         } catch (JsonProcessingException e) {
             return null;
-        }
-    }
-
-    /* ---------------- 生产传输层（RestClient，2s/10s） ---------------- */
-
-    private static Exchange restExchange(AgentProxyProperties properties) {
-        SimpleClientHttpRequestFactory factory = new SimpleClientHttpRequestFactory();
-        factory.setConnectTimeout(properties.getConnectTimeoutMs());
-        factory.setReadTimeout(properties.getReadTimeoutMs());
-        RestClient.Builder builder = RestClient.builder().requestFactory(factory);
-        String baseUrl = properties.normalizedBaseUrl();
-        if (!baseUrl.isEmpty()) {
-            // 未配置时（代理面禁用）不设 base-url：send() 在 isEnabled() 处就会 503，永远走不到这里
-            builder.baseUrl(baseUrl);
-        }
-        RestClient client = builder.build();
-        String token = properties.effectiveToken();
-        return (method, path, body, userId) -> {
-            RestClient.RequestBodySpec spec = client.method(method)
-                    .uri(path)
-                    .header(TOKEN_HEADER, token)
-                    .header(USER_HEADER, String.valueOf(userId))
-                    .accept(MediaType.APPLICATION_JSON);
-            if (body != null) {
-                spec.contentType(MediaType.APPLICATION_JSON).body(body.toString());
-            }
-            return spec.exchange((request, response) -> new Raw(
-                    response.getStatusCode().value(), readBody(response),
-                    response.getHeaders().getFirst(RETRY_AFTER_HEADER)));
-        };
-    }
-
-    private static String readBody(org.springframework.http.client.ClientHttpResponse response) {
-        try {
-            return StreamUtils.copyToString(response.getBody(), StandardCharsets.UTF_8);
-        } catch (IOException e) {
-            log.warn("读取 agent 响应体失败：{}", e.getClass().getSimpleName());
-            return "";
         }
     }
 }

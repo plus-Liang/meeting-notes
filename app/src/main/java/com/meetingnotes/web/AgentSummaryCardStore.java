@@ -1,7 +1,5 @@
 package com.meetingnotes.web;
 
-import com.fasterxml.jackson.core.JsonProcessingException;
-import com.fasterxml.jackson.databind.JsonNode;
 import com.fasterxml.jackson.databind.ObjectMapper;
 import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
@@ -27,6 +25,7 @@ import java.util.Optional;
  * <p>存进去的只有白名单（{@code summary/action_items/sources/notes}），元素结构复用
  * {@link AgentSessionView.ActionItem} / {@link AgentSessionView.Source}；写入前再把
  * {@code confirmation} 强制成 {@code pending}（即使调用方传了别的值，库里也不会出现 confirmed）。
+ * JSON 编解码在 {@link AgentSummaryCardJson}，{@code content_md} 渲染在 {@link AgentSummaryCardMarkdown}。
  */
 @Component
 public class AgentSummaryCardStore {
@@ -58,11 +57,11 @@ public class AgentSummaryCardStore {
     }
 
     private final JdbcTemplate jdbc;
-    private final ObjectMapper mapper;
+    private final AgentSummaryCardJson codec;
 
     public AgentSummaryCardStore(JdbcTemplate jdbc, ObjectMapper mapper) {
         this.jdbc = jdbc;
-        this.mapper = mapper;
+        this.codec = new AgentSummaryCardJson(mapper);
     }
 
     /**
@@ -76,7 +75,7 @@ public class AgentSummaryCardStore {
         List<String> notes = draft.notes() == null ? List.of() : draft.notes();
         String title = draft.title();
         String summary = draft.summary() == null ? "" : draft.summary();
-        String contentMd = markdown(title, summary, items, sources, notes);
+        String contentMd = AgentSummaryCardMarkdown.markdown(title, summary, items, sources, notes);
 
         KeyHolder keys = new GeneratedKeyHolder();
         jdbc.update(connection -> {
@@ -86,9 +85,9 @@ public class AgentSummaryCardStore {
             statement.setLong(1, draft.userId());
             statement.setString(2, title);
             statement.setString(3, summary);
-            statement.setString(4, json(items));
-            statement.setString(5, json(sources));
-            statement.setString(6, json(notes));
+            statement.setString(4, codec.json(items));
+            statement.setString(5, codec.json(sources));
+            statement.setString(6, codec.json(notes));
             statement.setString(7, contentMd);
             return statement;
         }, keys);
@@ -103,9 +102,9 @@ public class AgentSummaryCardStore {
     /** 列表：本人、未软删、创建时间倒序；summary 截断到一两行（详情给全文）。 */
     public AgentSummaryCardView.Page list(long userId, int limit) {
         List<AgentSummaryCardView.Item> items = jdbc.query(SELECT_LIST, (rs, rowNum) -> {
-            List<AgentSessionView.Source> sources = parseList(rs.getString("sources"),
+            List<AgentSessionView.Source> sources = codec.parseList(rs.getString("sources"),
                     AgentSessionView.Source.class);
-            List<AgentSessionView.ActionItem> actionItems = parseList(rs.getString("action_items"),
+            List<AgentSessionView.ActionItem> actionItems = codec.parseList(rs.getString("action_items"),
                     AgentSessionView.ActionItem.class);
             return new AgentSummaryCardView.Item(
                     rs.getLong("id"),
@@ -120,11 +119,11 @@ public class AgentSummaryCardStore {
     /** 详情：不存在 / 非本人 / 已软删 → 空（controller 统一转 404，不泄露存在性）。 */
     public Optional<AgentSummaryCardView> find(long userId, long id) {
         List<AgentSummaryCardView> rows = jdbc.query(SELECT_ONE, (rs, rowNum) -> {
-            List<AgentSessionView.ActionItem> items = parseList(rs.getString("action_items"),
+            List<AgentSessionView.ActionItem> items = codec.parseList(rs.getString("action_items"),
                     AgentSessionView.ActionItem.class);
-            List<AgentSessionView.Source> sources = parseList(rs.getString("sources"),
+            List<AgentSessionView.Source> sources = codec.parseList(rs.getString("sources"),
                     AgentSessionView.Source.class);
-            List<String> notes = parseNotes(rs.getString("notes"));
+            List<String> notes = codec.parseNotes(rs.getString("notes"));
             return new AgentSummaryCardView(
                     rs.getLong("id"),
                     rs.getString("title"),
@@ -142,82 +141,6 @@ public class AgentSummaryCardStore {
     /** 软删：true = 本次真的删了；false = 不存在 / 非本人 / 已删。 */
     public boolean softDelete(long userId, long id) {
         return jdbc.update(SOFT_DELETE, id, userId) > 0;
-    }
-
-    /* ---------------- 序列化 / 反序列化（白名单结构） ---------------- */
-
-    private String json(Object value) {
-        try {
-            return mapper.writeValueAsString(value);
-        } catch (JsonProcessingException e) {
-            log.warn("汇总卡 JSON 序列化失败（{}），按空数组落库", e.getClass().getSimpleName());
-            return "[]";
-        }
-    }
-
-    private <T> List<T> parseList(String raw, Class<T> type) {
-        if (raw == null || raw.isBlank()) {
-            return List.of();
-        }
-        try {
-            JsonNode node = unwrapStringNode(mapper.readTree(raw));
-            if (node == null || !node.isArray()) {
-                return List.of();
-            }
-            List<T> out = new ArrayList<>(node.size());
-            for (JsonNode item : node) {
-                if (item != null && item.isObject()) {
-                    try {
-                        out.add(mapper.treeToValue(item, type));
-                    } catch (JsonProcessingException e) {
-                        log.warn("汇总卡元素解析失败（{}），跳过该条", e.getClass().getSimpleName());
-                    }
-                }
-            }
-            return List.copyOf(out);
-        } catch (JsonProcessingException e) {
-            log.warn("汇总卡 JSON 解析失败（{}），按空数组处理", e.getClass().getSimpleName());
-            return List.of();
-        }
-    }
-
-    /**
-     * H2 单测里 {@code ?::jsonb} 参数会落成 JSON **字符串**（真 PostgreSQL 落成数组本身），
-     * 读回是带引号的 JSON 文本；这里多解一层字符串包装，让同一段读 SQL 在两种库上语义一致。
-     * 生产数据恒为数组（写入方只有本类），解一层后不是数组就按空处理。
-     */
-    private JsonNode unwrapStringNode(JsonNode node) {
-        if (node == null || !node.isTextual()) {
-            return node;
-        }
-        try {
-            return mapper.readTree(node.asText());
-        } catch (JsonProcessingException e) {
-            return node;
-        }
-    }
-
-    private List<String> parseNotes(String raw) {
-        if (raw == null || raw.isBlank()) {
-            return List.of();
-        }
-        try {
-            JsonNode node = unwrapStringNode(mapper.readTree(raw));
-            if (node == null || !node.isArray()) {
-                return List.of();
-            }
-            List<String> notes = new ArrayList<>();
-            for (JsonNode item : node) {
-                if (item != null && item.isTextual() && !item.asText().isBlank()) {
-                    notes.add(AgentSummaryCardContract.clip(item.asText(),
-                            AgentSummaryCardContract.MAX_NOTE_CHARS));
-                }
-            }
-            return List.copyOf(notes);
-        } catch (JsonProcessingException e) {
-            log.warn("汇总卡 notes 解析失败（{}），按空数组处理", e.getClass().getSimpleName());
-            return List.of();
-        }
     }
 
     /** 白名单结构里唯一允许「改」的字段：confirmation 恒为 pending（不自动确认）。 */
@@ -278,97 +201,5 @@ public class AgentSummaryCardStore {
         }
         int limit = AgentSummaryCardContract.LIST_SUMMARY_CHARS;
         return summary.length() <= limit ? summary : summary.substring(0, limit - 1) + "…";
-    }
-
-    /* ---------------- content_md：只由白名单字段确定性生成 ---------------- */
-
-    static String markdown(String title, String summary,
-                           List<AgentSessionView.ActionItem> items,
-                           List<AgentSessionView.Source> sources,
-                           List<String> notes) {
-        StringBuilder out = new StringBuilder();
-        out.append("# ").append(title).append("\n\n");
-        if (summary != null && !summary.isBlank()) {
-            out.append("## 摘要\n\n").append(summary.trim()).append("\n\n");
-        }
-        int written = 0;
-        if (items != null && !items.isEmpty()) {
-            StringBuilder body = new StringBuilder();
-            for (AgentSessionView.ActionItem item : items) {
-                if (item == null || text(item.what()).isEmpty()) {
-                    continue;
-                }
-                written++;
-                body.append(written).append(". ").append(text(item.what())).append('\n');
-                body.append("   - 负责人：").append(owner(item)).append('\n');
-                String when = text(item.when());
-                if (!when.isEmpty()) {
-                    body.append("   - 截止：").append(when).append('\n');
-                }
-                String evidence = text(item.evidence());
-                if (!evidence.isEmpty()) {
-                    body.append("   - 证据：").append(evidence).append('\n');
-                }
-                body.append("   - 来源：").append(itemSource(item)).append('\n');
-            }
-            if (written > 0) {
-                out.append("## 行动项\n\n").append(body).append('\n');
-            }
-        }
-        if (notes != null && !notes.isEmpty()) {
-            out.append("## 备注\n\n");
-            for (String note : notes) {
-                if (note != null && !note.isBlank()) {
-                    out.append("- ").append(note.trim()).append('\n');
-                }
-            }
-            out.append('\n');
-        }
-        if (sources != null && !sources.isEmpty()) {
-            out.append("## 来源\n\n");
-            for (AgentSessionView.Source source : sources) {
-                if (source == null || source.taskId() == null || source.taskId() <= 0) {
-                    continue;
-                }
-                out.append("- 材料 #").append(source.taskId());
-                if (source.turn() != null && source.turn() > 0) {
-                    out.append(" · 第 ").append(source.turn()).append(" 段");
-                }
-                if (source.quote() != null && !source.quote().isBlank()) {
-                    out.append(" — “").append(source.quote().trim()).append("”");
-                }
-                out.append('\n');
-            }
-            out.append('\n');
-        }
-        return out.toString().trim() + "\n";
-    }
-
-    private static String owner(AgentSessionView.ActionItem item) {
-        String who = text(item.who());
-        if (who.isEmpty() || "unconfirmed".equals(item.ownerStatus())) {
-            return "待确认";
-        }
-        return "ai_suggested".equals(item.ownerStatus()) ? who + "（AI 建议）" : who;
-    }
-
-    private static String itemSource(AgentSessionView.ActionItem item) {
-        String text = text(item.sourceTaskId());
-        String line;
-        if (text.matches("\\d{1,18}")) {
-            line = "材料 #" + text;
-        } else if (!text.isEmpty()) {
-            line = "材料 " + text;
-        } else {
-            return "—";
-        }
-        if (item.sourceTurn() != null && item.sourceTurn() > 0) {
-            line += " · 第 " + item.sourceTurn() + " 段";
-        }
-        return line;
-    }
-
-    private static String text(String value) {
-        return value == null ? "" : value.trim();
     }
 }
