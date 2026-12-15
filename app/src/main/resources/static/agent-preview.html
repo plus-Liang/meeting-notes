@@ -294,6 +294,30 @@
   .merge-meta a{color:var(--primary);text-decoration:none}
   .merge-meta a:hover{text-decoration:underline;text-underline-offset:2px}
 
+  /* P2b：保存为汇总卡 + 汇总卡列表/详情（暖米风格；只增，不改历史回答/合并样式） */
+  .save-bar{display:flex;align-items:center;gap:8px;flex-wrap:wrap;margin-top:9px}
+  .save-hint{font-size:10px;color:var(--muted);line-height:1.5}
+  .cards-section{flex:0 0 auto;border-top:1px solid var(--line-soft);margin-top:9px;padding-top:9px;display:flex;flex-direction:column;min-height:0;max-height:210px}
+  .cards-head{display:flex;align-items:center;gap:8px;flex:0 0 auto}
+  .cards-title{font-family:var(--serif);font-size:13px;font-weight:700;letter-spacing:.2px;display:flex;align-items:baseline;gap:6px}
+  .cards-count{font-family:var(--mono);font-size:10px;font-weight:400;color:var(--muted)}
+  .cards-list{overflow:auto;display:flex;flex-direction:column;gap:6px;padding:6px 2px 2px 0;-webkit-overflow-scrolling:touch}
+  .cards-empty{font-size:10.5px;line-height:1.7;color:var(--muted);padding:8px 6px;text-align:center}
+  .card-item{display:flex;flex-direction:column;gap:3px;text-align:left;background:var(--surface);border:1px solid var(--line-soft);border-radius:11px;padding:8px 9px;cursor:pointer;width:100%;font-family:inherit;transition:border-color .16s}
+  .card-item:hover{border-color:#d3c8b6}
+  .card-item:focus-visible{outline:2px solid var(--primary);outline-offset:2px}
+  .card-item-title{font-size:11.5px;font-weight:600;color:var(--ink);overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+  .card-item-summary{font-size:10px;line-height:1.5;color:var(--muted);display:-webkit-box;-webkit-line-clamp:2;-webkit-box-orient:vertical;overflow:hidden;word-break:break-word}
+  .card-item-meta{font-size:9px;color:#9a9080;display:flex;gap:7px;flex-wrap:wrap}
+  .card-dialog{max-height:min(720px,88vh)}
+  .card-detail{flex:1;min-height:160px;overflow:auto;padding:14px 18px;-webkit-overflow-scrolling:touch}
+  .card-detail-title{font-family:var(--serif);font-size:17px;font-weight:700;line-height:1.45;word-break:break-word}
+  .card-detail-meta{font-size:10px;color:var(--muted);margin-top:4px;display:flex;gap:8px;flex-wrap:wrap}
+  .card-foot{flex-wrap:wrap}
+  .card-foot .btn{height:32px;font-size:11px}
+  .card-foot-msg{font-size:10.5px;color:#9b3b23;flex:1 1 100%;order:3;min-height:0}
+  .card-foot-msg:empty{display:none}
+
   /* P6 UI S6：移动端汉堡（≤900 侧栏收起为抽屉） */
   .nav-toggle{display:none;width:36px;height:36px;flex:0 0 36px;border:1px solid var(--line);border-radius:10px;background:var(--surface);color:var(--ink-2);cursor:pointer;place-items:center;padding:0}
   .nav-toggle svg{width:18px;height:18px}
@@ -317,10 +341,14 @@
     .agent-main{padding:16px 18px}
     .suggest{grid-template-columns:repeat(2,minmax(0,1fr))}
     .agent-body{flex-direction:column;gap:10px}
-    .history-pane{width:auto;flex:0 0 auto;max-height:200px;margin-bottom:0;padding:10px 11px 8px}
+    .history-pane{width:auto;flex:0 0 auto;max-height:320px;margin-bottom:0;padding:10px 11px 8px}
     .history-list{flex-direction:row;overflow-x:auto;overflow-y:hidden;padding-bottom:5px;min-height:0}
     .history-card{flex:0 0 232px}
     .history-hint{margin:4px 0 6px}
+    /* P2b：汇总卡在这条断点也横排，整块高度与两条列表一起收敛在 320px 内 */
+    .cards-section{max-height:none;margin-top:8px;padding-top:8px}
+    .cards-list{flex-direction:row;overflow-x:auto;overflow-y:hidden;padding-bottom:5px;min-height:0}
+    .card-item{flex:0 0 208px}
   }
   @media (max-width:640px){
     .agent-main{padding:14px 12px 14px}
@@ -334,11 +362,14 @@
     .bubble{max-width:88%}
     .composer textarea{height:46px}
     .ctx-select select{max-width:150px}
-    .history-pane{max-height:188px}
+    .history-pane{max-height:300px}
     .history-card{flex-basis:204px}
     .history-title{font-size:13px}
     .history-foot .btn{height:30px}
     .history-hint{display:none}
+    .card-item{flex-basis:184px}
+    .card-detail{padding:12px 14px}
+    .card-detail-title{font-size:15.5px}
   }
 </style>
 <script>
@@ -400,6 +431,16 @@
         <span class="history-selected" id="historySelected">已选 <b>0</b> / 2</span>
         <button type="button" class="btn mini primary" id="mergeBtn" disabled>合并这两条回答</button>
       </div>
+      <!-- P2b：汇总卡（只增；历史回答的列表/恢复/合并行为不变） -->
+      <section class="cards-section" id="cardsSection" aria-labelledby="cardsTitle">
+        <div class="cards-head">
+          <div class="cards-title" id="cardsTitle">汇总卡 <span class="cards-count" id="cardsCount">0</span></div>
+          <button type="button" class="history-refresh" id="cardsRefresh">刷新</button>
+        </div>
+        <div class="cards-list" id="cardsList" aria-live="polite">
+          <div class="cards-empty">正在加载汇总卡…</div>
+        </div>
+      </section>
     </aside>
 
     <div class="chat-col">
@@ -488,6 +529,28 @@
   </div>
 </div>
 
+<!-- P2b：汇总卡详情（点击侧栏卡片打开；删除在弹窗内二次确认） -->
+<div class="modal" id="cardModal" hidden role="dialog" aria-modal="true" aria-labelledby="cardModalTitle">
+  <div class="modal-backdrop" id="cardModalBackdrop"></div>
+  <div class="modal-dialog card-dialog">
+    <div class="modal-head">
+      <div class="modal-title" id="cardModalTitle">汇总卡</div>
+      <span class="modal-sub" id="cardModalSub"></span>
+      <button type="button" class="modal-close" id="cardModalClose" aria-label="关闭汇总卡">
+        <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round"><path d="M6 6l12 12M18 6L6 18"/></svg>
+      </button>
+    </div>
+    <div class="card-detail" id="cardDetail">
+      <div class="cards-empty">正在加载卡片…</div>
+    </div>
+    <div class="modal-foot card-foot">
+      <button type="button" class="btn" id="cardDeleteBtn">删除这张卡</button>
+      <span class="card-foot-msg" id="cardFootMsg"></span>
+      <span class="modal-actions"><button type="button" class="btn" id="cardDoneBtn">关闭</button></span>
+    </div>
+  </div>
+</div>
+
 <div class="toast" id="toast"></div>
 <script src="auth.js"></script>
 <script>
@@ -517,6 +580,8 @@
     /* P1a：回答历史（列表 / 勾选两条合并） */
     history: { items: [], loading: false, error: '', selected: [], open: true },
     merging: false,
+    /* P2b：汇总卡（列表 / 详情弹窗 / 软删） */
+    cards: { items: [], loading: false, error: '', openId: null, deleting: false, confirmTimer: null },
     /* P0 多选：已选笔记（{id,title,type}）+ 弹窗临时状态 */
     picked: [],
     picker: { open: false, loaded: false, loading: false, items: null, type: 'all', q: '', selected: [] }
@@ -552,6 +617,19 @@
   var historyRefresh = $('historyRefresh');
   var historySelected = $('historySelected');
   var mergeBtn = $('mergeBtn');
+
+  /* P2b：汇总卡元素 */
+  var cardsList = $('cardsList');
+  var cardsCount = $('cardsCount');
+  var cardsRefresh = $('cardsRefresh');
+  var cardModal = $('cardModal');
+  var cardModalBackdrop = $('cardModalBackdrop');
+  var cardModalClose = $('cardModalClose');
+  var cardModalSub = $('cardModalSub');
+  var cardDetail = $('cardDetail');
+  var cardDeleteBtn = $('cardDeleteBtn');
+  var cardDoneBtn = $('cardDoneBtn');
+  var cardFootMsg = $('cardFootMsg');
 
   /* P0 多选：元素与常量 */
   var pickBtn = $('pickBtn');
@@ -951,12 +1029,15 @@
       sources: ids
     });
     html += exportBarHtml(!exportMarkdown);
+    /* P2b：单条回答可保存为汇总卡（内容由后端从会话快照生成，前端不提交产物） */
+    html += summarySaveBarHtml(view.session_id, '');
     if (isNum(view.task_id)) {
       html += '<div class="reply-actions"><a class="btn mini" href="task.html?id=' +
         encodeURIComponent(view.task_id) + '">去材料详情页确认候选</a></div>';
     }
     setBody(ui, html);
     bindExportActions(ui, exportMarkdown, view.session_id);
+    bindSaveCardAction(ui, view.session_id);
   }
 
   /* P0 多选：回答 + 每条来源「材料 #N · 第 N 段」（页面不渲染模型自评 confidence） */
@@ -1026,11 +1107,14 @@
       allowedIds: allowedIds
     });
     html += exportBarHtml(!exportMarkdown);
+    /* P2b：多选结果同样可保存为汇总卡 */
+    html += summarySaveBarHtml(view.session_id, '');
     html += '<div class="reply-actions"><button type="button" class="btn mini" data-act="repick">换几篇再问</button></div>';
     setBody(ui, html);
     var btn = ui.querySelector('[data-act="repick"]');
     if (btn) btn.addEventListener('click', openPicker);
     bindExportActions(ui, exportMarkdown, view.session_id);
+    bindSaveCardAction(ui, view.session_id);
   }
 
   function renderGroups(items) {
@@ -1819,6 +1903,8 @@
       allowedIds: allowedIds
     });
     html += exportBarHtml(!exportMarkdown);
+    /* P2b：合并结果没有 session_id，明确禁用并提示（不静默失败） */
+    html += summarySaveBarHtml(null, '合并结果暂不支持保存');
     html += '<div class="reply-actions"><button type="button" class="btn mini" data-act="merge-reset">重新选择</button></div>';
     setBody(ui, html);
 
@@ -1863,6 +1949,262 @@
         toast('已清空合并选择');
       });
     }
+  }
+
+  /* ---------- P2b：汇总卡（保存 / 列表 / 详情 / 软删） ----------
+   * 只调用本卡新增的 /api/v1/agent/summaries 四个端点；卡内容由后端从会话快照生成，
+   * 前端只出示「保存 / 查看 / 删除」，不提交 summary/action_items。
+   * 历史回答与合并的列表/勾选/恢复逻辑不动，保存按钮是结果区末尾独立一行。 */
+
+  function summarySaveBarHtml(sessionId, disabledHint) {
+    var id = typeof sessionId === 'string' ? sessionId.trim() : '';
+    var valid = /^[0-9a-fA-F]{32}$/.test(id);
+    if (!valid) {
+      return '<div class="save-bar">' +
+        '<button type="button" class="btn mini" disabled>保存为汇总卡</button>' +
+        '<span class="save-hint">' + esc(disabledHint || '本次回答没有会话 id，暂不能保存') + '</span></div>';
+    }
+    return '<div class="save-bar">' +
+      '<button type="button" class="btn mini primary" data-act="save-card">保存为汇总卡</button>' +
+      '<span class="save-hint">只保存摘要 / 行动项 / 来源 / 备注，不写回待办</span></div>';
+  }
+
+  function bindSaveCardAction(ui, sessionId) {
+    var btn = ui.querySelector('[data-act="save-card"]');
+    if (!btn) return;
+    var id = String(sessionId || '').trim();
+    btn.addEventListener('click', function () {
+      if (btn.disabled) return;
+      btn.disabled = true;
+      btn.textContent = '保存中…';
+      reqJson('POST', 'api/v1/agent/summaries', { session_id: id }).then(function (data) {
+        if (data.__httpStatus === 201 && isNum(data.id)) {
+          btn.textContent = '已保存';
+          toast('已保存为汇总卡');
+          loadCards();
+          return;
+        }
+        btn.disabled = false;
+        btn.textContent = '保存为汇总卡';
+        toast(cardsErrorText(data, '保存失败，请稍后重试'));
+      });
+    });
+  }
+
+  function cardsErrorText(data, fallback) {
+    var status = data && data.__httpStatus ? data.__httpStatus : 0;
+    if (status === 401) return '登录已失效，请刷新页面重新登录。';
+    if (data && typeof data.message === 'string' && data.message.trim()) return data.message.trim();
+    if (status === 0) return '无法连接服务，请检查网络后重试';
+    return fallback;
+  }
+
+  function renderCards() {
+    var cards = state.cards;
+    var items = cards.items || [];
+    if (cardsCount) cardsCount.textContent = String(items.length);
+    if (!cardsList) return;
+    if (cards.loading && !items.length) {
+      cardsList.innerHTML = '<div class="cards-empty">正在加载汇总卡…</div>';
+      return;
+    }
+    if (cards.error && !items.length) {
+      cardsList.innerHTML = '<div class="cards-empty">' + esc(cards.error) +
+        '<br><button type="button" class="link-btn" data-act="reload-cards">重新加载</button></div>';
+      bindCardsReload();
+      return;
+    }
+    if (!items.length) {
+      cardsList.innerHTML = '<div class="cards-empty">还没有保存的汇总卡。<br>在回答下方点「保存为汇总卡」。</div>';
+      return;
+    }
+    var html = '';
+    items.forEach(function (card) {
+      if (!card || !isNum(card.id)) return;
+      var title = typeof card.title === 'string' && card.title.trim() ? card.title.trim() : '未命名汇总卡';
+      var summary = typeof card.summary === 'string' ? card.summary.trim() : '';
+      var sources = Array.isArray(card.source_task_ids) ? card.source_task_ids.filter(isNum) : [];
+      var sourceText = sources.length
+        ? '<span>来源 ' + sources.map(function (sid) { return '#' + esc(sid); }).join('、') + '</span>' : '';
+      var time = formatTime(card.created_at);
+      html += '<button type="button" class="card-item" data-card-id="' + esc(String(card.id)) + '">' +
+        '<span class="card-item-title">' + esc(title) + '</span>' +
+        (summary ? '<span class="card-item-summary">' + esc(summary) + '</span>' : '') +
+        '<span class="card-item-meta">' + (time ? '<span>' + esc(time) + '</span>' : '') + sourceText + '</span>' +
+        '</button>';
+    });
+    cardsList.innerHTML = html;
+  }
+
+  function bindCardsReload() {
+    var btn = cardsList ? cardsList.querySelector('[data-act="reload-cards"]') : null;
+    if (btn) {
+      btn.addEventListener('click', function () {
+        state.cards.error = '';
+        loadCards();
+      });
+    }
+  }
+
+  function loadCards() {
+    if (!state.cards || state.cards.loading) return;
+    state.cards.loading = true;
+    if (cardsRefresh) cardsRefresh.disabled = true;
+    renderCards();
+    return reqJson('GET', 'api/v1/agent/summaries?limit=20').then(function (data) {
+      state.cards.loading = false;
+      if (cardsRefresh) cardsRefresh.disabled = false;
+      if (data.__httpStatus === 200 && Array.isArray(data.items)) {
+        state.cards.items = data.items;
+        state.cards.error = '';
+      } else {
+        state.cards.error = cardsErrorText(data, '汇总卡加载失败，请稍后重试。');
+      }
+      renderCards();
+    });
+  }
+
+  function openCardModal(id) {
+    if (!cardModal) return;
+    state.cards.openId = String(id);
+    state.cards.deleting = false;
+    if (cardFootMsg) cardFootMsg.textContent = '';
+    if (cardDeleteBtn) {
+      cardDeleteBtn.disabled = false;
+      cardDeleteBtn.textContent = '删除这张卡';
+      cardDeleteBtn.dataset.confirm = '';
+    }
+    if (cardDetail) cardDetail.innerHTML = '<div class="cards-empty">正在加载卡片…</div>';
+    if (cardModalSub) cardModalSub.textContent = '';
+    cardModal.hidden = false;
+    document.body.classList.add('modal-open');
+    if (cardModalClose) cardModalClose.focus();
+    reqJson('GET', 'api/v1/agent/summaries/' + encodeURIComponent(id)).then(function (data) {
+      if (data.__httpStatus === 200 && isNum(data.id)) {
+        renderCardDetail(data);
+        return;
+      }
+      if (cardDetail) {
+        cardDetail.innerHTML = '<div class="cards-empty">' +
+          esc(cardsErrorText(data, '卡片加载失败，请稍后重试。')) +
+          '<br><button type="button" class="link-btn" data-act="reload-card">重新加载</button></div>';
+        var retry = cardDetail.querySelector('[data-act="reload-card"]');
+        if (retry) retry.addEventListener('click', function () { openCardModal(id); });
+      }
+      if (cardDeleteBtn) cardDeleteBtn.disabled = true;
+      if (data.__httpStatus === 404) loadCards();
+    });
+  }
+
+  function renderCardDetail(card) {
+    var items = Array.isArray(card.action_items) ? card.action_items : [];
+    var sources = Array.isArray(card.sources) ? card.sources : [];
+    var notes = Array.isArray(card.notes) ? card.notes.filter(function (n) {
+      return typeof n === 'string' && n.trim();
+    }) : [];
+    var sourceIds = Array.isArray(card.source_task_ids) ? card.source_task_ids.filter(isNum) : [];
+    var time = formatTime(card.created_at);
+    var updated = formatTime(card.updated_at);
+    if (cardModalSub) cardModalSub.textContent = time ? '保存于 ' + time : '';
+
+    var html = '<div class="card-detail-title">' + esc(card.title || '未命名汇总卡') + '</div>';
+    html += '<div class="card-detail-meta">' +
+      (time ? '<span>保存于 ' + esc(time) + '</span>' : '') +
+      (updated && updated !== time ? '<span>更新于 ' + esc(updated) + '</span>' : '') +
+      (sourceIds.length
+        ? '<span>来源 ' + sourceIds.map(function (sid) { return '#' + esc(sid); }).join('、') + '</span>' : '') +
+      '</div>';
+    html += '<div class="verdict"><div class="verdict-label">摘要</div><div class="verdict-text">' +
+      esc(card.summary || '—') + '</div></div>';
+
+    html += '<div class="cand-head">行动项 <b>' + items.length + '</b> 条' +
+      '<span class="cand-hint">保存自 Agent 回答 · 仍是候选，需到材料详情页确认</span></div>';
+    if (!items.length) {
+      html += '<div class="run-note">这张卡没有行动项。</div>';
+    } else {
+      html += '<div class="cand-list">';
+      items.forEach(function (item) {
+        if (!item || typeof item.what !== 'string' || !item.what.trim()) return;
+        html += '<div class="cand"><div class="cand-main"><div class="what">' + esc(item.what.trim()) +
+          '</div>' + actionFieldHtml(item, '') + '<div class="src">' + sourceText(item) + '</div></div></div>';
+      });
+      html += '</div>';
+    }
+
+    var sourceLines = [];
+    sources.forEach(function (source) {
+      if (!source || !isNum(source.task_id)) return;
+      var turn = isNum(source.turn) ? source.turn : null;
+      var label = '材料 #' + esc(source.task_id) + (turn ? ' · 第 ' + esc(turn) + ' 段' : '');
+      var quote = typeof source.quote === 'string' && source.quote.trim()
+        ? '<span class="src-quote">“' + esc(source.quote.trim()) + '”</span>' : '';
+      sourceLines.push('<div class="src-line"><a href="task.html?id=' +
+        encodeURIComponent(source.task_id) + '">' + label + '</a>' + quote + '</div>');
+    });
+    if (!sourceLines.length && sourceIds.length) {
+      sourceIds.forEach(function (sid) {
+        sourceLines.push('<div class="src-line"><a href="task.html?id=' + encodeURIComponent(sid) +
+          '">材料 #' + esc(sid) + '</a></div>');
+      });
+    }
+    html += '<div class="multi-src"><div class="src-label">来源</div>' +
+      (sourceLines.length ? sourceLines.join('') : '<div class="src-line">这张卡没有记录来源。</div>') + '</div>';
+
+    if (notes.length) {
+      html += '<div class="notes"><div class="notes-label">备注</div><ul>';
+      notes.forEach(function (note) { html += '<li>' + esc(note) + '</li>'; });
+      html += '</ul></div>';
+    }
+    if (cardDetail) cardDetail.innerHTML = html;
+  }
+
+  function closeCardModal() {
+    if (!cardModal) return;
+    cardModal.hidden = true;
+    document.body.classList.remove('modal-open');
+    state.cards.openId = null;
+    state.cards.deleting = false;
+  }
+
+  function requestDeleteCard() {
+    var id = state.cards.openId;
+    if (!id || !cardDeleteBtn || state.cards.deleting) return;
+    if (cardDeleteBtn.dataset.confirm !== '1') {
+      cardDeleteBtn.dataset.confirm = '1';
+      cardDeleteBtn.textContent = '再点一次确认删除';
+      if (cardFootMsg) cardFootMsg.textContent = '删除后不再出现在列表里（软删，可在数据库层恢复）。';
+      clearTimeout(state.cards.confirmTimer);
+      state.cards.confirmTimer = setTimeout(function () {
+        if (!cardDeleteBtn || state.cards.openId !== id) return;
+        cardDeleteBtn.dataset.confirm = '';
+        cardDeleteBtn.textContent = '删除这张卡';
+        if (cardFootMsg) cardFootMsg.textContent = '';
+      }, 4000);
+      return;
+    }
+    state.cards.deleting = true;
+    cardDeleteBtn.disabled = true;
+    cardDeleteBtn.textContent = '删除中…';
+    if (cardFootMsg) cardFootMsg.textContent = '';
+    reqJson('DELETE', 'api/v1/agent/summaries/' + encodeURIComponent(id)).then(function (data) {
+      if (data.__httpStatus === 200 && data.deleted === true) {
+        closeCardModal();
+        toast('已删除这张汇总卡');
+        loadCards();
+        return;
+      }
+      state.cards.deleting = false;
+      cardDeleteBtn.disabled = false;
+      cardDeleteBtn.dataset.confirm = '';
+      cardDeleteBtn.textContent = '删除这张卡';
+      if (data.__httpStatus === 404) {
+        closeCardModal();
+        toast('这张卡已不存在');
+        loadCards();
+        return;
+      }
+      if (cardFootMsg) cardFootMsg.textContent = cardsErrorText(data, '删除失败，请稍后重试。');
+    });
   }
 
   /* ---------- P0 多选：选择笔记弹窗 + 自由提问 ---------- */
@@ -2186,6 +2528,27 @@
     });
   }
 
+  /* ---------- P2b：汇总卡事件（独立绑定，不改历史回答的勾选/合并） ---------- */
+  if (cardsRefresh) cardsRefresh.addEventListener('click', loadCards);
+  if (cardsList) {
+    cardsList.addEventListener('click', function (e) {
+      var item = e.target.closest('.card-item');
+      if (!item) return;
+      var id = item.getAttribute('data-card-id');
+      if (id) openCardModal(id);
+    });
+  }
+  if (cardModalClose) cardModalClose.addEventListener('click', closeCardModal);
+  if (cardDoneBtn) cardDoneBtn.addEventListener('click', closeCardModal);
+  if (cardModalBackdrop) cardModalBackdrop.addEventListener('click', closeCardModal);
+  if (cardDeleteBtn) cardDeleteBtn.addEventListener('click', requestDeleteCard);
+  document.addEventListener('keydown', function (e) {
+    if (e.key === 'Escape' && cardModal && !cardModal.hidden) {
+      e.stopPropagation();
+      closeCardModal();
+    }
+  });
+
   /* ---------- 事件 ---------- */
   goalButtons.forEach(function (btn) {
     btn.addEventListener('click', function () {
@@ -2239,6 +2602,7 @@
   loadQuota();
   loadMaterials();
   loadHistory();
+  loadCards();
   updateComposer();
 })();
 </script>
