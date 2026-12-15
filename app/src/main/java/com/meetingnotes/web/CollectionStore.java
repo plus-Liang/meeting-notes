@@ -10,8 +10,6 @@ import org.springframework.transaction.annotation.Transactional;
 import java.sql.PreparedStatement;
 import java.time.OffsetDateTime;
 import java.util.ArrayList;
-import java.util.Collections;
-import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.Locale;
 import java.util.Map;
@@ -25,7 +23,7 @@ import java.util.Optional;
  *
  * <p>「可用成员」全链路同一口径：**本人 + {@code status='DONE'} + {@code task.deleted_at IS NULL}**。
  * 计数、详情、Agent 集合解析都走这个 JOIN 条件，所以材料被软删/重跑后，集合里自然不再出现它，
- * 也不会把失效 id 转发给 B。
+ * 也不会把失效 id 转发给 B。成员查询与展示映射在 {@link CollectionQueries}。
  *
  * <p>添加材料「全部合法才加」：先校验集合归属，再一次性校验所有 task（缺失/他人 → 404，
  * 未完成 → 409），最后才插入；已存在的成员跳过（重复跳过），整个方法一个事务。
@@ -33,31 +31,8 @@ import java.util.Optional;
 @Component
 public class CollectionStore {
 
-    /** 详情 / Agent 解析的成员查询：只读当前仍可用的材料，按加入集合时间倒序。 */
-    static final String SELECT_MEMBERS = """
-            SELECT t.id, t.display_name, r.ai_title, t.source_uri, r.summary, t.updated_at,
-                   %s AS material_type
-            FROM note_collection_item i
-            JOIN task t ON t.id = i.task_id
-                       AND t.user_id = ? AND t.status = 'DONE' AND t.deleted_at IS NULL
-            LEFT JOIN task_result r ON r.task_id = t.id
-            WHERE i.collection_id = ?
-            ORDER BY i.created_at DESC, i.id DESC
-            """.formatted(AgentMaterialsController.TYPE_CASE);
-
-    /** 列表成员计数：与详情同一个 JOIN 条件，避免「列表说 3 条、点进去只有 2 条」。 */
-    static final String COUNT_MEMBERS = """
-            SELECT COUNT(*) FROM note_collection_item i
-            JOIN task t ON t.id = i.task_id
-                       AND t.user_id = ? AND t.status = 'DONE' AND t.deleted_at IS NULL
-            WHERE i.collection_id = ?
-            """;
-
     static final String SELECT_ONE = "SELECT id, name, description, created_at, updated_at "
             + "FROM note_collection WHERE id = ? AND user_id = ? AND deleted_at IS NULL";
-
-    static final String EXISTS_OWNED = "SELECT COUNT(*) FROM note_collection "
-            + "WHERE id = ? AND user_id = ? AND deleted_at IS NULL";
 
     static final String SOFT_DELETE = "UPDATE note_collection SET deleted_at = now(), updated_at = now() "
             + "WHERE id = ? AND user_id = ? AND deleted_at IS NULL";
@@ -99,7 +74,7 @@ public class CollectionStore {
     public CollectionView.Page list(long userId, int limit, String q) {
         StringBuilder sql = new StringBuilder(
                 "SELECT c.id, c.name, c.description, c.created_at, c.updated_at, "
-                        + "(SELECT " + memberCountExpression() + ") AS item_count "
+                        + "(SELECT " + CollectionQueries.memberCountExpression() + ") AS item_count "
                         + "FROM note_collection c "
                         + "WHERE c.user_id = ? AND c.deleted_at IS NULL");
         List<Object> args = new ArrayList<>();
@@ -133,17 +108,8 @@ public class CollectionStore {
         if (meta.isEmpty()) {
             return Optional.empty();
         }
-        List<CollectionView.MaterialItem> members = jdbc.query(SELECT_MEMBERS,
-                (rs, rowNum) -> {
-                    long taskId = rs.getLong("id");
-                    return new CollectionView.MaterialItem(
-                            taskId,
-                            title(rs.getString("display_name"), rs.getString("ai_title"),
-                                    rs.getString("source_uri"), taskId),
-                            clip(rs.getString("summary")),
-                            rs.getString("material_type"),
-                            rs.getObject("updated_at", OffsetDateTime.class));
-                },
+        List<CollectionView.MaterialItem> members = jdbc.query(CollectionQueries.SELECT_MEMBERS,
+                (rs, rowNum) -> CollectionQueries.material(rs),
                 userId, id);
         CollectionView.Item item = meta.get();
         return Optional.of(new CollectionView.Detail(item.id(), item.name(), item.description(),
@@ -189,9 +155,9 @@ public class CollectionStore {
             throw new ApiException(404, CollectionContract.CODE_COLLECTION_NOT_FOUND,
                     CollectionContract.MSG_COLLECTION_NOT_FOUND);
         }
-        Map<Long, TaskStatus> tasks = loadTasks(taskIds);
+        Map<Long, CollectionQueries.TaskStatus> tasks = CollectionQueries.loadTasks(jdbc, taskIds);
         for (Long taskId : taskIds) {
-            TaskStatus task = tasks.get(taskId);
+            CollectionQueries.TaskStatus task = tasks.get(taskId);
             if (task == null || task.userId() != userId) {
                 throw new ApiException(404, AgentSessionContract.CODE_TASK_NOT_FOUND,
                         AgentSessionContract.MSG_TASK_NOT_FOUND);
@@ -202,7 +168,7 @@ public class CollectionStore {
             }
         }
 
-        Map<Long, Boolean> existing = existingMembers(collectionId, taskIds);
+        Map<Long, Boolean> existing = CollectionQueries.existingMembers(jdbc, collectionId, taskIds);
         List<Object[]> inserts = new ArrayList<>();
         int skipped = 0;
         for (Long taskId : taskIds) {
@@ -216,7 +182,8 @@ public class CollectionStore {
             jdbc.batchUpdate("INSERT INTO note_collection_item (collection_id, task_id) VALUES (?, ?)", inserts);
             jdbc.update(TOUCH, collectionId, userId);
         }
-        return new CollectionView.AddResult(collectionId, inserts.size(), skipped, countMembers(userId, collectionId));
+        return new CollectionView.AddResult(collectionId, inserts.size(), skipped,
+                CollectionQueries.countMembers(jdbc, userId, collectionId));
     }
 
     /**
@@ -244,28 +211,16 @@ public class CollectionStore {
 
     /** 集合是否属于当前用户且未软删（Agent 预检的第一步）。 */
     public static boolean owned(JdbcTemplate jdbc, long userId, long collectionId) {
-        Integer count = jdbc.queryForObject(EXISTS_OWNED, Integer.class, collectionId, userId);
-        return count != null && count > 0;
+        return CollectionQueries.owned(jdbc, userId, collectionId);
     }
 
     /** 集合内最近 N 条仍可用的 DONE 材料 id（按加入集合时间倒序；空集合返回空列表）。 */
     public static List<Long> recentDoneTaskIds(JdbcTemplate jdbc, long userId,
                                                long collectionId, int limit) {
-        return jdbc.query("""
-                        SELECT i.task_id FROM note_collection_item i
-                        JOIN task t ON t.id = i.task_id
-                                   AND t.user_id = ? AND t.status = 'DONE' AND t.deleted_at IS NULL
-                        WHERE i.collection_id = ?
-                        ORDER BY i.created_at DESC, i.id DESC
-                        LIMIT ?
-                        """,
-                (rs, rowNum) -> rs.getLong("task_id"), userId, collectionId, limit);
+        return CollectionQueries.recentDoneTaskIds(jdbc, userId, collectionId, limit);
     }
 
     /* ---------------- 内部 ---------------- */
-
-    private record TaskStatus(long userId, String status) {
-    }
 
     private Optional<CollectionView.Item> findItem(long userId, long id) {
         List<Object[]> rows = jdbc.query(SELECT_ONE,
@@ -281,89 +236,12 @@ public class CollectionStore {
         }
         Object[] row = rows.get(0);
         return Optional.of(new CollectionView.Item(
-                (Long) row[0], (String) row[1], (String) row[2], countMembers(userId, (Long) row[0]),
+                (Long) row[0], (String) row[1], (String) row[2],
+                CollectionQueries.countMembers(jdbc, userId, (Long) row[0]),
                 (OffsetDateTime) row[3], (OffsetDateTime) row[4]));
     }
 
     private boolean owned(long userId, long collectionId) {
         return owned(jdbc, userId, collectionId);
-    }
-
-    private long countMembers(long userId, long collectionId) {
-        Long count = jdbc.queryForObject(COUNT_MEMBERS, Long.class, userId, collectionId);
-        return count == null ? 0L : count;
-    }
-
-    /** 列表用的相关子查询（引用外层别名 c）；与 {@link #COUNT_MEMBERS} 同一 JOIN 条件。 */
-    private static String memberCountExpression() {
-        return "COUNT(*) FROM note_collection_item i "
-                + "JOIN task t ON t.id = i.task_id AND t.user_id = c.user_id "
-                + "AND t.status = 'DONE' AND t.deleted_at IS NULL "
-                + "WHERE i.collection_id = c.id";
-    }
-
-    private Map<Long, TaskStatus> loadTasks(List<Long> taskIds) {
-        String placeholders = String.join(",", Collections.nCopies(taskIds.size(), "?"));
-        Map<Long, TaskStatus> tasks = new LinkedHashMap<>();
-        jdbc.query("SELECT id, user_id, status FROM task WHERE id IN (" + placeholders + ")"
-                        + " AND deleted_at IS NULL",
-                rs -> {
-                    tasks.put(rs.getLong("id"),
-                            new TaskStatus(rs.getLong("user_id"), rs.getString("status")));
-                },
-                taskIds.toArray());
-        return tasks;
-    }
-
-    private Map<Long, Boolean> existingMembers(long collectionId, List<Long> taskIds) {
-        String placeholders = String.join(",", Collections.nCopies(taskIds.size(), "?"));
-        List<Object> args = new ArrayList<>(taskIds.size() + 1);
-        args.add(collectionId);
-        args.addAll(taskIds);
-        Map<Long, Boolean> existing = new LinkedHashMap<>();
-        jdbc.query("SELECT task_id FROM note_collection_item WHERE collection_id = ?"
-                        + " AND task_id IN (" + placeholders + ")",
-                rs -> {
-                    existing.put(rs.getLong("task_id"), Boolean.TRUE);
-                },
-                args.toArray());
-        return existing;
-    }
-
-    /* ---------------- 展示字段（与 AgentMaterialsController 同口径，只读） ---------------- */
-
-    static String title(String displayName, String aiTitle, String sourceUri, long id) {
-        String value = firstText(displayName, aiTitle, fileName(sourceUri));
-        return value != null ? value : "材料 #" + id;
-    }
-
-    private static String fileName(String sourceUri) {
-        if (sourceUri == null || sourceUri.isBlank()) {
-            return null;
-        }
-        int slash = sourceUri.lastIndexOf('/');
-        String name = slash >= 0 ? sourceUri.substring(slash + 1) : sourceUri;
-        return name.isBlank() ? null : name;
-    }
-
-    private static String firstText(String... values) {
-        for (String value : values) {
-            if (value != null && !value.isBlank()) {
-                return value.trim();
-            }
-        }
-        return null;
-    }
-
-    private static String clip(String value) {
-        if (value == null) {
-            return null;
-        }
-        String trimmed = value.strip();
-        if (trimmed.isEmpty()) {
-            return null;
-        }
-        return trimmed.length() <= AgentMaterialsController.SUMMARY_CHARS
-                ? trimmed : trimmed.substring(0, AgentMaterialsController.SUMMARY_CHARS);
     }
 }

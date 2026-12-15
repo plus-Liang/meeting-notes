@@ -17,9 +17,6 @@ import org.springframework.web.bind.annotation.RequestMapping;
 import org.springframework.web.bind.annotation.RequestParam;
 import org.springframework.web.bind.annotation.RestController;
 
-import java.util.ArrayList;
-import java.util.Iterator;
-import java.util.LinkedHashSet;
 import java.util.List;
 
 /**
@@ -41,6 +38,7 @@ import java.util.List;
  * </ul>
  *
  * <p>七个端点全部 {@code Cache-Control: no-store}；写操作不占 Agent 额度、不写 task/task_result。
+ * 请求体白名单校验在 {@link CollectionRequestParser}（本类只做路由与响应装配）。
  */
 @RestController
 @RequestMapping("/api/v1/collections")
@@ -59,7 +57,7 @@ public class CollectionController {
     @PostMapping
     public ResponseEntity<?> create(@RequestBody(required = false) JsonNode body) {
         long userId = UserContext.current();
-        CreateInput input = validateCreate(body);
+        CollectionRequestParser.CreateInput input = CollectionRequestParser.validateCreate(body);
         CollectionView.Item item = store.create(userId, input.name(), input.description());
         log.info("笔记集已创建：user={} collection={} name={}", userId, item.id(), item.name());
         return ResponseEntity.status(201).cacheControl(CacheControl.noStore()).body(item);
@@ -69,8 +67,8 @@ public class CollectionController {
     public ResponseEntity<?> list(@RequestParam(name = "limit", required = false) String limit,
                                   @RequestParam(name = "q", required = false) String q) {
         long userId = UserContext.current();
-        int parsed = parseLimit(limit);
-        String keyword = parseQuery(q);
+        int parsed = CollectionRequestParser.parseLimit(limit);
+        String keyword = CollectionRequestParser.parseQuery(q);
         return ResponseEntity.ok()
                 .cacheControl(CacheControl.noStore())
                 .body(store.list(userId, parsed, keyword));
@@ -92,7 +90,7 @@ public class CollectionController {
         long userId = UserContext.current();
         long collectionId = parsePathId(id, CollectionContract.CODE_COLLECTION_NOT_FOUND,
                 CollectionContract.MSG_COLLECTION_NOT_FOUND);
-        UpdateInput input = validateUpdate(body);
+        CollectionRequestParser.UpdateInput input = CollectionRequestParser.validateUpdate(body);
         CollectionView.Item item = store.update(userId, collectionId,
                         input.name(), input.namePresent(),
                         input.description(), input.descriptionPresent())
@@ -123,7 +121,7 @@ public class CollectionController {
         long userId = UserContext.current();
         long collectionId = parsePathId(id, CollectionContract.CODE_COLLECTION_NOT_FOUND,
                 CollectionContract.MSG_COLLECTION_NOT_FOUND);
-        List<Long> taskIds = parseTaskIds(body);
+        List<Long> taskIds = CollectionRequestParser.parseTaskIds(body);
         CollectionView.AddResult result = store.addItems(userId, collectionId, taskIds);
         log.info("笔记集加材料：user={} collection={} added={} skipped={}",
                 userId, collectionId, result.added(), result.skipped());
@@ -145,157 +143,7 @@ public class CollectionController {
                 .body(new CollectionView.Deleted(true));
     }
 
-    /* ---------------- 输入校验 ---------------- */
-
-    private record CreateInput(String name, String description) {
-    }
-
-    private record UpdateInput(String name, boolean namePresent,
-                               String description, boolean descriptionPresent) {
-    }
-
-    /**
-     * 新建白名单：只认 {@code name} + 可选 {@code description}；出现其它键（含 {@code user_id}）→ 400。
-     * name 必须是非空字符串（trim 后 1..40）；description 可省略/null/空串（→ null），≤200。
-     */
-    private CreateInput validateCreate(JsonNode body) {
-        if (body == null || !body.isObject()) {
-            throw invalid("请求体缺失或不是 JSON 对象");
-        }
-        Iterator<String> names = body.fieldNames();
-        while (names.hasNext()) {
-            String key = names.next();
-            if (!"name".equals(key) && !"description".equals(key)) {
-                throw invalid("不支持的输入字段：" + abbreviate(key));
-            }
-        }
-        return new CreateInput(requireName(body.get("name")), optionalDescription(body.get("description")));
-    }
-
-    /**
-     * PATCH 白名单：只认 {@code name} + {@code description}，至少一个；未传的字段保持原值。
-     * description 显式传 null 或空串表示清空。
-     */
-    private UpdateInput validateUpdate(JsonNode body) {
-        if (body == null || !body.isObject()) {
-            throw invalid("请求体缺失或不是 JSON 对象");
-        }
-        Iterator<String> names = body.fieldNames();
-        while (names.hasNext()) {
-            String key = names.next();
-            if (!"name".equals(key) && !"description".equals(key)) {
-                throw invalid("不支持的输入字段：" + abbreviate(key));
-            }
-        }
-        boolean namePresent = body.has("name");
-        boolean descriptionPresent = body.has("description");
-        if (!namePresent && !descriptionPresent) {
-            throw invalid("至少提供 name 或 description");
-        }
-        String name = namePresent ? requireName(body.get("name")) : null;
-        String description = descriptionPresent ? optionalDescription(body.get("description")) : null;
-        return new UpdateInput(name, namePresent, description, descriptionPresent);
-    }
-
-    private String requireName(JsonNode node) {
-        if (node == null || !node.isTextual()) {
-            throw invalid(CollectionContract.invalidNameReason());
-        }
-        String name = node.asText().trim();
-        if (name.isEmpty() || name.length() > CollectionContract.NAME_MAX_CHARS) {
-            throw invalid(CollectionContract.invalidNameReason());
-        }
-        return name;
-    }
-
-    private String optionalDescription(JsonNode node) {
-        if (node == null || node.isNull()) {
-            return null;
-        }
-        if (!node.isTextual()) {
-            throw invalid(CollectionContract.invalidDescriptionReason());
-        }
-        String description = node.asText().trim();
-        if (description.length() > CollectionContract.DESCRIPTION_MAX_CHARS) {
-            throw invalid(CollectionContract.invalidDescriptionReason());
-        }
-        return description.isEmpty() ? null : description;
-    }
-
-    /** {@code task_ids}：数组 1..50、每项正整数；请求内重复按一个算（已存在成员由 store 跳过）。 */
-    private List<Long> parseTaskIds(JsonNode body) {
-        if (body == null || !body.isObject()) {
-            throw invalid("请求体缺失或不是 JSON 对象");
-        }
-        Iterator<String> names = body.fieldNames();
-        while (names.hasNext()) {
-            String key = names.next();
-            if (!"task_ids".equals(key)) {
-                throw invalid("不支持的输入字段：" + abbreviate(key));
-            }
-        }
-        JsonNode node = body.get("task_ids");
-        if (node == null || !node.isArray()) {
-            throw invalid("task_ids 必须是数组");
-        }
-        if (node.size() < 1 || node.size() > CollectionContract.MAX_ITEMS_PER_REQUEST) {
-            throw invalid("task_ids 必须为 1.." + CollectionContract.MAX_ITEMS_PER_REQUEST + " 条");
-        }
-        LinkedHashSet<Long> ids = new LinkedHashSet<>();
-        for (JsonNode item : node) {
-            ids.add(parsePositiveLong(item, "task_ids 的每一项必须是正整数"));
-        }
-        return List.copyOf(ids);
-    }
-
-    private long parsePositiveLong(JsonNode node, String reason) {
-        long value;
-        if (node != null && node.isIntegralNumber() && node.canConvertToLong()) {
-            value = node.asLong();
-        } else if (node != null && node.isTextual()
-                && node.asText().trim().matches("\\d{1,18}")) {
-            value = Long.parseLong(node.asText().trim());
-        } else {
-            throw invalid(reason);
-        }
-        if (value <= 0) {
-            throw invalid(reason);
-        }
-        return value;
-    }
-
-    /** 列表 limit：默认 20，范围 1..50；非数字/越界 → 400。 */
-    private int parseLimit(String limit) {
-        String text = limit == null ? "" : limit.trim();
-        if (text.isEmpty()) {
-            return CollectionContract.DEFAULT_LIMIT;
-        }
-        if (!text.matches("\\d{1,3}")) {
-            throw invalid("limit 必须是正整数");
-        }
-        int value;
-        try {
-            value = Integer.parseInt(text);
-        } catch (NumberFormatException e) {
-            throw invalid("limit 必须是正整数");
-        }
-        if (value < 1 || value > CollectionContract.MAX_LIMIT) {
-            throw invalid("limit 必须在 1.." + CollectionContract.MAX_LIMIT + " 之间");
-        }
-        return value;
-    }
-
-    /** 搜索词：去空格、最长 100 字符（与材料选择弹窗 q 同口径）；空白 → null。 */
-    private String parseQuery(String q) {
-        if (q == null || q.isBlank()) {
-            return null;
-        }
-        String trimmed = q.trim();
-        if (trimmed.length() > 100) {
-            throw invalid("q 最长 100 字符");
-        }
-        return trimmed;
-    }
+    /* ---------------- 统一错误 ---------------- */
 
     /** 路径 id：非法形状按「不存在」处理（404，而不是把野串带进 SQL）。 */
     private long parsePathId(String raw, String code, String message) {
@@ -310,21 +158,8 @@ public class CollectionController {
         return value;
     }
 
-    /* ---------------- 统一错误 ---------------- */
-
     private ApiException notFound() {
         return new ApiException(404, CollectionContract.CODE_COLLECTION_NOT_FOUND,
                 CollectionContract.MSG_COLLECTION_NOT_FOUND);
-    }
-
-    private ApiException invalid(String reason) {
-        log.info("笔记集请求不合法：{}", reason);
-        return new ApiException(400, CollectionContract.CODE_INVALID_PARAM,
-                CollectionContract.MSG_INVALID_PARAM);
-    }
-
-    private static String abbreviate(String value) {
-        String text = value == null ? "" : value;
-        return text.length() <= 40 ? text : text.substring(0, 40);
     }
 }
