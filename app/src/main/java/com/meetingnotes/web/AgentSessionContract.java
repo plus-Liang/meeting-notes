@@ -28,11 +28,12 @@ public final class AgentSessionContract {
     /* ---------------- 输入白名单（§3.1） ---------------- */
 
     /**
-     * v1 只接受 {@code task_id} + {@code goal}；P0 多选再接受 {@code material_ids} + {@code question}
-     * （两种形态互斥，见 {@link AgentSessionController}）。请求体出现其它键（含 {@code user_id}）一律 400。
+     * v1 只接受 {@code task_id} + {@code goal}；P0 多选再接受 {@code material_ids} + {@code question}；
+     * P3a 再接受 {@code collection_id} + {@code question}（三选一，互斥，见 {@link AgentSessionController}）。
+     * 请求体出现其它键（含 {@code user_id}）一律 400。
      */
     public static final Set<String> ALLOWED_INPUT_KEYS =
-            Set.of("task_id", "goal", "material_ids", "question");
+            Set.of("task_id", "goal", "material_ids", "question", "collection_id");
 
     /**
      * P1a 合并请求体白名单：{@code session_ids}（恰好两条）+ 可选的 {@code question}；

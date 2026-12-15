@@ -82,8 +82,14 @@ public class AgentSessionController {
         long userId = UserContext.current();
         ensureBodySize(request);
         ValidatedInput input = validate(body);
-        if (input.multi()) {
-            requireOwnedDone(input.materialIds(), userId);
+        /* P3a：集合形态先解析成 material_ids，再走 P0 多选同一条路径（≤5 条、全部 DONE）。 */
+        List<Long> materialIds = null;
+        if (input.collection()) {
+            materialIds = resolveCollection(input.collectionId(), userId);
+            requireOwnedDone(materialIds, userId);
+        } else if (input.multi()) {
+            materialIds = input.materialIds();
+            requireOwnedDone(materialIds, userId);
         } else {
             OwnedTask task = ownedTask(input.taskId(), userId);
             if (!AgentSessionContract.TASK_STATUS_DONE.equals(task.status())) {
@@ -96,8 +102,8 @@ public class AgentSessionController {
         AgentSessionView.Quota quota = quotaOf(userId);
         ensureQuota(quota);
         try {
-            AgentSessionView view = (input.multi()
-                    ? proxy.createMulti(userId, input.materialIds(), input.question())
+            AgentSessionView view = (materialIds != null
+                    ? proxy.createMulti(userId, materialIds, input.question())
                     : proxy.create(userId, input.taskId(), input.goal())).withQuota(quota);
             return respond(view, createStatus(view));
         } catch (AgentProxyClient.BusyException e) {
@@ -165,11 +171,16 @@ public class AgentSessionController {
 
     /* ---------------- 预检：输入 ---------------- */
 
-    /** 校验后的入参：单材料（taskId+goal）或多选（materialIds+question），二者互斥。 */
-    private record ValidatedInput(Long taskId, List<Long> materialIds, String question, String goal) {
+    /** 校验后的入参：单材料（taskId+goal）、多选（materialIds+question）或集合（collectionId+question），三选一。 */
+    private record ValidatedInput(Long taskId, List<Long> materialIds, Long collectionId,
+                                  String question, String goal) {
 
         boolean multi() {
             return materialIds != null;
+        }
+
+        boolean collection() {
+            return collectionId != null;
         }
     }
 
@@ -254,7 +265,8 @@ public class AgentSessionController {
 
     /**
      * 请求体白名单校验：单材料只认 {@code task_id} + {@code goal}；多选只认
-     * {@code material_ids} + {@code question}（+ 可省略的 {@code goal=ask}）。两种形态混用 → 400。
+     * {@code material_ids} + {@code question}（+ 可省略的 {@code goal=ask}）；集合只认
+     * {@code collection_id} + {@code question}（+ 可省略的 {@code goal=ask}）。三种形态混用 → 400。
      * 出现任何其它键（含 {@code user_id}）→ 400。
      */
     private ValidatedInput validate(JsonNode body) {
@@ -270,8 +282,13 @@ public class AgentSessionController {
         }
         boolean hasTask = body.has("task_id");
         boolean hasMaterials = body.has("material_ids");
-        if (hasTask && hasMaterials) {
-            throw invalid("task_id 与 material_ids 不能同时出现");
+        boolean hasCollection = body.has("collection_id");
+        int modes = (hasTask ? 1 : 0) + (hasMaterials ? 1 : 0) + (hasCollection ? 1 : 0);
+        if (modes > 1) {
+            throw invalid("task_id、material_ids、collection_id 只能三选一");
+        }
+        if (hasCollection) {
+            return validateCollection(body);
         }
         if (hasMaterials) {
             return validateMulti(body);
@@ -281,7 +298,7 @@ public class AgentSessionController {
         }
         long taskId = parseTaskId(body.get("task_id"));
         String goal = parseGoal(body.get("goal"));
-        return new ValidatedInput(taskId, null, null, goal);
+        return new ValidatedInput(taskId, null, null, null, goal);
     }
 
     /** 多选形态：material_ids（1..5、去重、正整数）+ question（非空、≤500）+ goal 固定 ask。 */
@@ -295,7 +312,42 @@ public class AgentSessionController {
                 throw invalid("多选模式的 goal 只支持 ask");
             }
         }
-        return new ValidatedInput(null, materialIds, question, AgentSessionContract.GOAL_ASK);
+        return new ValidatedInput(null, materialIds, null, question, AgentSessionContract.GOAL_ASK);
+    }
+
+    /**
+     * P3a 集合形态：{@code collection_id}（正整数）+ {@code question}（非空、≤500）+ goal 固定 ask。
+     * 成员解析放在 {@link #resolveCollection}（先归属 404、再空集合 409）。
+     */
+    private ValidatedInput validateCollection(JsonNode body) {
+        long collectionId = parseCollectionId(body.get("collection_id"));
+        String question = parseQuestion(body.get("question"));
+        JsonNode goalNode = body.get("goal");
+        if (goalNode != null && !goalNode.isNull()) {
+            String goal = goalNode.isTextual() ? goalNode.asText().trim() : "";
+            if (!AgentSessionContract.GOAL_ASK.equals(goal)) {
+                throw invalid("集合模式的 goal 只支持 ask");
+            }
+        }
+        return new ValidatedInput(null, null, collectionId, question, AgentSessionContract.GOAL_ASK);
+    }
+
+    private long parseCollectionId(JsonNode node) {
+        if (node == null || node.isNull()) {
+            throw invalid("collection_id 缺失");
+        }
+        long value;
+        if (node.isIntegralNumber() && node.canConvertToLong()) {
+            value = node.asLong();
+        } else if (node.isTextual() && node.asText().trim().matches("\\d{1,18}")) {
+            value = Long.parseLong(node.asText().trim());
+        } else {
+            throw invalid("collection_id 必须是正整数");
+        }
+        if (value <= 0) {
+            throw invalid("collection_id 必须是正整数");
+        }
+        return value;
     }
 
     private List<Long> parseMaterialIds(JsonNode node) {
@@ -431,6 +483,29 @@ public class AgentSessionController {
                         AgentSessionContract.MSG_TASK_NOT_DONE);
             }
         }
+    }
+
+    /* ---------------- 预检：笔记集成员解析（P3a） ---------------- */
+
+    /**
+     * 集合 → material_ids：先判归属（不存在/非本人/已软删 → 404，不泄露存在性），
+     * 再取集合内**最近加入的 5 条仍 DONE 且未软删**的材料（与多选上限同口径）。
+     * 集合存在但当前没有可用成员 → 409 {@code COLLECTION_EMPTY}（不是 404：用户确实有这个集合）。
+     */
+    private List<Long> resolveCollection(long collectionId, long userId) {
+        if (!CollectionStore.owned(jdbc, userId, collectionId)) {
+            log.info("agent session 被拒：user={} collection={} 不存在或不属于该用户", userId, collectionId);
+            throw new ApiException(404, CollectionContract.CODE_COLLECTION_NOT_FOUND,
+                    CollectionContract.MSG_COLLECTION_NOT_FOUND);
+        }
+        List<Long> ids = CollectionStore.recentDoneTaskIds(
+                jdbc, userId, collectionId, CollectionContract.AGENT_MATERIALS);
+        if (ids.isEmpty()) {
+            log.info("agent session 被拒：user={} collection={} 没有可用 DONE 材料", userId, collectionId);
+            throw new ApiException(409, CollectionContract.CODE_COLLECTION_EMPTY,
+                    CollectionContract.MSG_COLLECTION_EMPTY);
+        }
+        return List.copyOf(ids);
     }
 
     /* ---------------- 预检：额度（与 /api/v1/quota 同源） ---------------- */
