@@ -1,0 +1,272 @@
+/* settings 页专属样式（从 settings.html 内联 <style> 抽出，P6 技术债收尾 2026-12-16）
+ * 逐字搬移，未改任何规则；级联顺序：仍排在 shell-app.css 之后。 */
+
+/* settings-app.css（内联版）—— P6 UI S4b：设置页专属排版（暖米工作台）
+ * 为什么内联：本卡写范围只有 settings.html / settings.js（不动共享 CSS，避免与并行卡冲突）；
+ * 取色只走 theme-app.css 的语义变量，不新增色值；页面壳复用 shell-app.css。
+ * 结构：12 张分区卡片（.settings-card），双列网格；≤1180 单列；390 零横向溢出。
+ * 回滚：删本 <style> 与页面上的 data-theme/shell 标记，即回到旧版设置页。
+ */
+
+/* ========== 1) 页面骨架：英雄区 + 卡片网格 ========== */
+html[data-theme="app"] .settings-hero { margin-bottom: 24px; }
+html[data-theme="app"] .settings-hero .hero-stats dd.txt {
+  font: 400 12px/1.55 var(--sans);
+  color: var(--ink-2);
+  white-space: normal;
+  max-width: 230px;
+}
+html[data-theme="app"] .settings-grid {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: 16px;
+  align-items: start;
+}
+html[data-theme="app"] .settings-card { grid-column: span 1; min-width: 0; }
+html[data-theme="app"] .settings-card.span-2 { grid-column: 1 / -1; }
+html[data-theme="app"] .settings-card[hidden] { display: none; }
+
+/* ========== 2) 卡片头：衬线标题 + 右侧 mono 小字 ========== */
+html[data-theme="app"] .settings-card .panel-head {
+  padding: 18px 20px 13px;
+  border-bottom: 1px solid var(--line-soft);
+  align-items: baseline;
+}
+html[data-theme="app"] .settings-card .panel-title {
+  font: 600 19px/1.4 var(--serif);
+  letter-spacing: .01em;
+  color: var(--ink);
+  min-width: 0;
+}
+html[data-theme="app"] .settings-card .panel-head .n {
+  font: 400 10.5px/1.5 var(--mono);
+  letter-spacing: .08em;
+  color: var(--muted);
+  text-align: right;
+  flex: none;
+  max-width: 55%;
+  overflow-wrap: anywhere;
+}
+html[data-theme="app"] .settings-card .panel-body {
+  padding: 14px 20px 20px;
+  display: flex;
+  flex-direction: column;
+  gap: 12px;
+  min-width: 0;
+}
+html[data-theme="app"] .settings-card .panel-body > p { margin: 0; }
+html[data-theme="app"] .settings-card .hint { color: var(--muted); }
+html[data-theme="app"] .settings-card .note-gap { margin-top: 12px; }
+html[data-theme="app"] .settings-card .error-text,
+html[data-theme="app"] .settings-card .ok-text { margin: 0; }
+
+/* ========== 3) 表单：标签列 + 陶土橙主按钮 + 圆角输入 ========== */
+html[data-theme="app"] .settings-form {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 10px 12px;
+  align-items: flex-end;
+  min-width: 0;
+}
+html[data-theme="app"] .settings-form--center { align-items: center; }
+html[data-theme="app"] .settings-form > .field { flex: 0 0 auto; }
+html[data-theme="app"] .field { min-width: 0; }
+html[data-theme="app"] .field--provider { width: 190px; }
+html[data-theme="app"] .field--key { width: 280px; }
+html[data-theme="app"] .field--user { width: 190px; }
+html[data-theme="app"] .field--num { width: 150px; }
+html[data-theme="app"] .field--days { width: 220px; }
+html[data-theme="app"] .field--month { width: 200px; }
+html[data-theme="app"] .field input,
+html[data-theme="app"] .field select {
+  width: 100%;
+  min-width: 0;
+  height: 42px;
+  border: 1px solid var(--line-strong);
+  border-radius: var(--r-field);
+  background: var(--surface);
+  color: var(--ink);
+  font: 400 13.5px/1 var(--sans);
+}
+html[data-theme="app"] .field select { padding: 0 12px; cursor: pointer; }
+html[data-theme="app"] .field input:focus,
+html[data-theme="app"] .field select:focus {
+  outline: none;
+  border-color: var(--primary);
+  box-shadow: 0 0 0 3px var(--primary-soft);
+}
+html[data-theme="app"] .settings-form .btn { flex: 0 0 auto; }
+html[data-theme="app"] .settings-form .hint { min-width: 0; align-self: center; }
+
+/* ========== 4) 卡片里的列表/表格/指标 ========== */
+html[data-theme="app"] .settings-card .kv-table,
+html[data-theme="app"] .settings-card .glossary-table { width: 100%; }
+/* 表头/单元格：不要 break-all（会把 DONE/(DONE+DEAD) 这类词掰断），只在必要时任意断行 */
+html[data-theme="app"] .settings-card .kv-table th,
+html[data-theme="app"] .settings-card .kv-table td,
+html[data-theme="app"] .settings-card .glossary-table th,
+html[data-theme="app"] .settings-card .glossary-table td {
+  word-break: normal;
+  overflow-wrap: anywhere;
+}
+/* 账单/成本表：fixed 布局 + nowrap 会让列挤进 330 宽后互相叠字；改 auto，超宽交给 .table-scroll */
+html[data-theme="app"] .settings-card .billing-table { table-layout: auto; }
+html[data-theme="app"] .settings-card .kv-table tbody tr:hover,
+html[data-theme="app"] .settings-card .glossary-table tbody tr:hover { background: var(--surface-2); }
+html[data-theme="app"] .settings-card .table-scroll { max-width: 100%; }
+html[data-theme="app"] .settings-card .quota-item:first-child { margin-top: 0; }
+html[data-theme="app"] .settings-card .quota-item:last-child { margin-bottom: 0; }
+/* 指标块降级为「统计行」，不在卡片里再叠卡片（§3.5 禁忌） */
+html[data-theme="app"] .settings-card .billing-metrics { margin: 0; }
+html[data-theme="app"] .settings-card .billing-metric {
+  border: 0;
+  border-top: 1px solid var(--line-soft);
+  border-radius: 0;
+  background: transparent;
+  padding: 10px 0 0;
+}
+html[data-theme="app"] .settings-card .billing-metric-label { color: var(--muted); }
+html[data-theme="app"] .settings-card .billing-metric-value { color: var(--ink); }
+html[data-theme="app"] .settings-card .billing-metric-sub { color: var(--muted); }
+html[data-theme="app"] .settings-card .billing-bar { background: var(--rule-soft); }
+html[data-theme="app"] .settings-card .billing-budget-head { color: var(--ink-2); }
+html[data-theme="app"] .settings-card .invite-code { background: var(--surface-2); border-color: var(--line); }
+html[data-theme="app"] .settings-card .billing-invite-result { margin: 0; }
+html[data-theme="app"] .settings-card .billing-budget { margin-top: 4px; }
+/* P6 UI S6：任务明细默认 10 条 + 底部「加载全部 N 条」；按钮只控制渲染条数 */
+html[data-theme="app"] .settings-card .billing-more {
+  display: flex;
+  justify-content: center;
+  padding: 12px 0 2px;
+}
+html[data-theme="app"] .settings-card .billing-more-btn {
+  min-width: 200px;
+  height: 38px;
+}
+html[data-theme="app"] .settings-card .billing-more-btn:focus-visible {
+  outline: 2px solid var(--primary);
+  outline-offset: 2px;
+}
+/* 存储块：label / value 两列行，和卡片里其它数据行同语汇 */
+html[data-theme="app"] #storageBody { display: flex; flex-direction: column; }
+html[data-theme="app"] #storageBody p {
+  display: flex;
+  flex-wrap: wrap;
+  justify-content: space-between;
+  align-items: baseline;
+  gap: 4px 14px;
+  margin: 0;
+  padding: 8px 0;
+  border-top: 1px solid var(--line-soft);
+  font-size: 12.5px;
+  line-height: 1.6;
+  color: var(--ink-2);
+}
+html[data-theme="app"] #storageBody p:first-child { border-top: 0; padding-top: 0; }
+html[data-theme="app"] #storageBody strong {
+  flex: none;
+  font: 600 10.5px/1.6 var(--mono);
+  letter-spacing: .08em;
+  color: var(--muted);
+}
+html[data-theme="app"] #storageBody span { text-align: right; overflow-wrap: anywhere; }
+/* 系统状态五格 */
+html[data-theme="app"] .settings-card .status-grid { margin-top: 0; }
+html[data-theme="app"] .settings-card .status-item { border-top: 1px solid var(--line-soft); }
+/* 表格内的次要动作按钮：ghost 小号，陶土橙只留给主提交 */
+html[data-theme="app"] .settings-card .btn.ghost.sm { height: 32px; padding: 0 11px; font-size: 12px; }
+
+/* ========== 5) 空态：卡片内虚线框 + 衬线标题 ========== */
+html[data-theme="app"] .settings-card .empty-state {
+  border: 1px dashed var(--line);
+  border-radius: var(--r-card);
+  background: var(--surface-2);
+  padding: 24px 20px;
+}
+html[data-theme="app"] .settings-card .empty-state svg { color: var(--muted); }
+html[data-theme="app"] .settings-card .empty-state .empty-title {
+  font: 600 16px/1.45 var(--serif);
+  color: var(--ink);
+  margin: 6px 0 6px;
+}
+html[data-theme="app"] .settings-card .empty-state p { color: var(--muted); font-size: 12.5px; }
+
+/* ========== 6) 站内确认弹层（原内联 #fff/#1a1a1a 的替换） ========== */
+html[data-theme="app"] .settings-confirm-mask {
+  position: fixed;
+  inset: 0;
+  z-index: 60;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  padding: 20px;
+  background: rgba(29, 27, 24, .34);
+  backdrop-filter: blur(2px);
+}
+html[data-theme="app"] .settings-confirm-mask[hidden] { display: none; }
+html[data-theme="app"] .settings-confirm-box {
+  width: min(460px, 100%);
+  background: var(--surface);
+  color: var(--ink);
+  border: 1px solid var(--line);
+  border-radius: var(--r-card);
+  box-shadow: 0 24px 70px rgba(35, 30, 25, .24);
+  padding: 22px;
+}
+html[data-theme="app"] .settings-confirm-box p {
+  white-space: pre-wrap;
+  margin: 0 0 16px;
+  color: var(--ink-2);
+  font-size: 13px;
+  line-height: 1.75;
+}
+html[data-theme="app"] .settings-confirm-acts { display: flex; gap: 10px; justify-content: flex-end; }
+
+/* ========== 7) 初始骨架屏宽度（原 47 处内联 width 的替换） ========== */
+html[data-theme="app"] #health .skeleton-line { width: 70%; }
+html[data-theme="app"] #quota .quota-item:nth-child(1) .skeleton-line { width: 40%; }
+html[data-theme="app"] #quota .quota-item:nth-child(2) .skeleton-line { width: 30%; }
+html[data-theme="app"] #billingSummary .skeleton-line:nth-child(1) { width: 60%; }
+html[data-theme="app"] #billingSummary .skeleton-line:nth-child(2) { width: 45%; }
+html[data-theme="app"] #billingTasks .skeleton-block { margin-top: 0; }
+html[data-theme="app"] #usage .skeleton-line { width: 55%; }
+html[data-theme="app"] #byokList .skeleton-line { width: 45%; }
+html[data-theme="app"] #tier .skeleton-line:nth-child(1) { width: 55%; }
+html[data-theme="app"] #tier .skeleton-line:nth-child(2) { width: 45%; }
+html[data-theme="app"] #glossary .skeleton-block { margin-top: 0; }
+html[data-theme="app"] #storageBody .skeleton-line { width: 60%; }
+html[data-theme="app"] #inviteList .skeleton-line { width: 50%; }
+
+/* ========== 8) 响应式：1180 单列 / 720 紧凑 / 390 零溢出 ========== */
+@media (max-width: 1180px) {
+  html[data-theme="app"] .settings-grid { grid-template-columns: minmax(0, 1fr); }
+  html[data-theme="app"] .settings-card,
+  html[data-theme="app"] .settings-card.span-2 { grid-column: 1 / -1; }
+}
+@media (max-width: 900px) {
+  html[data-theme="app"] .topbar-note { display: none; }
+}
+@media (max-width: 720px) {
+  html[data-theme="app"] .settings-hero { margin-bottom: 18px; }
+  html[data-theme="app"] .settings-card .panel-head { padding: 15px 15px 11px; }
+  html[data-theme="app"] .settings-card .panel-title { font-size: 17px; }
+  html[data-theme="app"] .settings-card .panel-head .n { font-size: 9.5px; max-width: 48%; }
+  html[data-theme="app"] .settings-card .panel-body { padding: 12px 15px 16px; gap: 11px; }
+  html[data-theme="app"] .settings-form > .field { width: 100%; }
+  html[data-theme="app"] .settings-form .btn { width: 100%; }
+  html[data-theme="app"] .settings-card .billing-metric { padding-top: 8px; }
+}
+@media (max-width: 520px) {
+  /* shell-app.css 在 ≤520 隐藏首页右栏统计；设置页把「版本 / 本页性质」保留成一行小字 */
+  html[data-theme="app"] .settings-hero .hero-stats {
+    display: flex;
+    flex-wrap: wrap;
+    gap: 6px 16px;
+    padding: 2px 0 0;
+  }
+  html[data-theme="app"] .settings-hero .hero-stats > div + div { padding-left: 16px; }
+  html[data-theme="app"] .settings-hero .hero-stats dt { margin-bottom: 3px; }
+  html[data-theme="app"] .settings-hero .hero-stats dd.big { font-size: 18px; }
+  html[data-theme="app"] .settings-hero .hero-stats dd.txt { max-width: none; font-size: 11.5px; }
+  html[data-theme="app"] #storageBody span { text-align: left; }
+}

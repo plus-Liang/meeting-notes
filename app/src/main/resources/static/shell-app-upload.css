@@ -1,0 +1,252 @@
+/* shell-app 第 5–6 段：提交材料弹层 + 响应式（从 shell-app.css 拆出，2026-12-16） */
+/* ========== 5) 提交材料弹层（P6 UI S3）
+   原有文件 / 直链 / 录音 / 粘贴表单、模型栏、摘要模板与提交按钮全部搬进本弹层；
+   正文只留快捷卡 + 最近材料 + 右栏，弹层由快捷卡按 tab 打开。 ========== */
+html[data-theme="app"] body.submit-modal-open { overflow: hidden; }
+
+html[data-theme="app"] .submit-modal {
+  position: fixed;
+  inset: 0;
+  z-index: 50; /* 侧栏 30 / 确认弹窗 90 / 站内抽屉 1000 / toast 1100：弹层只盖工作台 */
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  padding: 28px;
+}
+html[data-theme="app"] .submit-modal[hidden] { display: none; }
+html[data-theme="app"] .submit-modal-mask {
+  position: absolute;
+  inset: 0;
+  background: rgba(29, 27, 24, .34);
+  backdrop-filter: blur(2px);
+  opacity: 0;
+  transition: opacity .2s var(--ease);
+}
+html[data-theme="app"] .submit-modal.is-open .submit-modal-mask { opacity: 1; }
+
+html[data-theme="app"] .submit-dialog {
+  position: relative;
+  width: min(880px, 100%);
+  max-height: min(88vh, 920px);
+  display: flex;
+  flex-direction: column;
+  min-width: 0;
+  background: var(--surface);
+  border: 1px solid var(--line);
+  border-radius: var(--r-card);
+  box-shadow: 0 24px 70px rgba(35, 30, 25, .24);
+  overflow: hidden;
+  opacity: 0;
+  transform: translateY(10px) scale(.995);
+  transition: opacity .2s var(--ease), transform .2s var(--ease);
+}
+html[data-theme="app"] .submit-modal.is-open .submit-dialog { opacity: 1; transform: none; }
+html[data-theme="app"] .submit-dialog:focus { outline: none; }
+
+/* 头栏：暖白纸面 + 衬线标题 + 圆形关闭 */
+html[data-theme="app"] .submit-dialog-head {
+  flex: none;
+  display: flex;
+  align-items: flex-start;
+  gap: 16px;
+  padding: 20px 24px 14px;
+  background: var(--paper-2);
+  border-bottom: 1px solid var(--line-soft);
+}
+html[data-theme="app"] .submit-dialog-titles { min-width: 0; }
+html[data-theme="app"] .submit-dialog-head h2 {
+  margin: 0 0 6px;
+  font: 700 22px/1.3 var(--serif);
+  letter-spacing: .01em;
+  color: var(--ink);
+}
+html[data-theme="app"] .submit-dialog-sub { margin: 0; color: var(--muted); font-size: 12px; line-height: 1.6; }
+html[data-theme="app"] .submit-dialog-close {
+  flex: none;
+  margin-left: auto;
+  width: 38px;
+  height: 38px;
+  padding: 0;
+  display: grid;
+  place-items: center;
+  border: 1px solid var(--line);
+  border-radius: 50%;
+  background: var(--surface);
+  color: var(--ink-2);
+  cursor: pointer;
+  transition: border-color .16s var(--ease), color .16s var(--ease), background .16s var(--ease);
+}
+html[data-theme="app"] .submit-dialog-close:hover { border-color: var(--line-strong); color: var(--ink); background: var(--surface-2); }
+html[data-theme="app"] .submit-dialog-close:focus-visible { outline: 2px solid var(--primary); outline-offset: 2px; }
+html[data-theme="app"] .submit-dialog-close svg { width: 16px; height: 16px; }
+
+/* 四个 tab：选中态 = 暖白页签（与下方主体同底，视觉连成一片） */
+html[data-theme="app"] .submit-tabs {
+  flex: none;
+  display: flex;
+  gap: 4px;
+  padding: 12px 24px 0;
+  background: var(--paper-2);
+  border-bottom: 1px solid var(--line-soft);
+  overflow-x: auto;
+}
+html[data-theme="app"] .submit-tab {
+  appearance: none;
+  flex: none;
+  min-height: 40px;
+  padding: 0 18px;
+  border: 1px solid transparent;
+  border-bottom: 0;
+  border-radius: 11px 11px 0 0;
+  background: transparent;
+  color: var(--muted);
+  font: 600 13px/1 var(--sans);
+  cursor: pointer;
+  white-space: nowrap;
+  position: relative;
+  top: 1px;
+  transition: background .16s var(--ease), color .16s var(--ease), border-color .16s var(--ease);
+}
+html[data-theme="app"] .submit-tab:hover { color: var(--ink); background: rgba(255, 255, 255, .62); }
+html[data-theme="app"] .submit-tab[aria-selected="true"] {
+  background: var(--surface);
+  border-color: var(--line);
+  color: var(--primary);
+}
+html[data-theme="app"] .submit-tab:focus-visible { outline: 2px solid var(--primary); outline-offset: -2px; }
+
+/* 弹层主体：公共设置（模板 + 模型栏）在四 tab 之上，切 tab 不丢模型选择 */
+html[data-theme="app"] .submit-dialog-body {
+  flex: 1 1 auto;
+  min-height: 0;
+  overflow-y: auto;
+  overflow-x: hidden;
+  padding: 18px 24px 24px;
+  overscroll-behavior: contain;
+}
+html[data-theme="app"] .submit-settings { display: flex; flex-direction: column; gap: 12px; margin-bottom: 18px; }
+html[data-theme="app"] .submit-settings .tpl-pick {
+  background: var(--surface-2);
+  border: 1px solid var(--line-soft);
+  border-radius: 14px;
+  padding: 12px 14px;
+}
+html[data-theme="app"] .submit-settings .tpl-pick label { font-weight: 600; color: var(--ink-2); }
+
+/* 模型栏：弹层内二级块（不再用正文里的整段分隔线） */
+html[data-theme="app"] .submit-dialog .model-bar {
+  border: 1px solid var(--line-soft);
+  border-radius: 14px;
+  padding: 14px 16px;
+  background: var(--surface-2);
+  align-items: flex-start;
+}
+html[data-theme="app"] .submit-dialog .model-bar[hidden] { display: none; }
+html[data-theme="app"] .submit-dialog .model-bar-head { flex-direction: column; gap: 4px; }
+html[data-theme="app"] .submit-dialog .model-bar-head .step { letter-spacing: .14em; }
+html[data-theme="app"] .submit-dialog .model-bar-head .hint { font-size: 11.5px; }
+html[data-theme="app"] .submit-dialog .model-estimate { width: 100%; }
+
+/* 四个 panel：复用原 .inlet 内容结构，但去掉正文卡片与悬停抬升 */
+html[data-theme="app"] .submit-panel { min-width: 0; }
+html[data-theme="app"] .submit-panel[hidden] { display: none; }
+html[data-theme="app"] .submit-panel:focus { outline: none; }
+html[data-theme="app"] .submit-panel .inlet {
+  padding: 0;
+  background: transparent;
+  border: 0;
+  border-radius: 0;
+  box-shadow: none;
+}
+html[data-theme="app"] .submit-panel .inlet:hover { transform: none; box-shadow: none; background: transparent; }
+html[data-theme="app"] .submit-panel .inlet > p { max-width: 62ch; }
+html[data-theme="app"] .submit-panel .acts { margin-top: 4px; padding-top: 0; }
+html[data-theme="app"] .submit-panel #pasteText { min-height: 150px; }
+
+/* ========== 6) 响应式 ========== */
+@media (max-width: 1180px) {
+  html[data-theme="app"] .main { padding: 20px 22px 40px; }
+  html[data-theme="app"] .workspace { grid-template-columns: minmax(0, 1fr); }
+  html[data-theme="app"] .rail { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 14px; }
+}
+
+@media (max-width: 900px) {
+  html[data-theme="app"] .shell-app { display: block; }
+  html[data-theme="app"] .sidebar {
+    position: fixed;
+    left: 0;
+    top: 0;
+    bottom: 0;
+    width: 260px;
+    flex-basis: 260px;
+    height: 100vh;
+    height: 100dvh;
+    transform: translateX(-100%);
+    transition: transform .24s var(--ease);
+    background: var(--surface);
+    box-shadow: 0 20px 60px rgba(25, 22, 19, .18);
+    padding: 22px 16px 16px;
+  }
+  html[data-theme="app"] body.shell-nav-open .sidebar { transform: none; }
+  html[data-theme="app"] .side-backdrop {
+    display: block;
+    position: fixed;
+    inset: 0;
+    background: rgba(29, 27, 24, .32);
+    z-index: 29;
+    opacity: 0;
+    pointer-events: none;
+    transition: opacity .22s;
+  }
+  html[data-theme="app"] body.shell-nav-open .side-backdrop { opacity: 1; pointer-events: auto; }
+  html[data-theme="app"] body.shell-nav-open { overflow: hidden; }
+  html[data-theme="app"] .main { padding: 18px 20px 40px; }
+  html[data-theme="app"] .nav-toggle { display: grid; }
+  html[data-theme="app"] .quick { grid-template-columns: repeat(2, minmax(0, 1fr)); }
+  html[data-theme="app"] .hero { flex-direction: column; align-items: flex-start; }
+  html[data-theme="app"] .hero-stats { align-self: flex-start; padding-top: 2px; }
+}
+
+@media (max-width: 720px) {
+  html[data-theme="app"] .main { padding: 16px 14px 34px; }
+  html[data-theme="app"] .hello { font-size: 27px; }
+  html[data-theme="app"] .hero-stats { gap: 14px; flex-wrap: wrap; }
+  html[data-theme="app"] .hero-stats > div + div { padding-left: 14px; }
+  html[data-theme="app"] .quick { gap: 10px; }
+  html[data-theme="app"] .quick-card { min-height: 138px; padding: 15px 14px 14px; }
+  html[data-theme="app"] .q-title { font-size: 13.5px; }
+  html[data-theme="app"] .rail { grid-template-columns: 1fr; }
+  html[data-theme="app"] .note { grid-template-columns: 34px minmax(0, 1fr); padding: 13px 14px; }
+  html[data-theme="app"] .note-side { display: none; }
+  html[data-theme="app"] .panel-head { padding: 16px 14px 10px; }
+
+  /* 弹层：≤720 近全屏（390 即全屏），页签等宽，正文不横向溢出 */
+  html[data-theme="app"] .submit-modal { padding: 0; align-items: stretch; }
+  html[data-theme="app"] .submit-dialog {
+    width: 100%;
+    max-width: none;
+    height: 100vh;
+    height: 100dvh;
+    max-height: none;
+    border: 0;
+    border-radius: 0;
+  }
+  html[data-theme="app"] .submit-dialog-head { padding: 16px 16px 12px; }
+  html[data-theme="app"] .submit-dialog-head h2 { font-size: 20px; }
+  html[data-theme="app"] .submit-dialog-sub { font-size: 11.5px; }
+  html[data-theme="app"] .submit-tabs { padding: 10px 12px 0; gap: 2px; }
+  html[data-theme="app"] .submit-tab { flex: 1 1 0; min-width: 0; padding: 0 8px; font-size: 12.5px; }
+  html[data-theme="app"] .submit-dialog-body { padding: 14px 16px 30px; }
+  html[data-theme="app"] .submit-settings { margin-bottom: 14px; }
+  html[data-theme="app"] .submit-settings .tpl-pick { padding: 10px 12px; }
+  html[data-theme="app"] .submit-dialog .model-bar { padding: 12px; }
+}
+
+@media (max-width: 520px) {
+  html[data-theme="app"] .quick { grid-template-columns: 1fr; }
+  html[data-theme="app"] .quick-card { min-height: auto; }
+  html[data-theme="app"] .hero { margin-bottom: 18px; }
+  html[data-theme="app"] .hero-stats { display: none; }
+  html[data-theme="app"] .panel-title { font-size: 13.5px; }
+  html[data-theme="app"] .note-title { white-space: normal; overflow-wrap: anywhere; }
+}
