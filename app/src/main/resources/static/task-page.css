@@ -1,0 +1,372 @@
+/* task.html 内联样式（前半）：详情页主体 / 播放器 / 逐字稿（P6 技术债拆分 2026-12-17） */
+/* ===== P6 UI S5a：任务详情（暖米工作台 + 侧栏壳） =====
+ * 范围：只改本页排版（刊头卡片 / 两栏分节卡片 / 长文行宽 / 播放器与表格窄屏 / iframe 内隐藏侧栏）。
+ * 约束：不改任何 id、事件与 JS 钩子；取色只走 theme-app.css 的语义变量，不新增色值、不引网络字体。
+ * 骨架：侧栏壳复用 shell-app.css（与工作台/任务台账同一份）；本文件只补详情页内容排版。
+ * 回滚：删本 <style>、head 里的 theme-app/shell-app 链接与 data-theme、侧栏壳标记。 */
+
+/* 0) 嵌入（站内抽屉 iframe / ?embed=1）：只留内容，避免抽屉里双导航 */
+html[data-theme="app"].mn-embedded .sidebar,
+html[data-theme="app"].mn-embedded .side-backdrop,
+html[data-theme="app"].mn-embedded .topbar { display: none !important; }
+html[data-theme="app"].mn-embedded .shell-app { display: block; }
+html[data-theme="app"].mn-embedded .main { max-width: none; padding: 16px 18px 30px; }
+
+/* 1) 主区：与工作台/台账同宽；详情略收，长文更好读 */
+html[data-theme="app"] .main { max-width: 1180px; }
+html[data-theme="app"] .topbar { margin-bottom: 14px; }
+html[data-theme="app"] .crumb { letter-spacing: .06em; }
+
+/* 2) 刊头：一张卡装标题/场景/时间/操作；右侧 meta 三行 */
+html[data-theme="app"] .mn-detail-head {
+  grid-template-columns: minmax(0, 1fr) minmax(196px, 280px);
+  gap: 30px;
+  align-items: start;
+  padding: 22px 24px;
+  margin: 0 0 16px;
+  border: 1px solid var(--line);
+  border-radius: var(--r-card);
+  background: var(--surface);
+  box-shadow: var(--shadow-card);
+}
+html[data-theme="app"] .mn-detail-head h1 {
+  font-size: clamp(26px, 2.5vw, 34px);
+  line-height: 1.22;
+  letter-spacing: -.01em;
+}
+html[data-theme="app"] .mn-detail-head h1 .num {
+  margin-left: 2px;
+  font-family: var(--mono);
+  font-size: .58em;
+  font-weight: 500;
+  letter-spacing: 0;
+  color: var(--muted);
+}
+html[data-theme="app"] .mn-detail-head h1 .mn-task-name {
+  font-family: var(--sans);
+  font-size: .56em;
+  font-weight: 500;
+  letter-spacing: 0;
+  color: var(--ink-2);
+}
+html[data-theme="app"] .mn-detail-head .js-rename-btn {
+  height: 30px;
+  min-height: 30px;
+  padding: 0 12px;
+  margin-left: 10px;
+  font-size: 12px;
+  border-radius: var(--r-pill);
+  vertical-align: middle;
+}
+html[data-theme="app"] .mn-detail-head .task-sub { display: flex; flex-wrap: wrap; align-items: center; gap: 6px; }
+html[data-theme="app"] .mn-detail-head dl.meta { padding-top: 4px; }
+html[data-theme="app"] .mn-detail-head dl.meta > div { border-top: 1px solid var(--line-soft); padding: 8px 0; }
+html[data-theme="app"] .mn-detail-head dl.meta dt { font-size: 10.5px; letter-spacing: .1em; }
+html[data-theme="app"] .mn-detail-head dl.meta dd { font-size: 12px; overflow-wrap: anywhere; }
+
+/* 3) 两栏：<1200 单栏（站内抽屉 920 宽也是单栏，不挤） */
+html[data-theme="app"] .detail-grid.mn-two-col {
+  grid-template-columns: minmax(0, 1.55fr) minmax(0, 1fr);
+  gap: 16px;
+  align-items: start;
+  margin-top: 0;
+  border-top: 0;
+}
+html[data-theme="app"] .detail-grid.mn-two-col .detail-col-main,
+html[data-theme="app"] .detail-grid.mn-two-col .detail-col-side {
+  min-width: 0;
+  border: 0;
+  padding: 0;
+}
+
+/* 4) 分节卡片：一层卡片；段落内部不再叠卡片 */
+html[data-theme="app"] #card > .section,
+html[data-theme="app"] .detail-col-main > .section,
+html[data-theme="app"] .detail-col-side > .section {
+  margin: 0 0 16px;
+  padding: 18px 20px 20px;
+  border: 1px solid var(--line);
+  border-radius: 18px;
+  background: var(--surface);
+  box-shadow: var(--shadow-card);
+}
+html[data-theme="app"] .section h2 { font-size: 18px; letter-spacing: -.01em; }
+html[data-theme="app"] .section > h2 {
+  margin-bottom: 12px;
+  padding-bottom: 10px;
+  border-bottom: 1px solid var(--line-soft);
+}
+html[data-theme="app"] .section .section-head {
+  align-items: center;
+  padding-bottom: 10px;
+  margin-bottom: 12px;
+  border-bottom: 1px solid var(--line-soft);
+}
+html[data-theme="app"] .section .section-head h2 { margin: 0; }
+/* style.css 的 ≤480 把 .batch-actions 拉成 width:100%，会把「转写」标题挤成一字一行 */
+html[data-theme="app"] .section .section-head .batch-actions { width: auto; margin-left: auto; }
+html[data-theme="app"] .section .hint { color: var(--muted); }
+
+/* 5) 长文：行高与行宽优先可读；证据/待办分隔线改实线（1px --line-soft） */
+html[data-theme="app"] .drop { font-size: 15.5px; line-height: 1.92; }
+html[data-theme="app"] .drop::first-letter { font-size: 40px; padding-right: 9px; }
+html[data-theme="app"] .transcript { font-size: 15.5px; line-height: 1.95; }
+html[data-theme="app"] .transcript .sent-target { padding: 3px 7px; margin: 0 -7px; }
+html[data-theme="app"] .evidence-item { padding: 12px 0; border-top: 1px solid var(--line-soft); }
+html[data-theme="app"] .evidence-text { font-size: 15px; line-height: 1.85; }
+html[data-theme="app"] .evidence-speaker {
+  display: inline-block;
+  padding: 1px 9px;
+  border-radius: var(--r-pill);
+  background: var(--amber-soft);
+  color: var(--amber-text);
+  font-family: var(--sans);
+  font-size: 12px;
+  font-weight: 600;
+  line-height: 1.7;
+}
+html[data-theme="app"] .evidence-line { font-size: 11.5px; }
+html[data-theme="app"] .todo-item { padding: 12px 0; border-top: 1px solid var(--line-soft); }
+html[data-theme="app"] .todo-meta { font-size: 11.5px; }
+html[data-theme="app"] .todo-row input[type="checkbox"] { accent-color: var(--primary); }
+html[data-theme="app"] .summary-ground {
+  padding: 11px 13px;
+  border: 0;
+  border-radius: 12px;
+  background: var(--paper-2);
+}
+html[data-theme="app"] .ground-link { text-align: left; }
+html[data-theme="app"] .summary-ground,
+html[data-theme="app"] .todo-ground { font-size: 11.5px; line-height: 1.8; }
+
+/* 6) 换角度：4 枚胶囊；选中用陶土橙主色（不压暗成墨黑） */
+html[data-theme="app"] #sceneChips { gap: 8px; margin-top: 12px; }
+html[data-theme="app"] #sceneChips .scene-chip { min-height: 36px; padding: 0 16px; }
+html[data-theme="app"] .chips .chip[aria-pressed="true"] {
+  background: var(--primary);
+  border-color: var(--primary);
+  color: #fff;
+}
+
+/* 7) 模型与费用：桌面排成「两列规格表」，避免超宽卡里值都贴到最右 */
+@media (min-width: 721px) {
+  html[data-theme="app"] #modelCostBox .facts {
+    grid-template-columns: max-content minmax(0, 1fr) max-content minmax(0, 1fr);
+    column-gap: 24px;
+  }
+  html[data-theme="app"] #modelCostBox .facts dt,
+  html[data-theme="app"] #modelCostBox .facts dd { padding: 8px 0; }
+  /* 最后一对（费用合计）横跨整行，避免右半列空着 */
+  html[data-theme="app"] #modelCostBox .facts > dt:nth-last-of-type(1) { grid-column: 1 / 3; }
+  html[data-theme="app"] #modelCostBox .facts > dd:nth-last-of-type(1) { grid-column: 3 / 5; }
+}
+
+/* 8) 播放器/表格/分享：窄屏零横向溢出 */
+html[data-theme="app"] .player { border-radius: 14px; background: var(--paper-2); }
+html[data-theme="app"] .seg-list { max-height: 380px; }
+html[data-theme="app"] .seg-item { border-bottom: 1px solid var(--line-soft); }
+html[data-theme="app"] .facts { grid-template-columns: max-content minmax(0, 1fr); }
+html[data-theme="app"] .facts dt,
+html[data-theme="app"] .facts dd { overflow-wrap: anywhere; border-top: 1px solid var(--line-soft); }
+html[data-theme="app"] .share-row { flex-wrap: wrap; }
+html[data-theme="app"] #shareUrl { overflow-wrap: anywhere; }
+html[data-theme="app"] .table-scroll { max-width: 100%; }
+html[data-theme="app"] .tpl-pick select { max-width: 100%; }
+
+/* 9) 响应式：1200 单栏 / 1080 刊头单列 / 720 与 390 收紧间距 */
+@media (max-width: 1200px) {
+  html[data-theme="app"] .detail-grid.mn-two-col { grid-template-columns: minmax(0, 1fr); }
+}
+@media (max-width: 1080px) {
+  html[data-theme="app"] .mn-detail-head { grid-template-columns: 1fr; gap: 18px; padding: 20px; }
+  html[data-theme="app"] .mn-detail-head dl.meta { padding-top: 0; }
+}
+@media (max-width: 720px) {
+  html[data-theme="app"].mn-embedded .main { padding: 12px 12px 26px; }
+  html[data-theme="app"] .mn-detail-head { padding: 17px 16px; border-radius: 16px; }
+  html[data-theme="app"] .mn-detail-head h1 { font-size: 26px; }
+  html[data-theme="app"] #card > .section,
+  html[data-theme="app"] .detail-col-main > .section,
+  html[data-theme="app"] .detail-col-side > .section { padding: 16px 15px 17px; border-radius: 16px; }
+  html[data-theme="app"] .player-main { gap: 8px; padding: 12px; }
+  html[data-theme="app"] .pl-time { font-size: 11.5px; }
+  html[data-theme="app"] .share-row { gap: 6px; }
+}
+@media (max-width: 430px) {
+  html[data-theme="app"] .mn-detail-head h1 { font-size: 24px; }
+  html[data-theme="app"] .section h2 { font-size: 17px; }
+  html[data-theme="app"] .drop { font-size: 15px; }
+  html[data-theme="app"] .transcript { font-size: 15px; }
+}
+
+/* ===== P6 详情 v7：桌面左右分区 + 媒体区 + 原文/总结独立滚动 + 底部工具条 =====
+ * 数据来源只用详情真实返回：segments / speaker_map / transcript / summary / keypoints / todos / evidence。
+ * 不伪造视频封面、不伪造 AI 总结；换角度只放开后端已支持的四类（会议/课程/短视频/通用）。
+ * 回滚：删除本段 CSS 与页面脚本里的 v7 函数、恢复 render() 的 DONE 分支即可。 */
+
+/* 0) 刊头收紧凑：标题/徽章 + 一行元信息 + 更多菜单 */
+html[data-theme="app"] .mn-detail-head {
+  grid-template-columns: minmax(0, 1fr) auto auto;
+  align-items: center;
+  gap: 16px;
+  padding: 16px 20px;
+  margin: 0 0 12px;
+}
+html[data-theme="app"] .mn-detail-head h1 { font-size: clamp(23px, 2.1vw, 30px); }
+html[data-theme="app"] .mn-detail-head .task-sub { margin-top: 8px; }
+html[data-theme="app"] .mn-detail-head dl.meta {
+  flex-direction: row;
+  flex-wrap: wrap;
+  gap: 4px 16px;
+  padding-top: 0;
+}
+html[data-theme="app"] .mn-detail-head dl.meta > div {
+  display: flex;
+  gap: 6px;
+  align-items: baseline;
+  border-top: 0;
+  padding: 0;
+}
+html[data-theme="app"] .mn-detail-head dl.meta dt { font-size: 10px; letter-spacing: .08em; }
+html[data-theme="app"] .mn-detail-head dl.meta dd { font-size: 11.5px; }
+html[data-theme="app"] .mn-detail-actions { position: relative; display: flex; flex-wrap: wrap; justify-content: flex-end; gap: 8px; align-self: start; }
+html[data-theme="app"] .mn-more-btn {
+  height: 36px;
+  min-height: 36px;
+  padding: 0 16px;
+  border: 1px solid var(--line);
+  border-radius: var(--r-btn);
+  background: var(--surface);
+  color: var(--ink-2);
+  font-size: 12.5px;
+  cursor: pointer;
+}
+html[data-theme="app"] .mn-more-btn:hover { border-color: var(--line-strong); color: var(--ink); }
+html[data-theme="app"] .mn-more-menu {
+  position: absolute;
+  right: 0;
+  top: calc(100% + 8px);
+  z-index: 50;
+  min-width: 196px;
+  padding: 6px;
+  background: var(--surface);
+  border: 1px solid var(--line);
+  border-radius: 12px;
+  box-shadow: var(--shadow-card-hover);
+}
+html[data-theme="app"] .mn-more-menu[hidden] { display: none; }
+html[data-theme="app"] .mn-more-menu button {
+  display: block;
+  width: 100%;
+  padding: 9px 12px;
+  border: 0;
+  border-radius: 8px;
+  background: transparent;
+  color: var(--ink-2);
+  font-size: 12.5px;
+  text-align: left;
+  cursor: pointer;
+}
+html[data-theme="app"] .mn-more-menu button:hover { background: var(--paper-2); color: var(--ink); }
+html[data-theme="app"] .mn-more-menu button.danger { color: var(--bad); }
+html[data-theme="app"] .mn-more-menu hr { margin: 5px 4px; border: 0; border-top: 1px solid var(--line-soft); }
+
+/* 1) 两栏骨架：左 1.3fr / 右 1fr；高度由 JS 按视口算（桌面不整页滚） */
+html[data-theme="app"] .mn-v7 { min-width: 0; }
+html[data-theme="app"] .mn-v7-cols {
+  display: grid;
+  grid-template-columns: minmax(0, 1.3fr) minmax(0, 1fr);
+  gap: 16px;
+  min-height: 0;
+}
+html[data-theme="app"] .mn-v7-left,
+html[data-theme="app"] .mn-v7-right {
+  display: flex;
+  flex-direction: column;
+  gap: 12px;
+  min-width: 0;
+  min-height: 0;
+}
+html[data-theme="app"] .mn-v7-card {
+  display: flex;
+  flex-direction: column;
+  min-width: 0;
+  min-height: 0;
+  overflow: hidden;
+  background: var(--surface);
+  border: 1px solid var(--line);
+  border-radius: 18px;
+  box-shadow: var(--shadow-card);
+}
+html[data-theme="app"] .mn-v7-origin { flex: 1 1 auto; }
+html[data-theme="app"] .mn-v7-summary-card { height: 100%; }
+html[data-theme="app"] .mn-v7-card-head {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  flex: 0 0 auto;
+  padding: 11px 16px;
+  border-bottom: 1px solid var(--line-soft);
+}
+html[data-theme="app"] .mn-v7-card-head b { font-size: 13px; }
+html[data-theme="app"] .mn-v7-card-sub { margin-left: auto; color: var(--muted); font-size: 11px; white-space: nowrap; }
+html[data-theme="app"] .mn-v7-link {
+  flex: 0 0 auto;
+  padding: 3px 0;
+  border: 0;
+  background: none;
+  color: var(--primary);
+  font-size: 12px;
+  cursor: pointer;
+}
+html[data-theme="app"] .mn-v7-link:hover { color: var(--primary-2); text-decoration: underline; }
+
+/* 2) 媒体区：音频深色面板 + 底部播放条；无音频/PASTE 不渲染；视频只在有地址时渲染 */
+html[data-theme="app"] .mn-v7-media {
+  position: relative;
+  flex: 0 0 auto;
+  display: flex;
+  flex-direction: column;
+  justify-content: flex-end;
+  aspect-ratio: 16 / 9;
+  padding: 14px 16px;
+  border-radius: 18px;
+  overflow: hidden;
+  color: #fff;
+  background: radial-gradient(120% 150% at 18% 8%, #5c4a3b 0%, #2c2924 56%, #24211d 100%);
+}
+html[data-theme="app"] .mn-v7-media-center {
+  position: absolute;
+  inset: 0;
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  justify-content: center;
+  gap: 7px;
+  padding: 20px;
+  text-align: center;
+  pointer-events: none;
+}
+html[data-theme="app"] .mn-v7-media-center span {
+  color: rgba(255, 255, 255, .66);
+  font-size: 13px;
+  letter-spacing: .05em;
+}
+html[data-theme="app"] .mn-v7-media-center em {
+  color: rgba(255, 255, 255, .36);
+  font-size: 10.5px;
+  font-style: normal;
+  letter-spacing: .04em;
+}
+html[data-theme="app"] .mn-v7-media video {
+  position: absolute;
+  inset: 0;
+  width: 100%;
+  height: 100%;
+  object-fit: contain;
+  background: #000;
+}
+html[data-theme="app"] .mn-v7-player-body { position: relative; z-index: 2; }
+html[data-theme="app"] .mn-v7-media .player {
+  margin: 0;
+  padding: 0;

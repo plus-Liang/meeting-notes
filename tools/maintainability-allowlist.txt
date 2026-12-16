@@ -1,4 +1,4 @@
-# 可维护性自检允许清单（tools\check-maintainability.ps1 读取）
+﻿# 可维护性自检允许清单（tools\check-maintainability.ps1 读取）
 # 格式：相对路径|正则（正则匹配该违规行文本，或该检查项的关键字）
 # 纪律：每加一条都必须在 docs/协作/review/ 的报告里写明"为什么现在不修 + 什么时候修"；
 #       只允许登记已知技术债，不许用它把新问题塞进去。清理后必须删掉对应行。
@@ -8,8 +8,9 @@
 
 # ---- M-12 前端规模豁免（T4.55 新增节）：格式 "M-12|相对路径"，整文件豁免 >600 行提示 ----
 # 登记理由：T4.54 inventory 第 6 类历史欠账（拆分需按域重构，另出卡），拆分卡落地后必须删除对应行。
-M-12|app/src/main/resources/static/task.html
-M-12|app/src/main/resources/static/components.css
 # T4.101：tasks/index 两页内联脚本「原样」外置成独立 JS（>600 行），后续拆分卡落地后删除这两行
 M-12|app/src/main/resources/static/tasks-page.js
 M-12|app/src/main/resources/static/index-page.js
+# 2026-12-17：task.html 内联脚本外置为 task-page.js（2436 行，仍是单个 IIFE，含 118 个函数 + 30 个闭包变量）。
+# 拆分它需要"命名空间化重构"（像 agent-*.js 那样经 window.TaskPage 挂载），属专项卡，见 D-364。
+M-12|app/src/main/resources/static/task-page.js
