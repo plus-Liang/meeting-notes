@@ -17,16 +17,10 @@
   function finishBusy() { return AP.finishBusy.apply(this, arguments); }
   function formatTime() { return AP.formatTime.apply(this, arguments); }
   function goalLabel() { return AP.goalLabel.apply(this, arguments); }
-  function historyCount() { return AP.historyCount.apply(this, arguments); }
-  function historyCountTop() { return AP.historyCountTop.apply(this, arguments); }
-  function historyList() { return AP.historyList.apply(this, arguments); }
-  function historyRefresh() { return AP.historyRefresh.apply(this, arguments); }
-  function historySelected() { return AP.historySelected.apply(this, arguments); }
   function intText() { return AP.intText.apply(this, arguments); }
   function isNum() { return AP.isNum.apply(this, arguments); }
   function loadQuota() { return AP.loadQuota.apply(this, arguments); }
   function loadingBody() { return AP.loadingBody.apply(this, arguments); }
-  function mergeBtn() { return AP.mergeBtn.apply(this, arguments); }
   function renderRequestError() { return AP.renderRequestError.apply(this, arguments); }
   function renderSession() { return AP.renderSession.apply(this, arguments); }
   function reqJson() { return AP.reqJson.apply(this, arguments); }

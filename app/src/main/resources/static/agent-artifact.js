@@ -7,7 +7,6 @@
 
   /* ---- 跨文件共享符号（拆分用挂载点，逻辑未改） ---- */
   function $() { return AP.$.apply(this, arguments); }
-  function PRIORITY_LABELS() { return AP.PRIORITY_LABELS.apply(this, arguments); }
   function bindExportActions() { return AP.bindExportActions.apply(this, arguments); }
   function bindSaveCardAction() { return AP.bindSaveCardAction.apply(this, arguments); }
   function buildExportMarkdown() { return AP.buildExportMarkdown.apply(this, arguments); }
