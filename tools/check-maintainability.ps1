@@ -170,7 +170,10 @@ if (Test-Path $test) {
                 [void]$blocking.Add(("M8 非冒烟测试用 assumeTrue 跳过：{0}（只有 *SmokeTest 允许按环境跳过）" -f $rel))
             }
         }
-        if ($code -notmatch 'assert|assertThat|assertThatThrownBy|Assertions\.') {
+        # 抽象测试夹具（如 AgentFilterTestSupport：搭 MockMvc、造请求体）不是可执行的测试，
+        # 断言必然在子类里（D-362）。只跳过"没有断言"这一条；@Disabled/assumeTrue 仍照查。
+        $isAbstractFixture = $code -match '(?m)^\s*(public\s+|protected\s+)?abstract\s+class\s'
+        if (-not $isAbstractFixture -and $code -notmatch 'assert|assertThat|assertThatThrownBy|Assertions\.') {
             [void]$warnings.Add(("M8 测试没有断言：{0}" -f $rel))
         }
     }
