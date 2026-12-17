@@ -110,8 +110,10 @@
           '">材料 #' + esc(id) + '</a></div>');
       });
     }
-    html += '<div class="multi-src"><div class="src-label">来源</div>' +
-      (lines.length ? lines.join('') : '<div class="src-line">本次没有可引用的来源。</div>') + '</div>';
+    if (lines.length) {
+      html += '<div class="multi-src"><div class="src-label">来源</div>' +
+        lines.join('') + '</div>';
+    }
 
     var items = Array.isArray(artifact.action_items) ? artifact.action_items : [];
     var notes = Array.isArray(artifact.notes) ? artifact.notes.filter(function (n) {
