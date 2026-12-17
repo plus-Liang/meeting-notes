@@ -369,6 +369,10 @@
     stopPolling();
     state.active = null;
     state.busy = false;
+    // D-376：新对话 = 新会话记忆；同时清掉上一轮的选材，避免"新对话还带着旧材料"
+    conversationId = newConversationId();
+    state.picked = [];
+    state.pickedCollection = null;
     chatEl.innerHTML = '';
     chatEl.classList.remove('on');
     emptyEl.classList.remove('hide');
