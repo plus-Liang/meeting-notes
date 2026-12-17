@@ -265,23 +265,24 @@
   }
 
   function updateComposer() {
-    var hasCollection = !!state.pickedCollection;
-    var hasPick = state.picked.length > 0;
-    var ready = hasPick || hasCollection;
-    inputEl.disabled = !ready || state.busy;
+  var hasCollection = !!state.pickedCollection;
+  var hasPick = state.picked.length > 0;
+  var ready = hasPick || hasCollection;
+  // D-381：不选材料也能直接提问（B 自动检索候选材料）；只是选中材料时更精确
+  inputEl.disabled = state.busy;
     if (hasCollection) {
       inputEl.placeholder = '基于笔记集「' + state.pickedCollection.name + '」提问，例如：这些材料的共同点和差异？';
       composerNoteEl.textContent = 'Ctrl/⌘ + Enter 发送 · 集合内最近 5 条已完成材料 · 只读，不会写回待办';
     } else if (hasPick) {
       inputEl.placeholder = '基于已选 ' + state.picked.length + ' 条笔记提问，例如：这些材料的共同点和差异？';
       composerNoteEl.textContent = 'Ctrl/⌘ + Enter 发送 · 只读，不会写回待办';
-    } else {
-      inputEl.placeholder = '先「选择笔记」再自由提问；或直接选材料 + 上方目标';
-      composerNoteEl.textContent = '自由提问需先选择 1–5 条已完成笔记或一个笔记集（不会写回待办）。';
-    }
-    var canSend = ready && !state.busy && inputEl.value.trim().length > 0;
-    sendEl.disabled = !canSend;
-    sendEl.setAttribute('aria-label', canSend ? '发送问题' : '发送（需先选择笔记或笔记集并输入问题）');
+  } else {
+    inputEl.placeholder = '直接提问（自动检索你的材料），例如：上次复盘会的结论是什么？';
+    composerNoteEl.textContent = '不选材料 = 自动检索最近材料；选 1–5 条更精确（不会写回待办）。';
+  }
+  var canSend = !state.busy && inputEl.value.trim().length > 0;
+  sendEl.disabled = !canSend;
+  sendEl.setAttribute('aria-label', canSend ? '发送问题' : '发送（先输入问题）');
     renderPickedChips();
   }
 

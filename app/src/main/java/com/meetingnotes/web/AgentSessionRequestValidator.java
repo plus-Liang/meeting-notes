@@ -34,6 +34,11 @@ final class AgentSessionRequestValidator {
         boolean collection() {
             return collectionId != null;
         }
+
+        /** D-381：不选材料的自由提问（自动检索材料）。 */
+        boolean auto() {
+            return taskId == null && materialIds == null && collectionId == null && question != null;
+        }
     }
 
     /** P1a 合并入参：恰好两条会话 id（已小写）+ 可选问题（空白按未传）。 */
@@ -147,7 +152,11 @@ final class AgentSessionRequestValidator {
             return validateMulti(body, conversationId);
         }
         if (body.has("question")) {
-            throw invalid("单材料模式不接受 question");
+            if (hasTask) {
+                throw invalid("单材料模式不接受 question");
+            }
+            // D-381：不选材料的自由提问 → 自动检索材料
+            return validateAuto(body, conversationId);
         }
         long taskId = parseTaskId(body.get("task_id"));
         String goal = parseGoal(body.get("goal"));
@@ -184,6 +193,20 @@ final class AgentSessionRequestValidator {
             }
         }
         return new ValidatedInput(null, null, collectionId, question, AgentSessionContract.GOAL_ASK,
+                conversationId);
+    }
+
+    /** D-381 自动检索形态：只认 {@code question}（+ 可选 goal=ask / conversation_id）。 */
+    private static ValidatedInput validateAuto(JsonNode body, String conversationId) {
+        String question = parseQuestion(body.get("question"));
+        JsonNode goalNode = body.get("goal");
+        if (goalNode != null && !goalNode.isNull()) {
+            String goal = goalNode.isTextual() ? goalNode.asText().trim() : "";
+            if (!AgentSessionContract.GOAL_ASK.equals(goal)) {
+                throw invalid("自动检索模式的 goal 只支持 ask");
+            }
+        }
+        return new ValidatedInput(null, null, null, question, AgentSessionContract.GOAL_ASK,
                 conversationId);
     }
 

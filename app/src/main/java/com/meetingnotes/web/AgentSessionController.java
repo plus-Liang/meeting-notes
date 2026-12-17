@@ -75,13 +75,14 @@ public class AgentSessionController {
         AgentSessionRequestValidator.ValidatedInput input = AgentSessionRequestValidator.validate(body);
         /* P3a：集合形态先解析成 material_ids，再走 P0 多选同一条路径（≤5 条、全部 DONE）。 */
         List<Long> materialIds = null;
+        boolean autoMode = input.auto();
         if (input.collection()) {
             materialIds = preflight.resolveCollection(input.collectionId(), userId);
             preflight.requireOwnedDone(materialIds, userId);
         } else if (input.multi()) {
             materialIds = input.materialIds();
             preflight.requireOwnedDone(materialIds, userId);
-        } else {
+        } else if (!autoMode) {
             AgentSessionPreflight.OwnedTask task = preflight.ownedTask(input.taskId(), userId);
             if (!AgentSessionContract.TASK_STATUS_DONE.equals(task.status())) {
                 log.info("agent session 被拒：user={} task={} 未完成（status={}）",
@@ -99,6 +100,8 @@ public class AgentSessionController {
                     ? (hasConversation
                         ? proxy.createMulti(userId, materialIds, input.question(), input.conversationId())
                         : proxy.createMulti(userId, materialIds, input.question()))
+                    : autoMode
+                        ? proxy.createAuto(userId, input.question(), input.conversationId())
                     : (hasConversation
                         ? proxy.create(userId, input.taskId(), input.goal(), input.conversationId())
                         : proxy.create(userId, input.taskId(), input.goal())))

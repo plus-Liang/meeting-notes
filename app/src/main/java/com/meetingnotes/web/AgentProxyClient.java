@@ -133,6 +133,18 @@ public class AgentProxyClient {
         return send(HttpMethod.POST, PATH_SESSIONS, body, userId, Operation.CREATE);
     }
 
+    /** D-381：不选材料的自由提问（B 自动检索候选材料后作答）。 */
+    public AgentSessionView createAuto(long userId, String question, String conversationId) {
+        ObjectNode body = mapper.createObjectNode();
+        body.put("user_id", userId);
+        body.put("question", question);
+        body.put("goal", AgentSessionContract.GOAL_ASK);
+        if (conversationId != null && !conversationId.isBlank()) {
+            body.put("conversation_id", conversationId);
+        }
+        return send(HttpMethod.POST, PATH_SESSIONS, body, userId, Operation.CREATE);
+    }
+
     /** 轮询/读取（幂等）：归属由 B 按 {@code user_id} 过滤，跨用户 → 404。 */
     public AgentSessionView get(long userId, String sessionId) {
         return send(HttpMethod.GET, sessionPath(sessionId), null, userId, Operation.GET);

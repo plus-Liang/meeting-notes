@@ -449,6 +449,48 @@
     chatEl.appendChild(el);
   }
 
+  function addUserBubbleAuto(question) {
+    var el = document.createElement('div');
+    el.className = 'msg user';
+    el.innerHTML = '<div class="msg-avatar">你</div><div class="bubble">' + esc(question) +
+      '<div class="ask-meta picked-tag">自动检索材料（未手动选）</div></div>';
+    chatEl.appendChild(el);
+  }
+
+  function submitAuto(question) {
+    if (state.busy) { toast('本次分析还在进行，完成后可再发起'); return; }
+    if (question.length > 500) { toast('问题最多 500 字'); return; }
+    state.busy = true;
+    setGoalEnabled(false);
+    reloadEl.hidden = true;
+    goalNoteTextEl.textContent = '本次自动检索材料并进行中，完成后可再发起';
+    emptyEl.classList.add('hide');
+    chatEl.classList.add('on');
+    updateComposer();
+    addUserBubbleAuto(question);
+    var ui = addAgentBubble();
+    ui.dataset.mode = 'auto';
+    ui.dataset.goal = 'ask';
+    ui.dataset.label = '自动检索提问';
+    ui.dataset.question = question;
+    ui.dataset.materialIds = '[]';
+    ui.dataset.taskId = '';
+    reqJson('POST', 'api/v1/agent/sessions', {
+      question: question,
+      goal: 'ask',
+      conversation_id: conversationId
+    }).then(function (data) {
+      if ((data.__httpStatus === 202 || data.__httpStatus === 200) && data.session_id) {
+        beginSession(ui, data, null, 'ask', '自动检索提问', {
+          mode: 'auto', question: question, materialIds: []
+        });
+      } else {
+        renderRequestError(ui, data, null, 'ask', '自动检索提问');
+        finishBusy();
+      }
+    });
+  }
+
   function submitMulti(ui, question, ids) {
     setChip(ui, 'queued', '提交中');
     setMeta(ui, '已选 ' + ids.length + ' 条笔记 · 第 1 次');
@@ -474,7 +516,12 @@
     if (state.busy) { toast('本次分析还在进行，完成后可再发起'); return; }
     var question = inputEl.value.trim();
     var collection = state.pickedCollection;
-    if (!state.picked.length && !collection) { toast('先选择 1–5 条笔记或一个笔记集'); openPicker(); return; }
+    if (!state.picked.length && !collection) {
+      if (!question) { toast('先输入你的问题，或选择 1–5 条笔记'); openPicker(); return; }
+      // D-381：不选材料 → 自动检索材料
+      submitAuto(question);
+      return;
+    }
     if (!question) { toast('请输入你的问题'); inputEl.focus(); return; }
     if (question.length > 500) { toast('问题最多 500 字'); return; }
     var ids = state.picked.map(function (p) { return Number(p.id); });
