@@ -47,6 +47,12 @@ public class AgentInternalController {
     /** P6-C1 materials 条数上限。 */
     static final int MAX_MATERIALS_LIMIT = 100;
 
+    /** D-370 受控读原文：单次窗口默认/上限段数（B 读片段，不读全文）。 */
+    static final int DEFAULT_SLICE_COUNT = 20;
+    static final int MAX_SLICE_COUNT = 20;
+    /** D-370 受控读原文：单次窗口字符上限（超了截断并标记 truncated）。 */
+    static final int MAX_SLICE_CHARS = 4096;
+
     private final JdbcTemplate jdbc;
     private final ObjectMapper mapper;
 
@@ -114,6 +120,62 @@ public class AgentInternalController {
 
     /** P6-C1：材料列表响应外壳；无结果时 {@code items} 为空数组（不是 404）。 */
     public record MaterialsView(List<MaterialView> items) {
+    }
+
+    /**
+     * D-370 受控读原文：一次只回 {@code [from, from+count)} 的片段窗口。
+     *
+     * <p>口径：{@code from} 从 1 开始；{@code count} ≤ {@value #MAX_SLICE_COUNT}；
+     * 字符总量 ≤ {@value #MAX_SLICE_CHARS}（超出标记 {@code truncated}）；
+     * {@code hasMore} 表示窗口之后还有段落，B 可以决定是否继续读（有次数上限）。
+     */
+    public record SegmentsView(
+            long taskId,
+            int from,
+            int count,
+            int total,
+            List<SnippetView> segments,
+            boolean truncated,
+            boolean hasMore) {
+    }
+
+    /**
+     * 读一段原文片段（D-370）：只读本用户、未删除任务；不存在/不属于该用户 → 404。
+     *
+     * <p>返回片段（text/speaker/start/end），不是 transcript 全文；只读不写库。
+     */
+    public SegmentsView segments(long taskId, long userId, int from, int count) {
+        List<java.util.Map<String, Object>> rows = jdbc.queryForList("""
+                SELECT r.segments, r.transcript
+                FROM task t
+                LEFT JOIN task_result r ON r.task_id = t.id
+                WHERE t.id = ? AND t.user_id = ? AND t.deleted_at IS NULL
+                """, taskId, userId);
+        if (rows.isEmpty()) {
+            throw taskNotFound(taskId);
+        }
+        java.util.Map<String, Object> row = rows.get(0);
+        List<SnippetView> all = snippets(stringOrNull(row.get("segments")),
+                stringOrNull(row.get("transcript")));
+        int total = all.size();
+        int start = Math.max(0, from - 1);
+        List<SnippetView> window = new ArrayList<>();
+        boolean truncated = false;
+        if (start < total) {
+            int chars = 0;
+            for (int i = start; i < total && window.size() < count; i++) {
+                SnippetView item = all.get(i);
+                int length = item.text() == null ? 0 : item.text().length();
+                if (chars + length > MAX_SLICE_CHARS && !window.isEmpty()) {
+                    truncated = true;
+                    break;
+                }
+                window.add(item);
+                chars += length;
+            }
+        }
+        boolean hasMore = start + window.size() < total;
+        return new SegmentsView(taskId, from, count, total, window, truncated, hasMore);
     }
 
     /** X-User-Id 对应用户必须存在；不存在 → 404（与任务不存在同码，不泄露存在性）。 */
@@ -252,6 +314,10 @@ public class AgentInternalController {
         }
     }
 
+    private static String stringOrNull(Object value) {
+        return value == null ? null : value.toString();
+    }
+
     private List<TodoItemView> todos(String raw) {
         JsonNode node = jsonOrNull(raw);
         return node != null && node.isArray() ? TodoItemView.listFrom(node) : null;
@@ -272,7 +338,13 @@ public class AgentInternalController {
         if (node != null && node.isArray() && !node.isEmpty()) {
             List<SnippetView> out = new ArrayList<>();
             for (JsonNode item : node) {
-                out.add(new SnippetView(item.path("text").asText(null), null, null,
+                // D-370：音频任务的 segments 可能自带 speaker，别丢（原来一律置 null）
+                String speaker = item.path("speaker").asText(null);
+                if (speaker == null || speaker.isBlank()) {
+                    speaker = item.path("spk").asText(null);
+                }
+                Integer line = item.hasNonNull("line") ? item.path("line").asInt() : null;
+                out.add(new SnippetView(item.path("text").asText(null), speaker, line,
                         numberOrNull(item, "start"), numberOrNull(item, "end"), null));
             }
             return out;

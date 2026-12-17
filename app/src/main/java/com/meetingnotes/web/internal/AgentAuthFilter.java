@@ -76,6 +76,9 @@ public class AgentAuthFilter extends OncePerRequestFilter {
     private static final Pattern TASK = Pattern.compile("^/api/v1/internal/agent/tasks/([^/]+)$");
     private static final Pattern RESULT = Pattern.compile("^/api/v1/internal/agent/tasks/([^/]+)/result$");
     private static final Pattern SIBLINGS = Pattern.compile("^/api/v1/internal/agent/tasks/([^/]+)/siblings$");
+    /** D-370：受控读原文片段窗口（GET，from/count 可选，单次 ≤20 段 / 4KB）。 */
+    private static final Pattern SEGMENTS =
+            Pattern.compile("^/api/v1/internal/agent/tasks/([^/]+)/segments$");
     /** P6-C1：本用户 DONE 材料列表（GET，scene/limit 可选）。 */
     private static final Pattern MATERIALS = Pattern.compile("^/api/v1/internal/agent/materials$");
     /** P3b 知识库：本用户最近 DONE 材料（GET，limit/q 可选；只回白名单字段，不读 transcript）。 */
@@ -211,6 +214,14 @@ public class AgentAuthFilter extends OncePerRequestFilter {
             int limit = AgentInternalParams.parseSiblingsLimit(request.getParameter("limit"));
             writeJson(response, 200, controller.siblings(
                     AgentInternalParams.parseId(matcher.group(1), "任务 id"), userId, limit));
+            return;
+        }
+        matcher = SEGMENTS.matcher(uri);
+        if (matcher.matches()) {
+            writeJson(response, 200, controller.segments(
+                    AgentInternalParams.parseId(matcher.group(1), "任务 id"), userId,
+                    AgentInternalParams.parseSliceFrom(request.getParameter("from")),
+                    AgentInternalParams.parseSliceCount(request.getParameter("count"))));
             return;
         }
         matcher = RECENT_MATERIALS.matcher(uri);

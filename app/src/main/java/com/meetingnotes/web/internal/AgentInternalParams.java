@@ -82,6 +82,36 @@ final class AgentInternalParams {
         return limit;
     }
 
+    /** D-370 segments：from 缺省 1；只接受 1..100000，其余 → 400。 */
+    static int parseSliceFrom(String raw) {
+        if (raw == null || raw.isEmpty()) {
+            return 1;
+        }
+        if (!raw.matches("\\d{1,6}")) {
+            throw new ApiException(400, CODE_INVALID_PARAM, "from 必须是 1..100000 的整数");
+        }
+        int from = Integer.parseInt(raw);
+        if (from < 1 || from > 100000) {
+            throw new ApiException(400, CODE_INVALID_PARAM, "from 必须是 1..100000 的整数");
+        }
+        return from;
+    }
+
+    /** D-370 segments：count 缺省 20；只接受 1..20，其余 → 400。 */
+    static int parseSliceCount(String raw) {
+        if (raw == null || raw.isEmpty()) {
+            return AgentInternalController.DEFAULT_SLICE_COUNT;
+        }
+        if (!raw.matches("\\d{1,3}")) {
+            throw new ApiException(400, CODE_INVALID_PARAM, "count 必须是 1..20 的整数");
+        }
+        int count = Integer.parseInt(raw);
+        if (count < 1 || count > AgentInternalController.MAX_SLICE_COUNT) {
+            throw new ApiException(400, CODE_INVALID_PARAM, "count 必须是 1..20 的整数");
+        }
+        return count;
+    }
+
     /** P3b recent：q 去空白；空 → 不过滤；超过 100 字符 → 400（与公开弹窗同口径）。 */
     static String parseRecentQ(String raw) {
         if (raw == null || raw.isBlank()) {
