@@ -91,10 +91,18 @@ public class AgentProxyClient {
      * @throws ApiException 400/404/409/429/502/503/504（见 §5.1）
      */
     public AgentSessionView create(long userId, long taskId, String goal) {
+        return create(userId, taskId, goal, null);
+    }
+
+    /** D-376：带会话 id 的单材料创建；conversationId 为空时行为与旧版逐字节一致。 */
+    public AgentSessionView create(long userId, long taskId, String goal, String conversationId) {
         ObjectNode body = mapper.createObjectNode();
         body.put("user_id", userId);
         body.put("task_id", taskId);
         body.put("goal", goal);
+        if (conversationId != null && !conversationId.isBlank()) {
+            body.put("conversation_id", conversationId);
+        }
         return send(HttpMethod.POST, PATH_SESSIONS, body, userId, Operation.CREATE);
     }
 
@@ -105,6 +113,12 @@ public class AgentProxyClient {
      * {@code question} / {@code goal=ask}），错误码映射、超时语义与响应白名单完全复用同一跳。
      */
     public AgentSessionView createMulti(long userId, List<Long> materialIds, String question) {
+        return createMulti(userId, materialIds, question, null);
+    }
+
+    /** D-376：带会话 id 的多选创建；conversationId 为空时行为与旧版逐字节一致。 */
+    public AgentSessionView createMulti(long userId, List<Long> materialIds, String question,
+                                        String conversationId) {
         ObjectNode body = mapper.createObjectNode();
         body.put("user_id", userId);
         var array = body.putArray("material_ids");
@@ -113,6 +127,9 @@ public class AgentProxyClient {
         }
         body.put("question", question);
         body.put("goal", AgentSessionContract.GOAL_ASK);
+        if (conversationId != null && !conversationId.isBlank()) {
+            body.put("conversation_id", conversationId);
+        }
         return send(HttpMethod.POST, PATH_SESSIONS, body, userId, Operation.CREATE);
     }
 

@@ -25,7 +25,7 @@ final class AgentSessionRequestValidator {
 
     /** 校验后的入参：单材料（taskId+goal）、多选（materialIds+question）或集合（collectionId+question），三选一。 */
     record ValidatedInput(Long taskId, List<Long> materialIds, Long collectionId,
-                          String question, String goal) {
+    String question, String goal, String conversationId) {
 
         boolean multi() {
             return materialIds != null;
@@ -135,26 +135,27 @@ final class AgentSessionRequestValidator {
         boolean hasTask = body.has("task_id");
         boolean hasMaterials = body.has("material_ids");
         boolean hasCollection = body.has("collection_id");
+        String conversationId = parseConversationId(body.get("conversation_id"));
         int modes = (hasTask ? 1 : 0) + (hasMaterials ? 1 : 0) + (hasCollection ? 1 : 0);
         if (modes > 1) {
             throw invalid("task_id、material_ids、collection_id 只能三选一");
         }
         if (hasCollection) {
-            return validateCollection(body);
+            return validateCollection(body, conversationId);
         }
         if (hasMaterials) {
-            return validateMulti(body);
+            return validateMulti(body, conversationId);
         }
         if (body.has("question")) {
             throw invalid("单材料模式不接受 question");
         }
         long taskId = parseTaskId(body.get("task_id"));
         String goal = parseGoal(body.get("goal"));
-        return new ValidatedInput(taskId, null, null, null, goal);
+        return new ValidatedInput(taskId, null, null, null, goal, conversationId);
     }
 
     /** 多选形态：material_ids（1..5、去重、正整数）+ question（非空、≤500）+ goal 固定 ask。 */
-    private static ValidatedInput validateMulti(JsonNode body) {
+    private static ValidatedInput validateMulti(JsonNode body, String conversationId) {
         List<Long> materialIds = parseMaterialIds(body.get("material_ids"));
         String question = parseQuestion(body.get("question"));
         JsonNode goalNode = body.get("goal");
@@ -164,14 +165,15 @@ final class AgentSessionRequestValidator {
                 throw invalid("多选模式的 goal 只支持 ask");
             }
         }
-        return new ValidatedInput(null, materialIds, null, question, AgentSessionContract.GOAL_ASK);
+        return new ValidatedInput(null, materialIds, null, question, AgentSessionContract.GOAL_ASK,
+                conversationId);
     }
 
     /**
      * P3a 集合形态：{@code collection_id}（正整数）+ {@code question}（非空、≤500）+ goal 固定 ask。
      * 成员解析放在 controller 的预检（先归属 404、再空集合 409）。
      */
-    private static ValidatedInput validateCollection(JsonNode body) {
+    private static ValidatedInput validateCollection(JsonNode body, String conversationId) {
         long collectionId = parseCollectionId(body.get("collection_id"));
         String question = parseQuestion(body.get("question"));
         JsonNode goalNode = body.get("goal");
@@ -181,10 +183,33 @@ final class AgentSessionRequestValidator {
                 throw invalid("集合模式的 goal 只支持 ask");
             }
         }
-        return new ValidatedInput(null, null, collectionId, question, AgentSessionContract.GOAL_ASK);
+        return new ValidatedInput(null, null, collectionId, question, AgentSessionContract.GOAL_ASK,
+                conversationId);
     }
 
     private static long parseCollectionId(JsonNode node) {
+        return parseCollectionIdValue(node);
+    }
+
+    /** D-376：可选会话 id；1..64 个 [A-Za-z0-9_-]，其它一律 400。 */
+    private static String parseConversationId(JsonNode node) {
+        if (node == null || node.isNull()) {
+            return null;
+        }
+        if (!node.isTextual()) {
+            throw invalid("conversation_id 必须是字符串");
+        }
+        String text = node.asText().trim();
+        if (text.isEmpty()
+                || text.length() > AgentSessionContract.MAX_CONVERSATION_ID_CHARS
+                || !text.matches("[A-Za-z0-9_-]+")) {
+            throw invalid("conversation_id 必须是 1.."
+                    + AgentSessionContract.MAX_CONVERSATION_ID_CHARS + " 个字母/数字/下划线/短横线");
+        }
+        return text;
+    }
+
+    private static long parseCollectionIdValue(JsonNode node) {
         if (node == null || node.isNull()) {
             throw invalid("collection_id 缺失");
         }

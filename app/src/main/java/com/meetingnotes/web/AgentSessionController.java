@@ -93,9 +93,16 @@ public class AgentSessionController {
         AgentSessionView.Quota quota = preflight.quotaOf(userId);
         preflight.ensureQuota(quota);
         try {
+            // D-376：没有会话 id 时仍走旧签名（行为与旧版逐字节一致，测试桩不受影响）。
+            boolean hasConversation = input.conversationId() != null;
             AgentSessionView view = (materialIds != null
-                    ? proxy.createMulti(userId, materialIds, input.question())
-                    : proxy.create(userId, input.taskId(), input.goal())).withQuota(quota);
+                    ? (hasConversation
+                        ? proxy.createMulti(userId, materialIds, input.question(), input.conversationId())
+                        : proxy.createMulti(userId, materialIds, input.question()))
+                    : (hasConversation
+                        ? proxy.create(userId, input.taskId(), input.goal(), input.conversationId())
+                        : proxy.create(userId, input.taskId(), input.goal())))
+                    .withQuota(quota);
             return respond(view, createStatus(view));
         } catch (AgentProxyClient.BusyException e) {
             return busy(e);

@@ -403,6 +403,33 @@ class AgentSessionControllerTest {
         verify(proxy).createMulti(USER, List.of(DONE_TASK), QUESTION);
     }
 
+    /* ---------------- D-376 会话 id ---------------- */
+
+    @Test
+    void conversationIdForwardedOnMultiCreate() {
+        quota(3L, 30L, 27L);
+        when(proxy.createMulti(USER, List.of(DONE_TASK), QUESTION, "c-abc123"))
+                .thenReturn(session("queued", false));
+
+        ResponseEntity<?> response = controller.create(body("{\"material_ids\":[951],"
+                + "\"question\":\"" + QUESTION + "\",\"conversation_id\":\"c-abc123\"}"), request);
+
+        assertEquals(202, response.getStatusCode().value());
+        verify(proxy).createMulti(USER, List.of(DONE_TASK), QUESTION, "c-abc123");
+    }
+
+    @Test
+    void conversationIdRejectsIllegalShapes() {
+        rejected(400, "INVALID_PARAM", () -> controller.create(body(
+                "{\"task_id\":951,\"goal\":\"action_items\",\"conversation_id\":\"has space\"}"),
+                request));
+        rejected(400, "INVALID_PARAM", () -> controller.create(body(
+                "{\"task_id\":951,\"goal\":\"action_items\",\"conversation_id\":\"" +
+                        "x".repeat(65) + "\"}"), request));
+        rejected(400, "INVALID_PARAM", () -> controller.create(body(
+                "{\"task_id\":951,\"goal\":\"action_items\",\"conversation_id\":123}"), request));
+    }
+
     @Test
     void multiCreateRejectsMoreThanFiveDuplicatesOrEmptyList() {
         StringBuilder six = new StringBuilder("[951,952,953,954,955,956]");

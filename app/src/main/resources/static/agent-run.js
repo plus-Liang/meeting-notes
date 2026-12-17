@@ -7,6 +7,21 @@
 (function (AP) {
   'use strict';
 
+  /* D-376 会话 id：同一个页面会话内的多次提问共享短记忆；刷新页面 = 新会话。 */
+  var conversationId = newConversationId();
+
+  function newConversationId() {
+    var bytes = new Uint8Array(8);
+    if (window.crypto && window.crypto.getRandomValues) {
+      window.crypto.getRandomValues(bytes);
+    }
+    var tail = '';
+    for (var i = 0; i < bytes.length; i += 1) {
+      tail += ('0' + bytes[i].toString(16)).slice(-2);
+    }
+    return 'c' + Date.now().toString(36) + tail;
+  }
+
   /* ---- 跨文件共享符号（拆分用挂载点，逻辑未改） ---- */
   function addAgentBubble() { return AP.addAgentBubble.apply(this, arguments); }
   function addUserBubble() { return AP.addUserBubble.apply(this, arguments); }
@@ -67,7 +82,9 @@
     setMeta(ui, materialName(taskId) + ' · ' + label);
     setBody(ui, loadingBody('正在提交…'));
 
-    reqJson('POST', 'api/v1/agent/sessions', { task_id: Number(taskId), goal: goal }).then(function (data) {
+    reqJson('POST', 'api/v1/agent/sessions', {
+      task_id: Number(taskId), goal: goal, conversation_id: conversationId
+    }).then(function (data) {
       if ((data.__httpStatus === 202 || data.__httpStatus === 200) && data.session_id) {
         beginSession(ui, data, taskId, goal, label);
       } else {
@@ -398,7 +415,8 @@
     reqJson('POST', 'api/v1/agent/sessions', {
       collection_id: Number(collection.id),
       question: question,
-      goal: 'ask'
+      goal: 'ask',
+      conversation_id: conversationId
     }).then(function (data) {
       if ((data.__httpStatus === 202 || data.__httpStatus === 200) && data.session_id) {
         beginSession(ui, data, null, 'ask', '笔记集提问', {
@@ -434,7 +452,8 @@
     reqJson('POST', 'api/v1/agent/sessions', {
       material_ids: ids,
       question: question,
-      goal: 'ask'
+      goal: 'ask',
+      conversation_id: conversationId
     }).then(function (data) {
       if ((data.__httpStatus === 202 || data.__httpStatus === 200) && data.session_id) {
         beginSession(ui, data, null, 'ask', '多材料提问', {
