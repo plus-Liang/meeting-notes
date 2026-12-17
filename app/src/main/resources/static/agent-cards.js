@@ -37,16 +37,8 @@
    * 前端只出示「保存 / 查看 / 删除」，不提交 summary/action_items。
    * 历史回答与合并的列表/勾选/恢复逻辑不动，保存按钮是结果区末尾独立一行。 */
   function summarySaveBarHtml(sessionId, disabledHint) {
-    var id = typeof sessionId === 'string' ? sessionId.trim() : '';
-    var valid = /^[0-9a-fA-F]{32}$/.test(id);
-    if (!valid) {
-      return '<div class="save-bar">' +
-        '<button type="button" class="btn mini" disabled>保存为汇总卡</button>' +
-        '<span class="save-hint">' + esc(disabledHint || '本次回答没有会话 id，暂不能保存') + '</span></div>';
-    }
-    return '<div class="save-bar">' +
-      '<button type="button" class="btn mini primary" data-act="save-card">保存为汇总卡</button>' +
-      '<span class="save-hint">只保存摘要 / 行动项 / 来源 / 备注，不写回待办</span></div>';
+    /* D-383：汇总卡入口隐藏（数据与接口保留，确认无人使用后再清理） */
+    return '';
   }
 
   function bindSaveCardAction(ui, sessionId) {

@@ -35,7 +35,7 @@
     busy: false,
     active: null,
     /* P1a：回答历史（列表 / 勾选两条合并） */
-    history: { items: [], loading: false, error: '', selected: [], open: true },
+  history: { items: [], loading: false, error: '', selected: [], open: false },
     merging: false,
     /* P2b：汇总卡（列表 / 详情弹窗 / 软删） */
     cards: { items: [], loading: false, error: '', openId: null, detail: null, deleting: false, confirmTimer: null },

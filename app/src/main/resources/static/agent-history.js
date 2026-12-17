@@ -446,6 +446,9 @@
       if (state.history.open && !state.history.loading && !state.history.items.length) loadHistory();
     });
   }
+  /* D-383：历史面板默认收起（用户要求不占用对话区） */
+  if (historyPane && !state.history.open) historyPane.hidden = true;
+  if (historyToggle) historyToggle.setAttribute('aria-expanded', 'false');
 
   if (historyList) {
     historyList.addEventListener('click', function (e) {

@@ -45,7 +45,7 @@
       <button type="button" class="mode-tab" id="modeKnowledge" data-mode="knowledge" role="tab" aria-selected="false" aria-controls="kbPanel">知识库</button>
     </div>
     <div class="top-actions">
-      <button type="button" class="btn history-toggle" id="historyToggle" aria-controls="historyPane" aria-expanded="true">
+      <button type="button" class="btn history-toggle" id="historyToggle" aria-controls="historyPane" aria-expanded="false">
         <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M3 12a9 9 0 1 0 3-6.7"/><path d="M3 4v5h5"/><path d="M12 7v5l3 2"/></svg>
         历史回答 <b id="historyCountTop">0</b>
       </button>
@@ -55,7 +55,7 @@
   </div>
 
   <div class="agent-body">
-    <aside class="history-pane" id="historyPane" aria-label="历史回答">
+    <aside class="history-pane" id="historyPane" aria-label="历史回答" hidden>
       <div class="history-head">
         <div class="history-title">历史回答 <span class="history-count" id="historyCount">0</span></div>
         <button type="button" class="history-refresh" id="historyRefresh">刷新</button>
@@ -69,7 +69,7 @@
         <button type="button" class="btn mini primary" id="mergeBtn" disabled>合并这两条回答</button>
       </div>
       <!-- P2b：汇总卡（只增；历史回答的列表/恢复/合并行为不变） -->
-      <section class="cards-section" id="cardsSection" aria-labelledby="cardsTitle">
+      <section class="cards-section" id="cardsSection" aria-labelledby="cardsTitle" hidden>
         <div class="cards-head">
           <div class="cards-title" id="cardsTitle">汇总卡 <span class="cards-count" id="cardsCount">0</span></div>
           <button type="button" class="history-refresh" id="cardsRefresh">刷新</button>
