@@ -97,9 +97,12 @@ public class AgentSessionController {
             // D-376：没有会话 id 时仍走旧签名（行为与旧版逐字节一致，测试桩不受影响）。
             boolean hasConversation = input.conversationId() != null;
             AgentSessionView view = (materialIds != null
-                    ? (hasConversation
-                        ? proxy.createMulti(userId, materialIds, input.question(), input.conversationId())
-                        : proxy.createMulti(userId, materialIds, input.question()))
+                    ? (input.collection()
+                        ? (hasConversation
+                            ? proxy.createMulti(userId, materialIds, input.question(), input.conversationId())
+                            : proxy.createMulti(userId, materialIds, input.question()))
+                        : proxy.createAutoHints(userId, input.question(), materialIds,
+                            input.conversationId()))
                     : autoMode
                         ? proxy.createAuto(userId, input.question(), input.conversationId())
                     : (hasConversation

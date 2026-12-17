@@ -226,9 +226,12 @@ public class AgentAuthFilter extends OncePerRequestFilter {
         }
         matcher = RECENT_MATERIALS.matcher(uri);
         if (matcher.matches()) {
-            writeJson(response, 200, recentMaterials.recent(userId,
-                    AgentInternalParams.parseRecentQ(request.getParameter("q")),
-                    AgentInternalParams.parseRecentLimit(request.getParameter("limit"))));
+            String q = AgentInternalParams.parseRecentQ(request.getParameter("q"));
+            int limit = AgentInternalParams.parseRecentLimit(request.getParameter("limit"));
+            int offset = AgentInternalParams.parseRecentOffset(request.getParameter("offset"));
+            writeJson(response, 200, offset == 0
+                    ? recentMaterials.recent(userId, q, limit)
+                    : recentMaterials.recent(userId, q, limit, offset));
             return;
         }
         matcher = MATERIALS.matcher(uri);

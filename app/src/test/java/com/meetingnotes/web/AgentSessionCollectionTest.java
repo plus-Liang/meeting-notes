@@ -284,11 +284,11 @@ class AgentSessionCollectionTest {
         assertEquals(202, controller.create(body("{\"task_id\":951,\"goal\":\"action_items\"}"),
                 request).getStatusCode().value());
 
-        when(proxy.createMulti(USER, List.of(951L, 952L), QUESTION)).thenReturn(session());
+        when(proxy.createAutoHints(USER, QUESTION, List.of(951L, 952L), null)).thenReturn(session());
         assertEquals(202, controller.create(body("{\"material_ids\":[951,952],\"question\":\""
                 + QUESTION + "\",\"goal\":\"ask\"}"), request).getStatusCode().value());
 
         verify(proxy).create(USER, 951L, "action_items");
-        verify(proxy).createMulti(USER, List.of(951L, 952L), QUESTION);
+        verify(proxy).createAutoHints(USER, QUESTION, List.of(951L, 952L), null);
     }
 }

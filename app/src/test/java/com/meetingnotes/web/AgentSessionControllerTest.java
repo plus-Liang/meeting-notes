@@ -375,7 +375,7 @@ class AgentSessionControllerTest {
         jdbc.update("INSERT INTO task (id, user_id, status, deleted_at) VALUES (?, ?, 'DONE', NULL)",
                 SECOND_DONE_TASK, USER);
         quota(3L, 30L, 27L);
-        when(proxy.createMulti(USER, List.of(DONE_TASK, SECOND_DONE_TASK), QUESTION))
+        when(proxy.createAutoHints(USER, QUESTION, List.of(DONE_TASK, SECOND_DONE_TASK), null))
                 .thenReturn(session("queued", false));
 
         ResponseEntity<?> response = controller.create(body("{\"material_ids\":[951,955],"
@@ -386,7 +386,7 @@ class AgentSessionControllerTest {
         AgentSessionView view = (AgentSessionView) response.getBody();
         assertNotNull(view);
         assertEquals(27L, view.quota().remaining());
-        verify(proxy).createMulti(USER, List.of(DONE_TASK, SECOND_DONE_TASK), QUESTION);
+        verify(proxy).createAutoHints(USER, QUESTION, List.of(DONE_TASK, SECOND_DONE_TASK), null);
         verifyNoMoreInteractions(proxy);
     }
 
@@ -394,13 +394,13 @@ class AgentSessionControllerTest {
     @Test
     void multiCreateAcceptsNumericStringIdsAndDefaultGoal() {
         quota(0L, 30L, 30L);
-        when(proxy.createMulti(USER, List.of(DONE_TASK), QUESTION)).thenReturn(session("queued", false));
+        when(proxy.createAutoHints(USER, QUESTION, List.of(DONE_TASK), null)).thenReturn(session("queued", false));
 
         ResponseEntity<?> response = controller.create(
                 body("{\"material_ids\":[\"951\"],\"question\":\"" + QUESTION + "\"}"), request);
 
         assertEquals(202, response.getStatusCode().value());
-        verify(proxy).createMulti(USER, List.of(DONE_TASK), QUESTION);
+        verify(proxy).createAutoHints(USER, QUESTION, List.of(DONE_TASK), null);
     }
 
     /* ---------------- D-376 会话 id ---------------- */
@@ -408,14 +408,14 @@ class AgentSessionControllerTest {
     @Test
     void conversationIdForwardedOnMultiCreate() {
         quota(3L, 30L, 27L);
-        when(proxy.createMulti(USER, List.of(DONE_TASK), QUESTION, "c-abc123"))
+        when(proxy.createAutoHints(USER, QUESTION, List.of(DONE_TASK), "c-abc123"))
                 .thenReturn(session("queued", false));
 
         ResponseEntity<?> response = controller.create(body("{\"material_ids\":[951],"
                 + "\"question\":\"" + QUESTION + "\",\"conversation_id\":\"c-abc123\"}"), request);
 
         assertEquals(202, response.getStatusCode().value());
-        verify(proxy).createMulti(USER, List.of(DONE_TASK), QUESTION, "c-abc123");
+        verify(proxy).createAutoHints(USER, QUESTION, List.of(DONE_TASK), "c-abc123");
     }
 
     @Test
@@ -500,7 +500,7 @@ class AgentSessionControllerTest {
     @Test
     void multiCreateBusyIsForwardedWithRetryAfter() {
         quota(3L, 30L, 27L);
-        when(proxy.createMulti(USER, List.of(DONE_TASK), QUESTION))
+        when(proxy.createAutoHints(USER, QUESTION, List.of(DONE_TASK), null))
                 .thenThrow(new AgentProxyClient.BusyException(4));
 
         ResponseEntity<?> response = controller.create(

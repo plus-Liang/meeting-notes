@@ -63,6 +63,11 @@ public class AgentRecentMaterialsController {
      * @param q 已由过滤器去空白并限长；null = 不过滤
      */
     public RecentMaterialsView recent(long userId, String q, int limit) {
+        return recent(userId, q, limit, 0);
+    }
+
+    /** D-382：带 offset 的分页版本（检索全库时逐页拉取）。 */
+    public RecentMaterialsView recent(long userId, String q, int limit, int offset) {
         StringBuilder sql = new StringBuilder("""
                 SELECT t.id AS task_id, t.display_name, r.ai_title, t.source_uri,
                        r.summary, r.keypoints, r.todos, r.segments
@@ -82,8 +87,9 @@ public class AgentRecentMaterialsController {
             args.add(like);
             args.add(like);
         }
-        sql.append(" ORDER BY t.updated_at DESC, t.id DESC LIMIT ?");
+        sql.append(" ORDER BY t.updated_at DESC, t.id DESC LIMIT ? OFFSET ?");
         args.add(limit);
+        args.add(Math.max(0, offset));
         List<RecentMaterialView> items = jdbc.query(sql.toString(),
                 (rs, i) -> {
                     long taskId = rs.getLong("task_id");

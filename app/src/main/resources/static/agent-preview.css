@@ -123,8 +123,18 @@
   .composer textarea{width:100%;border:0;background:transparent;outline:none;resize:none;font-family:inherit;font-size:13px;line-height:1.65;color:var(--ink);height:54px;padding:2px 2px 6px}
   .composer textarea::placeholder{color:#a39a8b}
   .composer textarea:disabled{color:#8d8577;cursor:not-allowed}
-  .composer-foot{display:flex;align-items:center;gap:8px;border-top:1px solid var(--line-soft);padding-top:8px;margin-top:2px}
-  .composer-note{font-size:9.5px;line-height:1.5;color:#9a9080}
+.composer-foot{display:flex;align-items:center;gap:8px;border-top:1px solid var(--line-soft);padding-top:8px;margin-top:2px}
+.composer-note{font-size:9.5px;line-height:1.5;color:#9a9080}
+.composer-tool{display:inline-flex;align-items:center;gap:5px;border:1px solid var(--line-soft);background:rgba(255,253,248,.8);border-radius:10px;padding:5px 9px;font-size:10.5px;color:var(--ink-2);cursor:pointer;white-space:nowrap}
+.composer-tool:hover{border-color:var(--line)}
+.composer-tool b{font-weight:600}
+.composer-tool select{border:0;background:transparent;font-size:10.5px;color:var(--ink-2);max-width:150px;outline:none}
+.composer .picked-wrap{margin:0 0 6px}
+.composer-foot .composer-note{flex:1}
+.more{margin-top:8px;border-top:1px dashed var(--line-soft);padding-top:6px;font-size:11px;color:#8d8577}
+.more>summary{cursor:pointer;font-size:10.5px;color:#9a9080;list-style:none}
+.more>summary::-webkit-details-marker{display:none}
+.more[open]>summary{margin-bottom:6px}
   .send{margin-left:auto;width:32px;height:32px;border:0;border-radius:10px;background:var(--primary);color:#fff;display:grid;place-items:center;cursor:pointer;flex:0 0 32px}
   .send:hover{background:var(--primary-2)}
   .send:disabled{background:#cbbfb1;cursor:not-allowed}

@@ -31,23 +31,9 @@
     html += '<div class="verdict"><div class="verdict-label">结论</div><div class="verdict-text">' +
       esc(artifact.summary || '—') + '</div></div>';
 
-    html += '<div class="cand-head">候选行动项 <b>' + items.length + '</b> 条' +
-      '<span class="cand-hint">按负责人分组 · 需你确认后才写入待办</span></div>';
-    if (!items.length) {
-      html += '<div class="run-note">本次没有可用的候选行动项。</div>';
-    } else {
-      html += renderGroups(items);
-    }
-
     var notes = Array.isArray(artifact.notes) ? artifact.notes.filter(function (n) {
       return typeof n === 'string' && n.trim();
     }) : [];
-    if (notes.length) {
-      html += '<div class="notes"><div class="notes-label">备注</div><ul>';
-      notes.forEach(function (n) { html += '<li>' + esc(n) + '</li>'; });
-      html += '</ul></div>';
-    }
-
     var ids = Array.isArray(view.source_task_ids) ? view.source_task_ids.filter(isNum) : [];
     if (ids.length) {
       html += '<div class="src-row"><span>参考来源</span>';
@@ -57,8 +43,19 @@
       html += '</div>';
     }
 
-    html += '<div class="stats">' + statsText(view.stats) + '</div>';
-    html += '<div class="disclaimer">AI 生成，请核对来源；不会自动写入待办。</div>';
+    /* 默认只留正文 + 来源；行动项/备注/统计/导出收进「更多」 */
+    var more = '';
+    more += '<div class="cand-head">候选行动项 <b>' + items.length + '</b> 条' +
+      '<span class="cand-hint">按负责人分组 · 需你确认后才写入待办</span></div>';
+    more += items.length ? renderGroups(items)
+      : '<div class="run-note">本次没有可用的候选行动项。</div>';
+    if (notes.length) {
+      more += '<div class="notes"><div class="notes-label">备注</div><ul>';
+      notes.forEach(function (n) { more += '<li>' + esc(n) + '</li>'; });
+      more += '</ul></div>';
+    }
+    more += '<div class="stats">' + statsText(view.stats) + '</div>';
+    more += '<div class="disclaimer">AI 生成，请核对来源；不会自动写入待办。</div>';
     var exportMarkdown = buildExportMarkdown({
       title: 'Agent 结果',
       summary: artifact.summary,
@@ -66,13 +63,15 @@
       notes: notes,
       sources: ids
     });
-    html += exportBarHtml(!exportMarkdown);
+    more += exportBarHtml(!exportMarkdown);
     /* P2b：单条回答可保存为汇总卡（内容由后端从会话快照生成，前端不提交产物） */
-    html += summarySaveBarHtml(view.session_id, '');
+    more += summarySaveBarHtml(view.session_id, '');
     if (isNum(view.task_id)) {
-      html += '<div class="reply-actions"><a class="btn mini" href="task.html?id=' +
+      more += '<div class="reply-actions"><a class="btn mini" href="task.html?id=' +
         encodeURIComponent(view.task_id) + '">去材料详情页确认候选</a></div>';
     }
+    html += '<details class="more"><summary>更多（行动项 / 备注 / 统计 / 导出）</summary>' +
+      more + '</details>';
     setBody(ui, html);
     bindExportActions(ui, exportMarkdown, view.session_id);
     bindSaveCardAction(ui, view.session_id);
@@ -115,22 +114,22 @@
       (lines.length ? lines.join('') : '<div class="src-line">本次没有可引用的来源。</div>') + '</div>';
 
     var items = Array.isArray(artifact.action_items) ? artifact.action_items : [];
-    if (items.length) {
-      html += '<div class="cand-head">顺带整理的行动项 <b>' + items.length + '</b> 条' +
-        '<span class="cand-hint">需你确认后才写入待办</span></div>' + renderGroups(items);
-    }
-
     var notes = Array.isArray(artifact.notes) ? artifact.notes.filter(function (n) {
       return typeof n === 'string' && n.trim();
     }) : [];
-    if (notes.length) {
-      html += '<div class="notes"><div class="notes-label">备注</div><ul>';
-      notes.forEach(function (n) { html += '<li>' + esc(n) + '</li>'; });
-      html += '</ul></div>';
+    /* 默认只留正文 + 来源；行动项/备注/统计/导出收进「更多」 */
+    var more = '';
+    if (items.length) {
+      more += '<div class="cand-head">顺带整理的行动项 <b>' + items.length + '</b> 条' +
+        '<span class="cand-hint">需你确认后才写入待办</span></div>' + renderGroups(items);
     }
-
-    html += '<div class="stats">' + statsText(view.stats) + '</div>';
-    html += '<div class="disclaimer">AI 生成，请核对来源；不会自动写入待办。</div>';
+    if (notes.length) {
+      more += '<div class="notes"><div class="notes-label">备注</div><ul>';
+      notes.forEach(function (n) { more += '<li>' + esc(n) + '</li>'; });
+      more += '</ul></div>';
+    }
+    more += '<div class="stats">' + statsText(view.stats) + '</div>';
+    more += '<div class="disclaimer">AI 生成，请核对来源；不会自动写入待办。</div>';
     var allowedIds = state.active && Array.isArray(state.active.materialIds)
       ? state.active.materialIds.filter(isNum) : [];
     if (!allowedIds.length) {
@@ -144,10 +143,12 @@
       sources: sources.length ? sources : allowedIds,
       allowedIds: allowedIds
     });
-    html += exportBarHtml(!exportMarkdown);
+    more += exportBarHtml(!exportMarkdown);
     /* P2b：多选结果同样可保存为汇总卡 */
-    html += summarySaveBarHtml(view.session_id, '');
-    html += '<div class="reply-actions"><button type="button" class="btn mini" data-act="repick">换几篇再问</button></div>';
+    more += summarySaveBarHtml(view.session_id, '');
+    more += '<div class="reply-actions"><button type="button" class="btn mini" data-act="repick">换几篇再问</button></div>';
+    html += '<details class="more"><summary>更多（行动项 / 备注 / 统计 / 导出）</summary>' +
+      more + '</details>';
     setBody(ui, html);
     var btn = ui.querySelector('[data-act="repick"]');
     if (btn) btn.addEventListener('click', openPicker);

@@ -145,6 +145,26 @@ public class AgentProxyClient {
         return send(HttpMethod.POST, PATH_SESSIONS, body, userId, Operation.CREATE);
     }
 
+    /** D-382：自动检索 + 材料提示（选的材料只是"先在这几条里找"）。 */
+    public AgentSessionView createAutoHints(long userId, String question,
+                                            List<Long> materialIds, String conversationId) {
+        ObjectNode body = mapper.createObjectNode();
+        body.put("user_id", userId);
+        body.put("question", question);
+        body.put("goal", AgentSessionContract.GOAL_ASK);
+        body.put("hint_mode", true);
+        if (materialIds != null && !materialIds.isEmpty()) {
+            var array = body.putArray("material_ids");
+            for (Long id : materialIds) {
+                array.add(id);
+            }
+        }
+        if (conversationId != null && !conversationId.isBlank()) {
+            body.put("conversation_id", conversationId);
+        }
+        return send(HttpMethod.POST, PATH_SESSIONS, body, userId, Operation.CREATE);
+    }
+
     /** 轮询/读取（幂等）：归属由 B 按 {@code user_id} 过滤，跨用户 → 404。 */
     public AgentSessionView get(long userId, String sessionId) {
         return send(HttpMethod.GET, sessionPath(sessionId), null, userId, Operation.GET);

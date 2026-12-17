@@ -108,22 +108,18 @@
   </section>
 
   <div class="composer-wrap">
-    <div class="context-bar">
-      <label class="ctx-pill ctx-select" for="materialSelect"><b>材料</b><select id="materialSelect" disabled><option value="">加载中…</option></select></label>
-      <button type="button" class="ctx-pill ctx-add" id="pickBtn" aria-haspopup="dialog" aria-controls="pickerModal"><b>选择笔记</b><span id="pickCount">0/5</span></button>
-      <span class="ctx-pill">只读 · 不写回待办</span>
-      <span class="ctx-pill">支持 3 种目标 + 多选提问</span>
-      <span class="ctx-pill" id="materialHint">材料加载中…</span>
-    </div>
-    <div class="picked-wrap" id="pickedWrap" hidden>
-      <div class="picked-chips" id="pickedChips"></div>
-      <span class="picked-note" id="pickedNote"></span>
-    </div>
+    <span id="materialHint" hidden></span>
     <div class="composer">
-      <textarea id="input" disabled placeholder="当前支持上方 3 种目标，暂不支持自由输入"></textarea>
+      <div class="picked-wrap" id="pickedWrap" hidden>
+        <div class="picked-chips" id="pickedChips"></div>
+        <span class="picked-note" id="pickedNote"></span>
+      </div>
+      <textarea id="input" placeholder="问我吧！例如：上次复盘会的结论是什么？"></textarea>
       <div class="composer-foot">
-        <span class="composer-note" id="composerNote">自由输入暂未开放：Agent 只有 3 个预设目标，输入框暂不可用。</span>
-        <button class="send" id="send" aria-label="发送（暂不可用）" disabled><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.9"><path d="M4 12l16-8-6 16-3-6z"/></svg></button>
+        <label class="composer-tool" for="materialSelect"><b>材料</b><select id="materialSelect" disabled><option value="">加载中…</option></select></label>
+        <button type="button" class="composer-tool" id="pickBtn" aria-haspopup="dialog" aria-controls="pickerModal">＋ 选材料 <span id="pickCount">0/5</span></button>
+        <span class="composer-note" id="composerNote">不选材料也能问，AI 会自动检索</span>
+        <button class="send" id="send" aria-label="发送（先输入问题）" disabled><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.9"><path d="M4 12l16-8-6 16-3-6z"/></svg></button>
       </div>
     </div>
     <div class="foot-note">AI 生成，请核对来源；不会自动写入待办 · 候选请到材料详情页确认</div>

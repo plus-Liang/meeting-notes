@@ -112,6 +112,21 @@ final class AgentInternalParams {
         return count;
     }
 
+    /** D-382 recent materials：offset 缺省 0；只接受 0..1000000，其余 → 400。 */
+    static int parseRecentOffset(String raw) {
+        if (raw == null || raw.isEmpty()) {
+            return 0;
+        }
+        if (!raw.matches("\\d{1,7}")) {
+            throw new ApiException(400, CODE_INVALID_PARAM, "offset 必须是 0..1000000 的整数");
+        }
+        int offset = Integer.parseInt(raw);
+        if (offset < 0 || offset > 1_000_000) {
+            throw new ApiException(400, CODE_INVALID_PARAM, "offset 必须是 0..1000000 的整数");
+        }
+        return offset;
+    }
+
     /** P3b recent：q 去空白；空 → 不过滤；超过 100 字符 → 400（与公开弹窗同口径）。 */
     static String parseRecentQ(String raw) {
         if (raw == null || raw.isBlank()) {
