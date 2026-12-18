@@ -53,9 +53,10 @@ class AgentInternalPayloadTest extends AgentFilterTestSupport {
     @Test
     void resultResponseFieldsWithoutTranscript() throws Exception {
         var sceneOutput = mapper.readTree("{\"outline\":[\"一\"]}");
-        when(controller.result(TASK_ID, USER_ID)).thenReturn(new AgentInternalController.TaskResultView(
+        // D-402：过滤器分发时多带一个 snippets 参数（缺省 0 = 不返回片段）
+        when(controller.result(TASK_ID, USER_ID, 0)).thenReturn(new AgentInternalController.TaskResultView(
                 9, "meeting", "摘要", List.of(new KeypointView("要点", "说明")),
-                sceneOutput, time()));
+                sceneOutput, time(), List.of()));
         mvc.perform(authedGet("/api/v1/internal/agent/tasks/9/result"))
                 .andExpect(status().isOk())
                 .andExpect(jsonPath("$.task_id").value(9))

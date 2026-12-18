@@ -185,7 +185,9 @@ public class AgentAuthFilter extends OncePerRequestFilter {
         }
         matcher = RESULT.matcher(uri);
         if (matcher.matches()) {
-            writeJson(response, 200, controller.result(AgentInternalParams.parseId(matcher.group(1), "任务 id"), userId));
+            writeJson(response, 200, controller.result(
+                    AgentInternalParams.parseId(matcher.group(1), "任务 id"), userId,
+                    AgentInternalParams.parseResultSnippets(request.getParameter("snippets"))));
             return;
         }
         matcher = SEGMENTS.matcher(uri);

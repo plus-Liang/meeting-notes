@@ -81,7 +81,12 @@ public class AgentInternalController {
             String summary,
             List<KeypointView> keypoints,
             JsonNode sceneOutput,
-            OffsetDateTime createdAt) {
+            OffsetDateTime createdAt,
+            /**
+             * D-402：原文片段（默认空数组）。B 侧问答一直只拿到 summary/keypoints，
+             * 遇到摘要没覆盖的细节只能答"材料没提"；这里按 {@code snippets} 参数返回前 N 段。
+             */
+            List<SnippetView> snippets) {
     }
 
     /**
@@ -198,17 +203,36 @@ public class AgentInternalController {
     }
 
     public TaskResultView result(long taskId, long userId) {
+        return result(taskId, userId, 0);
+    }
+
+    /**
+     * 结构化结果 + 可选原文片段（D-402）。
+     *
+     * <p>{@code snippetLimit ≤ 0} = 不返回片段（默认，保持旧响应体积）；B 侧问答按需请求
+     * 「单材料 8 段 / 多材料每份 4 段」。片段由 {@code segments} 或 {@code transcript} 派生
+     * （与材料列表同一口径），只读、不写库。
+     */
+    public TaskResultView result(long taskId, long userId, int snippetLimit) {
         List<TaskResultView> rows = jdbc.query("""
                 SELECT t.id AS task_id, t.scene, r.summary, r.keypoints, r.scene_output,
-                       t.created_at
+                       r.segments, r.transcript, t.created_at
                 FROM task t
                 LEFT JOIN task_result r ON r.task_id = t.id
                 WHERE t.id = ? AND t.user_id = ? AND t.deleted_at IS NULL
                 """,
-                (rs, i) -> new TaskResultView(rs.getLong("task_id"), rs.getString("scene"),
-                        rs.getString("summary"), keypoints(rs.getString("keypoints")),
-                        jsonOrNull(rs.getString("scene_output")),
-                        rs.getObject("created_at", OffsetDateTime.class)),
+                (rs, i) -> {
+                    List<SnippetView> all = snippetLimit > 0
+                            ? snippets(rs.getString("segments"), rs.getString("transcript"))
+                            : List.of();
+                    List<SnippetView> picked = all.size() > snippetLimit && snippetLimit > 0
+                            ? all.subList(0, snippetLimit) : all;
+                    return new TaskResultView(rs.getLong("task_id"), rs.getString("scene"),
+                            rs.getString("summary"), keypoints(rs.getString("keypoints")),
+                            jsonOrNull(rs.getString("scene_output")),
+                            rs.getObject("created_at", OffsetDateTime.class),
+                            List.copyOf(picked));
+                },
                 taskId, userId);
         if (rows.isEmpty()) {
             throw taskNotFound(taskId);

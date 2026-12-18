@@ -67,6 +67,24 @@ final class AgentInternalParams {
         return limit;
     }
 
+    /**
+     * D-402 result：snippets 缺省 0（不返回片段，保持旧响应体积）；只接受 0..20，其余 → 400。
+     * B 侧问答按需请求（单材料 8 / 多材料每份 4，由 B 自己再裁一次）。
+     */
+    static int parseResultSnippets(String raw) {
+        if (raw == null || raw.isEmpty()) {
+            return 0;
+        }
+        if (!raw.matches("\\d{1,2}")) {
+            throw new ApiException(400, CODE_INVALID_PARAM, "snippets 必须是 0..20 的整数");
+        }
+        int limit = Integer.parseInt(raw);
+        if (limit < 0 || limit > 20) {
+            throw new ApiException(400, CODE_INVALID_PARAM, "snippets 必须是 0..20 的整数");
+        }
+        return limit;
+    }
+
     /** D-370 segments：from 缺省 1；只接受 1..100000，其余 → 400。 */
     static int parseSliceFrom(String raw) {
         if (raw == null || raw.isEmpty()) {

@@ -52,4 +52,23 @@ class AgentInternalParamsSliceTest {
                     .hasMessageContaining("1..20");
         }
     }
+
+    @Test
+    void resultSnippetsDefaultsToZeroAndAcceptsBounds() {
+        assertThat(AgentInternalParams.parseResultSnippets(null)).isEqualTo(0);
+        assertThat(AgentInternalParams.parseResultSnippets("")).isEqualTo(0);
+        assertThat(AgentInternalParams.parseResultSnippets("0")).isEqualTo(0);
+        assertThat(AgentInternalParams.parseResultSnippets("8")).isEqualTo(8);
+        assertThat(AgentInternalParams.parseResultSnippets("20")).isEqualTo(20);
+    }
+
+    @Test
+    void resultSnippetsRejectsOutOfRangeOrGarbage() {
+        for (String bad : new String[]{"-1", "21", "abc", "1.5", "999"}) {
+            assertThatThrownBy(() -> AgentInternalParams.parseResultSnippets(bad))
+                    .as("snippets=%s", bad)
+                    .isInstanceOf(ApiException.class)
+                    .hasMessageContaining("0..20");
+        }
+    }
 }

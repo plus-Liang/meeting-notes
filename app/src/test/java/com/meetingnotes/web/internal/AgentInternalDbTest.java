@@ -164,6 +164,25 @@ class AgentInternalDbTest {
         }
     }
 
+    /* ---------------- D-402：result 可选返回原文片段 ---------------- */
+
+    @Test
+    void resultReturnsRequestedSnippetsAndDefaultsToNone() {
+        // 默认（不传 snippets）保持旧响应体积：片段为空
+        assertTrue(controller.result(refTask, USER_A).snippets().isEmpty());
+
+        AgentInternalController.TaskResultView limited = controller.result(refTask, USER_A, 2);
+        assertFalse(limited.snippets().isEmpty(), "请求 2 段应至少返回 1 段（夹具转写可切句）");
+        assertTrue(limited.snippets().size() <= 2, "不得超过请求条数");
+    }
+
+    @Test
+    void snippetPayloadStillNeverContainsWholeTranscriptField() throws Exception {
+        String body = snakyMapper().writeValueAsString(controller.result(refTask, USER_A, 8));
+        assertFalse(body.contains("transcript"), "响应不得出现 transcript 字段：" + body);
+        assertFalse(body.contains("raw_text"), "响应不得出现 raw_text：" + body);
+    }
+
     /* ---------------- 夹具 ---------------- */
 
     private long insertTask(long userId, String hash, String status, String scene, boolean withResult) {
