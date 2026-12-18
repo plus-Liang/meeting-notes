@@ -24,7 +24,7 @@ import java.util.Iterator;
  * {@code POST /api/v1/knowledge/ask}，响应按 {@link AgentKnowledgeView} 白名单重建。
  *
  * <p>与 Agent 会话的差异（也是不塞进 {@link AgentSessionController} 的原因）：
- * 同步一次问答、不建会话、不写回、不调 candidates/todos、不占会话并发闸；
+ * 同步一次问答、不建会话、不写回、不占会话并发闸；
  * 返回 {@code {answer, sources[], stats}}，固定 {@code Cache-Control: no-store}。
  */
 @RestController

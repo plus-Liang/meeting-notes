@@ -360,7 +360,7 @@
     <section class="hero">
       <div>
         <h1 class="hello">下午好，李航。<br>今天有 <em>3 条材料</em> 可以整理。</h1>
-        <p class="hello-sub">录音、课程和访谈都在这里收口。需要行动项时，叫 Agent 一起看；候选会先等你确认，再进待办。</p>
+<p class="hello-sub">录音、课程和访谈都在这里收口。需要回顾时，叫 Agent 一起看。</p>
       </div>
     </section>
 
@@ -380,7 +380,7 @@
       <a class="quick-card agent" href="agent-preview.html">
         <svg class="agent-wave" viewBox="0 0 200 200" aria-hidden="true"><path d="M20 120c30-60 60 60 90 0s60 60 80 0"/><path d="M20 140c30-60 60 60 90 0s60 60 80 0"/><path d="M20 100c30-60 60 60 90 0s60 60 80 0"/></svg>
         <div class="quick-head"><div class="q-icon"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7"><path d="M12 3l1.7 5.3L19 10l-5.3 1.7L12 17l-1.7-5.3L5 10l5.3-1.7z"/><path d="M19 16l.9 2.1L22 19l-2.1.9L19 22l-.9-2.1L16 19l2.1-.9z"/></svg></div><span class="beta">BETA</span></div>
-        <div><div class="q-title">Agent 整理</div><p class="q-desc">从材料里找行动项，跨材料带入上次没做完的事。</p></div>
+<div><div class="q-title">Agent 整理</div><p class="q-desc">从材料里找关联结论，跨材料串联上次的内容。</p></div>
       </a>
     </section>
 
@@ -395,7 +395,7 @@
             <div>
               <div class="note-top"><span class="note-title">Q4 增长复盘会</span><span class="tag meeting">会议</span></div>
               <div class="note-sum">三条增长线里，老客复购最稳；新客首单成本偏高，决定先砍两个投放渠道，下周复盘。</div>
-              <div class="note-meta"><span class="status"><i class="dot"></i>已整理</span><span>今天 14:20</span><span>42 分钟</span><span>3 条待办</span></div>
+<div class="note-meta"><span class="status"><i class="dot"></i>已整理</span><span>今天 14:20</span><span>42 分钟</span><span>3 条要点</span></div>
             </div>
             <div class="note-side"><span class="note-time">已同步</span></div>
           </article>
@@ -477,7 +477,7 @@
   }));
   document.querySelectorAll('.check').forEach(el=>el.addEventListener('click',()=>{
     el.classList.toggle('on');
-    showToast(el.classList.contains('on') ? '已选中候选，确认后才会写入待办' : '已取消选中');
+        showToast(el.classList.contains('on') ? '已选中' : '已取消选中');
   }));</script>
 </body>
 </html>

@@ -6,13 +6,13 @@ import java.util.ArrayList;
 import java.util.List;
 
 /**
- * 音频要点（T4.17 / D-109）：与 summary/keywords/todos 同一次 LLM 调用产出的编号要点
+ * 音频要点（T4.17 / D-109）：与 summary/keywords 同一次 LLM 调用产出的编号要点
  * （{@code "keypoints": [{"title": "...", "detail": "..."}]}）。
  *
  * <p>口径（提示词约束，代码层只做预算兜底）：条数自适应——短内容 3~4 条、长内容最多 6 条（P6 摘要卡）；
  * title ≤16 字；detail 60~120 字；必须来自 transcript、严禁编造；内容短不要硬凑。
  * **容错不整条降级**（D-109）：keypoints 缺失或形状不合法 → 置 null，
- * 不影响 summary/keywords/todos 落库。
+ * 不影响 summary/keywords 落库。
  */
 final class Keypoints {
 

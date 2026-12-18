@@ -22,7 +22,7 @@ public class OpenApiConfig {
         return new OpenAPI()
                 .info(new Info()
                         .title("MeetingNotes API")
-                        .description("自托管「录音/网课 → 结构化纪要 + 待办」；/api/v1/** 需 Authorization: Bearer <API_TOKEN>")
+                .description("自托管「录音/网课 → 结构化纪要 + 要点」；/api/v1/** 需 Authorization: Bearer <API_TOKEN>")
                         .version("v1"))
                 .components(new Components().addSecuritySchemes(SCHEME_NAME,
                         new SecurityScheme().type(SecurityScheme.Type.HTTP).scheme("bearer")))

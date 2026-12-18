@@ -40,21 +40,6 @@ final class AgentInternalParams {
         }
     }
 
-    /** limit 缺省 5；只接受 1..5 的整数，其余（0/6/负数/非数字/超长）→ 400。 */
-    static int parseSiblingsLimit(String raw) {
-        if (raw == null || raw.isEmpty()) {
-            return AgentInternalController.DEFAULT_SIBLINGS_LIMIT;
-        }
-        if (!raw.matches("\\d{1,9}")) {
-            throw new ApiException(400, CODE_INVALID_PARAM, "limit 必须是 1..5 的整数");
-        }
-        int limit = Integer.parseInt(raw);
-        if (limit < 1 || limit > AgentInternalController.DEFAULT_SIBLINGS_LIMIT) {
-            throw new ApiException(400, CODE_INVALID_PARAM, "limit 必须是 1..5 的整数");
-        }
-        return limit;
-    }
-
     /** materials：scene 缺省/空白 = 全部；否则只认 4 个场景（大小写不敏感），非法 → 400。 */
     static String parseMaterialsScene(String raw) {
         if (raw == null || raw.isBlank()) {

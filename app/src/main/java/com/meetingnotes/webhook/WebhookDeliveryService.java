@@ -213,13 +213,13 @@ public class WebhookDeliveryService {
         }
     }
 
-    /** buildPayload 的产物：九键契约载荷 + 请求关联 id（X-Request-Id 头用，不进载荷——契约九键不变）。 */
+    /** buildPayload 的产物：八键契约载荷 + 请求关联 id（X-Request-Id 头用，不进载荷）。 */
     record Built(Map<String, Object> payload, String requestId) {}
 
-    /** 契约载荷（接入指南 §4.2 九键）：查行后委托 {@link #payloadFromRow}（纯函数，可单测）；request_id 从行取但不进载荷。 */
+    /** 契约载荷（接入指南 §4.2 八键）：查行后委托 {@link #payloadFromRow}（纯函数，可单测）；request_id 从行取但不进载荷。 */
     Built buildPayload(String deliveryId, String event, long taskId) {
         Map<String, Object> result = jdbc.query("""
-                SELECT t.status, r.ai_tier, r.summary, r.todos, t.request_id
+                SELECT t.status, r.ai_tier, r.summary, t.request_id
                 FROM task t LEFT JOIN task_result r ON r.task_id = t.id WHERE t.id = ?
                 """, rs -> {
             if (!rs.next()) {
@@ -229,8 +229,7 @@ public class WebhookDeliveryService {
             row.put("status", rs.getString("status"));
             row.put("ai_tier", rs.getString("ai_tier"));
             row.put("summary", rs.getString("summary"));
-            row.put("todos", rs.getString("todos"));
-            row.put("request_id", rs.getString("request_id")); // T4.86：不进九键载荷，走 X-Request-Id 头
+            row.put("request_id", rs.getString("request_id")); // T4.86：不进八键载荷，走 X-Request-Id 头
             return row;
         }, taskId);
         if (result == null) {
@@ -240,7 +239,7 @@ public class WebhookDeliveryService {
                 (String) result.get("request_id"));
     }
 
-    /** 由 task/task_result 行组装九键载荷（键名逐字对齐接入指南 §4.2，Map 字面键即 snake_case）。 */
+    /** 由 task/task_result 行组装载荷（键名逐字对齐接入指南 §4.2，Map 字面键即 snake_case）。 */
     Map<String, Object> payloadFromRow(String deliveryId, String event, long taskId, Map<String, Object> row) {
         Map<String, Object> payload = new LinkedHashMap<>();
         payload.put("event", event);
@@ -251,21 +250,7 @@ public class WebhookDeliveryService {
         payload.put("occurred_at", Instant.now().toString());
         payload.put("result_url", baseUrl + "/api/v1/tasks/" + taskId);
         payload.put("summary", row.get("summary"));
-        payload.put("todos_count", todosCount((String) row.get("todos")));
         return payload;
-    }
-
-    /** todos JSONB 数组长度（null/坏数据 → 0，D-072：null=没生成 也按 0 报）。 */
-    private int todosCount(String todosRaw) {
-        if (todosRaw == null || todosRaw.isBlank()) {
-            return 0;
-        }
-        try {
-            var node = mapper.readTree(todosRaw);
-            return node.isArray() ? node.size() : 0;
-        } catch (Exception e) {
-            return 0;
-        }
     }
 
     /** T4.96：任务在回收站？行不存在 = false（走原口径）。 */

@@ -37,7 +37,7 @@ import static org.mockito.Mockito.when;
 /**
  * D-048：ASR 返回空文本（纯音乐/静音/无人声）是业务结果，不是故障，必须正常落 task_result。
  * F-1/T3.2（D-069）：DONE 必须最后置 —— transcript 落库 → 结构化 → DONE，
- * 外部读到 DONE 时 summary/todos 必已落库；AI 失败不阻塞 DONE。
+ * 外部读到 DONE 时 summary 必已落库；AI 失败不阻塞 DONE。
  * T3.3（F-7）：结构化是**一次**调用（摘要+关键词+待办合并），worker 只调一次、只调一个服务。
  */
 @ExtendWith(MockitoExtension.class)

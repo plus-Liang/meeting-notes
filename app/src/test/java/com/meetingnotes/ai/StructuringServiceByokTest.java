@@ -48,8 +48,7 @@ import static org.mockito.Mockito.when;
 class StructuringServiceByokTest {
 
     private static final String TRANSCRIPT = "由张三负责整理材料，下周三截止。";
-    private static final String VALID_JSON = "{\"summary\":\"会议讨论了材料整理\",\"keywords\":[\"材料整理\"],"
-            + "\"todos\":[{\"action\":\"整理材料\",\"owner\":\"张三\",\"deadline\":\"下周三\"}]}";
+    private static final String VALID_JSON = "{\"summary\":\"会议讨论了材料整理\",\"keywords\":[\"材料整理\"]}";
 
     @Mock
     private ChatModel cloudModel;
@@ -70,8 +69,6 @@ class StructuringServiceByokTest {
     @Mock
     private UserKeyModelProvider byok;
 
-    private final TodoService todoService = new TodoService();
-
     @AfterEach
     void tearDown() {
         UsageMeter.clear();
@@ -79,7 +76,7 @@ class StructuringServiceByokTest {
 
     private StructuringService service() {
         AiStructuringRouter router = new AiStructuringRouter(true, false, false, "", probe);
-        return new StructuringService(cloudProvider, localProvider, router, todoService, termSource, jdbc,
+        return new StructuringService(cloudProvider, localProvider, router, termSource, jdbc,
                 true, 8000, byok);
     }
 
@@ -121,7 +118,7 @@ class StructuringServiceByokTest {
         assertTrue(usage.userFunded(), "用用户 Key → funded_by=user");
         assertEquals("deepseek-v4-pro", usage.llmModel());
         verify(jdbc).update(contains("UPDATE task_result"), eq("会议讨论了材料整理"),
-                anyString(), anyString(), isNull(), eq("CLOUD"), eq("meeting"), eq(90L));
+                anyString(), isNull(), eq("CLOUD"), eq("meeting"), eq(90L));
     }
 
     /** 没有 active Key：完全走平台路径，计量记 platform（与 C3b 之前一致）。 */
@@ -175,7 +172,7 @@ class StructuringServiceByokTest {
 
         UsageSnapshot usage = runAndFinish(94L);
 
-        verify(jdbc).update(contains("UPDATE task_result"), anyString(), anyString(), anyString(),
+        verify(jdbc).update(contains("UPDATE task_result"), anyString(), anyString(),
                 isNull(), eq("EXTRACTIVE"), eq("meeting"), eq(94L));
         assertTrue(usage.userFunded(), "tokens 已由用户 Key 消耗 → 仍记 user");
         verifyNoInteractions(cloudModel, localModel);
@@ -186,7 +183,7 @@ class StructuringServiceByokTest {
     void longTranscriptSegmentationAlsoUsesUserKey() {
         stubTaskModels(95L, "deepseek/deepseek-flash");
         AiStructuringRouter router = new AiStructuringRouter(true, false, false, "", probe);
-        StructuringService segmented = new StructuringService(cloudProvider, localProvider, router, todoService,
+        StructuringService segmented = new StructuringService(cloudProvider, localProvider, router,
                 termSource, jdbc, true, 200, byok);
         when(byok.openForTask(95L)).thenAnswer(inv -> new UserKeyModelProvider.Scope(userModel));
         when(userModel.call(any(Prompt.class))).thenReturn(response(VALID_JSON, "stop"));

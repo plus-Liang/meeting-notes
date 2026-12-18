@@ -68,18 +68,6 @@
   .empty h1{font-family:var(--serif);font-size:clamp(28px,3vw,40px);font-weight:700;letter-spacing:.2px;margin:0 0 10px}
   .empty h1 em{font-style:normal;color:var(--primary)}
   .empty p{font-size:13px;line-height:1.8;color:var(--muted);max-width:560px;margin:0}
-  .suggest{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:9px;margin-top:22px;max-width:860px;width:100%}
-  .suggest button{display:flex;align-items:flex-start;gap:10px;text-align:left;background:var(--surface);border:1px solid var(--line);border-radius:13px;padding:12px 13px;cursor:pointer;color:var(--ink-2);font-size:12px;line-height:1.45;box-shadow:var(--shadow-soft);transition:transform .16s,border-color .16s}
-  .suggest button:hover{transform:translateY(-1px);border-color:#d3c8b6}
-  .suggest button[disabled]{opacity:.55;cursor:not-allowed;transform:none}
-  .suggest button[disabled]:hover{transform:none;border-color:var(--line)}
-  .suggest .s-icon{width:28px;height:28px;flex:0 0 28px;border-radius:8px;background:var(--primary-soft);color:var(--primary);display:grid;place-items:center}
-  .suggest .s-icon.amber{background:var(--amber-soft);color:var(--amber)}
-  .suggest .s-icon.grey{background:#eee9df;color:#756c5d}
-  .suggest svg{width:14px;height:14px}
-  .goal-text{display:flex;flex-direction:column;gap:3px;min-width:0}
-  .goal-text b{font-size:12.5px;color:var(--ink)}
-  .goal-text span{font-size:11px;line-height:1.5;color:var(--muted)}
 
   .chat{display:none;flex-direction:column;gap:18px;max-width:820px;width:100%;margin:0 auto;padding:18px 0 26px}
   .chat.on{display:flex}
@@ -146,7 +134,7 @@
 
   /* P6-C2：真实数据屏（加载 / 失败 / 结果），配色沿用本页暖色系 */
   [hidden]{display:none!important}
-  .goal-note{margin-top:20px;min-height:18px;font-size:11.5px;color:var(--muted);display:flex;align-items:center;justify-content:center;gap:8px;flex-wrap:wrap}
+  .material-note{margin-top:20px;min-height:18px;font-size:11.5px;color:var(--muted);display:flex;align-items:center;justify-content:center;gap:8px;flex-wrap:wrap}
   .link-btn{border:0;background:transparent;color:var(--primary);font-size:11.5px;font-weight:600;cursor:pointer;padding:2px 4px;text-decoration:underline;text-underline-offset:2px}
   .empty-tip{margin-top:14px;max-width:760px;width:100%;font-size:11.5px;line-height:1.7;color:var(--muted);background:var(--surface-2);border:1px dashed var(--line);border-radius:10px;padding:10px 12px;text-align:left}
   .empty-tip a{color:var(--primary);font-weight:600}
@@ -187,7 +175,7 @@
   .fail-msg{font-size:12.5px;color:#8f3a22;line-height:1.7}
   .fail-code{font-family:var(--mono);font-size:9.5px;color:var(--muted);margin-top:4px}
 
-  /* P0 多选笔记 → 自由提问（只新增，单材料 + 3 goal 的样式与行为不变） */
+  /* P0 多选笔记 → 自由提问（单材料/多选/集合共用一套提问样式） */
   .ctx-add{border:1px solid var(--line);background:var(--surface);cursor:pointer;color:var(--ink-2);font-family:inherit;font-size:10px;padding:4px 9px}
   .ctx-add:hover{border-color:#d3c8b6}
   .ctx-add b{margin-right:2px}
@@ -305,7 +293,7 @@
   .history-check{width:16px;height:16px;flex:0 0 16px;margin-top:2px;border:1.5px solid #c9bfae;border-radius:5px;background:var(--surface);color:#fff;display:grid;place-items:center;font-size:10px;line-height:1}
   .history-card.sel .history-check{background:var(--primary);border-color:var(--primary)}
   .history-body{min-width:0;flex:1;display:flex;flex-direction:column;gap:3px}
-  .history-goal{font-size:9px;letter-spacing:.6px;color:var(--amber);text-transform:uppercase}
+  .history-kind{font-size:9px;letter-spacing:.6px;color:var(--amber);text-transform:uppercase}
   .history-summary{font-size:11px;line-height:1.5;color:var(--ink-2);display:-webkit-box;-webkit-line-clamp:3;-webkit-box-orient:vertical;overflow:hidden;word-break:break-word}
   .history-meta{font-size:9px;color:var(--muted);display:flex;gap:7px;flex-wrap:wrap}
   .history-meta .bad{color:#9b3b23}
@@ -324,70 +312,6 @@
   .merge-meta{font-size:10px;color:var(--muted);margin-top:4px;line-height:1.6;display:flex;gap:9px;flex-wrap:wrap}
   .merge-meta a{color:var(--primary);text-decoration:none}
   .merge-meta a:hover{text-decoration:underline;text-underline-offset:2px}
-
-  /* P2b：保存为汇总卡 + 汇总卡列表/详情（暖米风格；只增，不改历史回答/合并样式） */
-  .save-bar{display:flex;align-items:center;gap:8px;flex-wrap:wrap;margin-top:9px}
-  .save-hint{font-size:10px;color:var(--muted);line-height:1.5}
-  .cards-section{flex:0 0 auto;border-top:1px solid var(--line-soft);margin-top:9px;padding-top:9px;display:flex;flex-direction:column;min-height:0;max-height:210px}
-  .cards-head{display:flex;align-items:center;gap:8px;flex:0 0 auto}
-  .cards-title{font-family:var(--serif);font-size:13px;font-weight:700;letter-spacing:.2px;display:flex;align-items:baseline;gap:6px}
-  .cards-count{font-family:var(--mono);font-size:10px;font-weight:400;color:var(--muted)}
-  .cards-list{overflow:auto;display:flex;flex-direction:column;gap:6px;padding:6px 2px 2px 0;-webkit-overflow-scrolling:touch}
-  .cards-empty{font-size:10.5px;line-height:1.7;color:var(--muted);padding:8px 6px;text-align:center}
-  .card-item{display:flex;flex-direction:column;gap:3px;text-align:left;background:var(--surface);border:1px solid var(--line-soft);border-radius:11px;padding:8px 9px;cursor:pointer;width:100%;font-family:inherit;transition:border-color .16s}
-  .card-item:hover{border-color:#d3c8b6}
-  .card-item:focus-visible{outline:2px solid var(--primary);outline-offset:2px}
-  .card-item-title{font-size:11.5px;font-weight:600;color:var(--ink);overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
-  .card-item-summary{font-size:10px;line-height:1.5;color:var(--muted);display:-webkit-box;-webkit-line-clamp:2;-webkit-box-orient:vertical;overflow:hidden;word-break:break-word}
-  .card-item-meta{font-size:9px;color:#9a9080;display:flex;gap:7px;flex-wrap:wrap}
-  .card-dialog{max-height:min(720px,88vh)}
-  .card-detail{flex:1;min-height:160px;overflow:auto;padding:14px 18px;-webkit-overflow-scrolling:touch}
-  .card-detail-title{font-family:var(--serif);font-size:17px;font-weight:700;line-height:1.45;word-break:break-word}
-  .card-detail-meta{font-size:10px;color:var(--muted);margin-top:4px;display:flex;gap:8px;flex-wrap:wrap}
-  .card-foot{flex-wrap:wrap}
-  .card-foot .btn{height:32px;font-size:11px}
-  .card-foot-msg{font-size:10.5px;color:#9b3b23;flex:1 1 100%;order:3;min-height:0}
-  .card-foot-msg:empty{display:none}
-
-  /* P6-WRITEBACK：汇总卡 → 指定任务待办（只追加；以下样式只增，不改卡片/历史/合并） */
-  .wb-bar{display:flex;align-items:center;gap:8px;flex-wrap:wrap;margin-top:14px;padding-top:12px;border-top:1px dashed var(--line-soft)}
-  .wb-bar .btn{height:32px;font-size:11px}
-  .wb-hint{font-size:10px;color:var(--muted);line-height:1.55;flex:1 1 180px;min-width:0}
-  .wb-dialog{max-height:min(780px,92vh)}
-  .wb-dialog .modal-title{white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
-  .wb-dialog .modal-sub{min-width:0;max-width:46%;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
-  .wb-panel{display:flex;flex-direction:column;gap:6px;padding:10px 18px 0;min-height:0}
-  .wb-label{font-size:10px;letter-spacing:1.2px;color:var(--muted)}
-  .wb-list{max-height:148px;overflow:auto;display:flex;flex-direction:column;gap:5px;padding:2px 2px 2px 0;-webkit-overflow-scrolling:touch}
-  .wb-items{max-height:280px}
-  .wb-empty{padding:14px 8px;text-align:center;font-size:11px;color:var(--muted);line-height:1.7}
-  .wb-task{display:flex;align-items:flex-start;gap:8px;width:100%;min-width:0;text-align:left;font-family:inherit;font-size:11.5px;color:var(--ink);background:var(--surface);border:1px solid var(--line-soft);border-radius:10px;padding:7px 9px;cursor:pointer}
-  .wb-task:hover{border-color:#d3c8b6}
-  .wb-task.on{background:var(--primary-soft);border-color:#e2c7b8}
-  .wb-task:focus-visible{outline:2px solid var(--primary);outline-offset:2px}
-  .wb-radio{width:15px;height:15px;flex:0 0 15px;border:1.5px solid #c9bfae;border-radius:50%;margin-top:1px;display:grid;place-items:center;background:var(--surface)}
-  .wb-task.on .wb-radio{border-color:var(--primary)}
-  .wb-task.on .wb-radio:after{content:"";width:7px;height:7px;border-radius:50%;background:var(--primary)}
-  .wb-task-title{flex:1;min-width:0;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
-  .wb-task-meta{font-size:9.5px;color:var(--muted);flex:0 0 auto;margin-top:1px}
-  .wb-item{display:flex;align-items:flex-start;gap:9px;width:100%;min-width:0;text-align:left;background:var(--surface);border:1px solid var(--line-soft);border-radius:10px;padding:8px 9px;cursor:pointer;font-family:inherit}
-  .wb-item:hover{border-color:#d3c8b6}
-  .wb-item.on{background:var(--primary-soft);border-color:#e2c7b8}
-  .wb-item:focus-visible{outline:2px solid var(--primary);outline-offset:2px}
-  .wb-check{width:16px;height:16px;flex:0 0 16px;border:1.5px solid #c9bfae;border-radius:5px;margin-top:2px;display:grid;place-items:center;background:var(--surface);color:#fff;font-size:10px;line-height:1}
-  .wb-item.on .wb-check{background:var(--primary);border-color:var(--primary)}
-  .wb-item-body{display:block;flex:1;min-width:0}
-  .wb-item-what{display:block;font-size:11.5px;line-height:1.5;color:var(--ink);word-break:break-word}
-  .wb-item-who{display:block;font-size:9.5px;color:var(--muted);margin-top:2px;word-break:break-word}
-  .wb-confirm{display:flex;flex-direction:column;gap:8px;padding:10px 18px;border-top:1px dashed var(--line-soft);background:var(--surface-2);flex:0 0 auto}
-  .wb-confirm[hidden]{display:none}
-  .wb-confirm-text{font-size:11.5px;line-height:1.7;color:var(--ink-2);word-break:break-word}
-  .wb-confirm-text b{color:var(--ink)}
-  .wb-confirm-actions{display:flex;gap:8px;flex-wrap:wrap}
-  .wb-error{font-size:11px;color:#9b3b23;padding:0 18px 10px;flex:0 0 auto;line-height:1.6;word-break:break-word}
-  .wb-error[hidden]{display:none}
-  .wb-ok{font-size:11px;color:#2f6b3a;padding:0 18px 10px;flex:0 0 auto;line-height:1.65;word-break:break-word}
-  .wb-ok[hidden]{display:none}
 
   /* P3b 知识库问答（只增；材料 Agent 的三目标/多选/历史/卡片行为不变） */
   .mode-tabs{display:inline-flex;align-items:center;gap:3px;padding:3px;border:1px solid var(--line-soft);border-radius:10px;background:rgba(255,253,248,.7);flex:0 0 auto}
@@ -454,23 +378,16 @@
     body.modal-open{overflow:hidden}
     .nav-toggle{display:grid}
     .agent-main{padding:16px 18px}
-    .suggest{grid-template-columns:repeat(2,minmax(0,1fr))}
     .agent-body{flex-direction:column;gap:10px}
     .history-pane{width:auto;flex:0 0 auto;max-height:320px;margin-bottom:0;padding:10px 11px 8px}
     .history-list{flex-direction:row;overflow-x:auto;overflow-y:hidden;padding-bottom:5px;min-height:0}
     .history-card{flex:0 0 232px}
     .history-hint{margin:4px 0 6px}
-    /* P2b：汇总卡在这条断点也横排，整块高度与两条列表一起收敛在 320px 内 */
-    .cards-section{max-height:none;margin-top:8px;padding-top:8px}
-    .cards-list{flex-direction:row;overflow-x:auto;overflow-y:hidden;padding-bottom:5px;min-height:0}
-    .card-item{flex:0 0 208px}
   }
   @media (max-width:640px){
     .agent-main{padding:14px 12px 14px}
     .empty{padding-bottom:6vh}
     .empty h1{font-size:27px}
-    .suggest{grid-template-columns:1fr;gap:7px;margin-top:18px}
-    .suggest button{padding:10px 11px}
     .topbar .crumb{font-size:11px}
     .btn{height:32px;padding:0 10px;font-size:11px}
     .chat{padding:10px 0 16px}
@@ -482,12 +399,4 @@
     .history-title{font-size:13px}
     .history-foot .btn{height:30px}
     .history-hint{display:none}
-    .card-item{flex-basis:184px}
-    .card-detail{padding:12px 14px}
-    .card-detail-title{font-size:15.5px}
-    /* P6-WRITEBACK：窄屏底部信息换行，避免「已选《长标题》· N 条」把按钮挤出屏幕 */
-    .wb-dialog .modal-foot{flex-wrap:wrap;row-gap:8px}
-    .wb-dialog .modal-count{order:2;flex:1 1 100%;min-width:0;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
-    .wb-dialog .modal-actions{order:1;margin-left:auto}
-    .wb-dialog .modal-sub{max-width:38%}
   }

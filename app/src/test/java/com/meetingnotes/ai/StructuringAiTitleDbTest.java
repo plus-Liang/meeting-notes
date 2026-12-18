@@ -29,7 +29,7 @@ class StructuringAiTitleDbTest {
         jdbc.execute("CREATE TABLE task_result (task_id BIGINT PRIMARY KEY, ai_title VARCHAR(30))");
         jdbc.update("INSERT INTO task_result (task_id) VALUES (1)");
         // 只测 ai_title 落库语义，不触发 LLM / 场景路由：依赖传 null 即可（构造器不 deref）
-        service = new StructuringService(null, null, null, new TodoService(), null, jdbc, true, 8000, null);
+        service = new StructuringService(null, null, null, null, jdbc, true, 8000, null);
     }
 
     @Test

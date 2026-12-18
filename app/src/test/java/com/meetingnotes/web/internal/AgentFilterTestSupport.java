@@ -40,7 +40,6 @@ abstract class AgentFilterTestSupport {
     AgentInternalController controller;
     AgentRecentMaterialsController recentMaterials;
     AgentLlmController llmController;
-    AgentTodoController todoController;
     ObjectMapper mapper;
     MockMvc mvc;
 
@@ -52,17 +51,16 @@ abstract class AgentFilterTestSupport {
         controller = Mockito.mock(AgentInternalController.class);
         recentMaterials = Mockito.mock(AgentRecentMaterialsController.class);
         llmController = Mockito.mock(AgentLlmController.class);
-        todoController = Mockito.mock(AgentTodoController.class);
         mapper = snakyMapper();
         mvc = MockMvcBuilders.standaloneSetup()
                 .addFilters(new AgentAuthFilter(properties, controller, recentMaterials,
-                        llmController, todoController, mapper))
+                        llmController, mapper))
                 .build();
     }
 
     @AfterEach
     void tearDownBase() {
-        Mockito.reset(controller, recentMaterials, llmController, todoController);
+        Mockito.reset(controller, recentMaterials, llmController);
     }
 
     static ObjectMapper snakyMapper() {
@@ -98,17 +96,6 @@ abstract class AgentFilterTestSupport {
                 .header("X-User-Id", String.valueOf(USER_ID))
                 .contentType(MediaType.APPLICATION_JSON)
                 .content(body);
-    }
-
-    static String candidatesBody(long userId, long taskId, String sessionId) {
-        return "{\"user_id\":" + userId + ",\"task_id\":" + taskId + ",\"session_id\":\"" + sessionId + "\","
-                + "\"items\":[{\"agent_item_id\":\"a1\",\"who\":\"张三\",\"what\":\"提交预算\","
-                + "\"when\":\"周五\",\"source_turn\":1,\"source_task_id\":null,\"confidence\":0.9}]}";
-    }
-
-    static String internalTodosBody(long userId, long taskId) {
-        return "{\"user_id\":" + userId + ",\"task_id\":" + taskId
-                + ",\"agent_item_ids\":[\"a1\"]}";
     }
 
     static String chatBody(long userId, long taskId) {

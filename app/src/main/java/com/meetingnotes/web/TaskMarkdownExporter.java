@@ -6,32 +6,29 @@ import java.util.Set;
 
 /**
  * 导出 Markdown 格式化（T3.7，独立方法便于以后加 PDF）：节顺序固定
- * {@code ## 摘要 / ## 关键词 / ## 要点 / ## 转写 / ## 待办}；T4.18 起按 {@code include} 选择集**只输出被选中的节**。
+ * {@code ## 摘要 / ## 关键词 / ## 要点 / ## 转写}；T4.18 起按 {@code include} 选择集**只输出被选中的节**。
  *
  * <p>口径（保持稳定）：
  * <ul>
  *   <li>摘要/关键词：null/空 → 写（无）；</li>
  *   <li>要点（T4.17/D-109）：keypoints 为 null 或空 → **整节省略**，不输出「（无）」占位；
  *       有值时每条格式 {@code 1. **标题**：说明}；</li>
- *   <li>转写（T4.18）：内容由调用方给定（有 AI 标点文本则已按句换行）；null/空 → 写（无）；</li>
- *   <li>待办：null/空 → 写（无）；带 done 勾选状态（`- [x]`/`- [ ]`），owner/deadline 只在非 null 时追加；
- *       T4.102 起默认选择集**包含待办**（观察期结束）。</li>
+ *   <li>转写（T4.18）：内容由调用方给定（有 AI 标点文本则已按句换行）；null/空 → 写（无）。</li>
  * </ul>
  */
 public final class TaskMarkdownExporter {
 
-    /** include 合法值（固定 5 个，封闭集合；与导出节一一对应）。 */
+    /** include 合法值（固定 4 个，封闭集合；与导出节一一对应）。 */
     public static final String SECTION_SUMMARY = "summary";
     public static final String SECTION_KEYWORDS = "keywords";
     public static final String SECTION_KEYPOINTS = "keypoints";
     public static final String SECTION_TRANSCRIPT = "transcript";
-    public static final String SECTION_TODOS = "todos";
 
     private TaskMarkdownExporter() {
     }
 
     public static String export(Set<String> include, String summary, List<String> keywords,
-                                List<KeypointView> keypoints, String transcript, List<TodoItemView> todos) {
+                                List<KeypointView> keypoints, String transcript) {
         List<String> sections = new ArrayList<>();
         if (include.contains(SECTION_SUMMARY)) {
             sections.add("## 摘要\n"
@@ -53,30 +50,6 @@ public final class TaskMarkdownExporter {
         if (include.contains(SECTION_TRANSCRIPT)) {
             sections.add("## 转写\n"
                     + (transcript == null || transcript.isBlank() ? "（无）" : transcript) + "\n");
-        }
-        if (include.contains(SECTION_TODOS)) {
-            StringBuilder td = new StringBuilder("## 待办\n");
-            if (todos == null || todos.isEmpty()) {
-                td.append("（无）");
-            } else {
-                for (TodoItemView todo : todos) {
-                    td.append("- [").append(todo.done() ? "x" : " ").append("] ").append(todo.action());
-                    if (todo.owner() != null || todo.deadline() != null) {
-                        td.append(" （");
-                        boolean first = true;
-                        if (todo.owner() != null) {
-                            td.append("owner: ").append(todo.owner());
-                            first = false;
-                        }
-                        if (todo.deadline() != null) {
-                            td.append(first ? "" : " / ").append("deadline: ").append(todo.deadline());
-                        }
-                        td.append("）");
-                    }
-                    td.append("\n");
-                }
-            }
-            sections.add(td.toString());
         }
         return String.join("\n", sections);
     }

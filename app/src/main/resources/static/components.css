@@ -33,7 +33,7 @@ button:focus-visible, a:focus-visible, [tabindex]:focus-visible, input:focus-vis
 }
 
 /* 文字动作：纯下划线，不留浏览器默认方框 */
-.linkish, .ground-link, .todo-del, .file-remove, .chip-x, .text-act {
+.linkish, .ground-link, .file-remove, .chip-x, .text-act {
   border: 0;
   background: transparent;
   padding: 0;
@@ -47,7 +47,7 @@ button:focus-visible, a:focus-visible, [tabindex]:focus-visible, input:focus-vis
 }
 .linkish { display: inline-flex; align-items: center; height: 42px; font: 500 var(--fs-sm)/1 var(--sans); color: var(--ink); }
 .linkish:hover { color: var(--seal); }
-.ground-link:hover, .todo-del:hover, .file-remove:hover { color: var(--seal); }
+.ground-link:hover, .file-remove:hover { color: var(--seal); }
 .chip-x { padding: 0 0 0 4px; text-decoration: none; }
 .chip-x:hover { color: var(--seal); text-decoration: none; }
 

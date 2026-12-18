@@ -42,9 +42,8 @@ class SceneOutputSchemaTest {
     private static final String GENERIC_SCHEMA = """
             {"type":"object","properties":{
               "summary":{"type":"string"},
-              "keypoints":{"type":"array","items":{"type":"string"}},
-              "todos":{"type":"array","items":{"type":"string"}}},
-             "required":["summary","keypoints","todos"]}
+              "keypoints":{"type":"array","items":{"type":"string"}}},
+              "required":["summary","keypoints"]}
             """;
 
     private static SceneOutputSchema schema(String scene, String json) throws Exception {
@@ -112,15 +111,15 @@ class SceneOutputSchemaTest {
     }
 
     @Test
-    void genericSchemaUsesSummaryKeypointsTodos() throws Exception {
+    void genericSchemaUsesSummaryAndKeypoints() throws Exception {
         SceneOutputSchema schema = schema("generic", GENERIC_SCHEMA);
-        assertFalse(schema.asksModelForOutput(), "generic 由既有四字段派生，不额外要求模型输出");
+        assertFalse(schema.asksModelForOutput(), "generic 由既有字段派生，不额外要求模型输出");
 
         JsonNode source = MAPPER.readTree("""
-                {"summary":"摘要","keypoints":["要点"],"todos":["待办"],"extra":"丢弃"}
+                {"summary":"摘要","keypoints":["要点"],"extra":"丢弃"}
                 """);
         JsonNode filtered = schema.filter(source);
-        assertEquals(List.of("summary", "keypoints", "todos"), fieldNames(filtered));
+        assertEquals(List.of("summary", "keypoints"), fieldNames(filtered));
         assertFalse(filtered.has("extra"));
     }
 

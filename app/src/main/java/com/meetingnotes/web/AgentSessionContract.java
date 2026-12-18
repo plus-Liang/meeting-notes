@@ -1,7 +1,5 @@
 package com.meetingnotes.web;
 
-import com.fasterxml.jackson.databind.JsonNode;
-
 import java.util.Map;
 import java.util.Set;
 
@@ -28,12 +26,12 @@ public final class AgentSessionContract {
     /* ---------------- 输入白名单（§3.1） ---------------- */
 
     /**
-     * v1 只接受 {@code task_id} + {@code goal}；P0 多选再接受 {@code material_ids} + {@code question}；
-     * P3a 再接受 {@code collection_id} + {@code question}（三选一，互斥，见 {@link AgentSessionController}）。
+     * 只接受 {@code task_id} / {@code material_ids} / {@code collection_id}（三选一）+ {@code question}
+     * + 可选 {@code conversation_id}（互斥，见 {@link AgentSessionController}）。
      * 请求体出现其它键（含 {@code user_id}）一律 400。
      */
     public static final Set<String> ALLOWED_INPUT_KEYS =
-            Set.of("task_id", "goal", "material_ids", "question", "collection_id", "conversation_id");
+            Set.of("task_id", "material_ids", "question", "collection_id", "conversation_id");
 
     /** D-376 会话 id：可选，1..64 个 `[A-Za-z0-9_-]`；同一 id 下面的多次提问共享短记忆。 */
     public static final int MAX_CONVERSATION_ID_CHARS = 64;
@@ -43,39 +41,6 @@ public final class AgentSessionContract {
      * 出现其它键（含 {@code user_id}）一律 400。
      */
     public static final Set<String> MERGE_INPUT_KEYS = Set.of("session_ids", "question");
-
-    /* ---------------- P1b：行动项可验证字段（白名单/枚举/截断口径） ---------------- */
-
-    /** P1b owner_status 白名单；白名单外 = null（不替 B 猜）。 */
-    public static final Set<String> ACTION_OWNER_STATUSES =
-            Set.of("explicit", "unconfirmed", "ai_suggested");
-    /** P1b priority 白名单；白名单外 = null。 */
-    public static final Set<String> ACTION_PRIORITIES = Set.of("high", "medium", "low");
-    /** Agent 行动项恒为待确认；B 误传 confirmed 也不透出。 */
-    public static final String ACTION_CONFIRMATION_PENDING = "pending";
-    public static final int ACTION_EVIDENCE_MAX_CHARS = 200;
-    public static final int ACTION_TEXT_MAX_CHARS = 200;
-
-    /** 文本字段白名单截断；null 保持 null（不补空串）。 */
-    public static String clippedText(String value, int limit) {
-        return value != null && value.length() > limit ? value.substring(0, limit) : value;
-    }
-
-    /** 枚举字段只收白名单值；缺失/非法 → null。 */
-    public static String actionEnum(JsonNode node, String field, Set<String> allowed) {
-        JsonNode value = node.get(field);
-        if (value == null || !value.isTextual()) {
-            return null;
-        }
-        String text = value.asText();
-        return allowed.contains(text) ? text : null;
-    }
-
-    /** 目标白名单（B 只有三个提示词模板，多一个就是编造映射）。 */
-    public static final Set<String> GOALS = Set.of("action_items", "weekly", "study_plan");
-
-    /** P0 多选模式的固定 goal（单材料三 goal 的映射不变，多选只走这一个模板）。 */
-    public static final String GOAL_ASK = "ask";
 
     /** 多选上限（1..5；A/B/页面三处同口径，超过即 400 INVALID_PARAM）。 */
     public static final int MAX_MATERIALS = 5;
@@ -111,7 +76,6 @@ public final class AgentSessionContract {
     /* ---------------- 请求层错误码（§5.1） ---------------- */
 
     public static final String CODE_INVALID_PARAM = "INVALID_PARAM";
-    public static final String CODE_UNSUPPORTED_GOAL = "UNSUPPORTED_GOAL";
     public static final String CODE_TASK_NOT_FOUND = "TASK_NOT_FOUND";
     public static final String CODE_SESSION_NOT_FOUND = "SESSION_NOT_FOUND";
     public static final String CODE_TASK_NOT_DONE = "TASK_NOT_DONE";
@@ -125,7 +89,6 @@ public final class AgentSessionContract {
     public static final String CODE_INTERNAL_ERROR = "INTERNAL_ERROR";
 
     public static final String MSG_INVALID_PARAM = "请求参数不合法";
-    public static final String MSG_UNSUPPORTED_GOAL = "暂时只支持三种：整理待办、本周回顾、复习计划";
     public static final String MSG_TASK_NOT_FOUND = "材料不存在或无权访问";
     public static final String MSG_SESSION_NOT_FOUND = "会话不存在或无权访问";
     public static final String MSG_TASK_NOT_DONE = "这条材料还没处理完，完成后再让 Agent 分析";

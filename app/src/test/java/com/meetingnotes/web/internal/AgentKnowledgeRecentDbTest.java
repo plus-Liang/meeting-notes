@@ -63,35 +63,34 @@ class AgentKnowledgeRecentDbTest {
                 "2026-01-01T00:00:01Z");
         insertResult(weekly, SECRET_TRANSCRIPT, null, "项目预算与客户反馈",
                 "[{\"title\":\"预算\",\"detail\":\"已确认\"}]",
-                "[{\"start\":1.5,\"end\":9.25,\"text\":\"结构化片段\"}]",
-                "[{\"action\":\"跟进\",\"owner\":\"张三\",\"deadline\":\"周五\",\"done\":false}]");
+                "[{\"start\":1.5,\"end\":9.25,\"text\":\"结构化片段\"}]");
 
         course = insertTask(USER_A, "course", null, "DONE", "s3://bucket/course.wav",
                 "2026-01-01T00:00:02Z");
-        insertResult(course, null, "课程设计", "课程大纲与作业安排", null, null, null);
+        insertResult(course, null, "课程设计", "课程大纲与作业安排", null, null);
 
         fileNamed = insertTask(USER_A, "file", null, "DONE", "s3://bucket/季度报告.pdf",
                 "2026-01-01T00:00:03Z");
-        insertResult(fileNamed, null, null, "季度报告摘要", null, null, null);
+        insertResult(fileNamed, null, null, "季度报告摘要", null, null);
 
         anonymous = insertTask(USER_A, "anonymous", null, "DONE", "s3://bucket/",
                 "2026-01-01T00:00:04Z");
-        insertResult(anonymous, null, null, "无标题材料摘要", null, null, null);
+        insertResult(anonymous, null, null, "无标题材料摘要", null, null);
 
         // PASTE：只有 transcript，没有 segments —— 本端点不派生、不读全文
         paste = insertTask(USER_A, "paste", null, "DONE", "s3://bucket/paste.txt",
                 "2026-01-01T00:00:05Z");
-        insertResult(paste, "张三：这是知识库不该看到的全文", null, "粘贴材料摘要", null, null, null);
+        insertResult(paste, "张三：这是知识库不该看到的全文", null, "粘贴材料摘要", null, null);
 
         long pending = insertTask(USER_A, "pending", null, "PENDING", "s3://bucket/pending.wav",
                 "2026-01-01T00:00:09Z");
-        insertResult(pending, null, null, "未完成摘要", null, null, null);
+        insertResult(pending, null, null, "未完成摘要", null, null);
         long deleted = insertTask(USER_A, "deleted", null, "DONE", "s3://bucket/deleted.wav",
                 "2026-01-01T00:00:10Z");
-        insertResult(deleted, null, null, "回收站摘要", null, null, null);
+        insertResult(deleted, null, null, "回收站摘要", null, null);
         long other = insertTask(USER_B, "other", null, "DONE", "s3://bucket/other.wav",
                 "2026-01-01T00:00:11Z");
-        insertResult(other, "别人的全文", null, "他人材料摘要", null, null, null);
+        insertResult(other, "别人的全文", null, "他人材料摘要", null, null);
         jdbc.update("UPDATE task SET deleted_at = now() WHERE id = ?", deleted);
     }
 
@@ -156,8 +155,8 @@ class AgentKnowledgeRecentDbTest {
             Set<String> names = new HashSet<>();
             Iterator<String> it = item.fieldNames();
             it.forEachRemaining(names::add);
-            assertEquals(Set.of("task_id", "title", "summary", "keypoints", "todos", "snippets"), names,
-                    "recent 条目只允许这 6 个字段");
+            assertEquals(Set.of("task_id", "title", "summary", "keypoints", "snippets"), names,
+                    "recent 条目只允许这 5 个字段");
         }
         String body = snaky.writeValueAsString(root);
         assertFalse(body.contains("transcript"), "响应不得出现 transcript 字段：" + body);
@@ -200,11 +199,11 @@ class AgentKnowledgeRecentDbTest {
     }
 
     private void insertResult(long taskId, String transcript, String aiTitle, String summary,
-                              String keypoints, String segments, String todos) {
+                              String keypoints, String segments) {
         jdbc.update("INSERT INTO task_result (task_id, transcript, transcript_punctuated, ai_title, summary, "
-                        + "todos, keywords, speaker_map, keypoints, segments, scene_output, ai_tier, template) "
-                        + "VALUES (?, ?, ?, ?, ?, ?, '[]', '{}', ?, ?, NULL, 'EXTRACTIVE', 'meeting')",
-                taskId, transcript, transcript, aiTitle, summary, todos, keypoints, segments);
+                        + "keywords, speaker_map, keypoints, segments, scene_output, ai_tier, template) "
+                        + "VALUES (?, ?, ?, ?, ?, '[]', '{}', ?, ?, NULL, 'EXTRACTIVE', 'meeting')",
+                taskId, transcript, transcript, aiTitle, summary, keypoints, segments);
     }
 
     private static ObjectMapper snakyMapper() {
@@ -231,8 +230,8 @@ class AgentKnowledgeRecentDbTest {
                         + "slice_done INT, slice_total INT)",
                 "CREATE TABLE task_result ("
                         + "task_id BIGINT PRIMARY KEY, transcript TEXT, transcript_punctuated TEXT, "
-                        + "ai_title VARCHAR(120), summary TEXT, todos TEXT, keywords TEXT, speaker_map TEXT, "
-                        + "keypoints TEXT, segments TEXT, scene_output TEXT, quiz TEXT, agent_candidates TEXT, "
+                        + "ai_title VARCHAR(120), summary TEXT, keywords TEXT, speaker_map TEXT, "
+                        + "keypoints TEXT, segments TEXT, scene_output TEXT, quiz TEXT, "
                         + "ai_tier VARCHAR(16), template VARCHAR(32), "
                         + "created_at TIMESTAMP WITH TIME ZONE NOT NULL DEFAULT now())"
         };

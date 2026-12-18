@@ -47,7 +47,7 @@ class E2ETest {
 
     private static final List<String> DETAIL_KEYS = List.of(
             "task_id", "status", "duration_sec", "size_bytes", "created_at", "transcript",
-            "error_code", "summary", "keywords", "ai_tier", "todos", "keypoints",
+            "error_code", "summary", "keywords", "ai_tier", "keypoints",
             "transcript_punctuated", "template", "segments", "speaker_map", "display_name");
 
     private static String textA;
@@ -179,7 +179,6 @@ class E2ETest {
         assertEquals(textA.trim(), detail.get("transcript").asText(), "PASTE transcript 与输入一致（trim）");
         assertFalse(detail.get("summary").asText().isBlank(), "summary 非空");
         assertTrue(detail.get("keywords").isArray(), "keywords 是数组");
-        assertTrue(detail.get("todos").isArray(), "todos 是数组");
         assertTrue(List.of("CLOUD", "LOCAL", "EXTRACTIVE").contains(detail.get("ai_tier").asText()),
                 "ai_tier 三选一：" + detail.get("ai_tier"));
         assertEquals("content", detail.get("template").asText(), "未指定模板默认 content（P6 内容优先）");
@@ -209,7 +208,7 @@ class E2ETest {
     @Test
     @Order(3)
     void c_exportHonorsIncludeSelection() throws Exception {
-        // 默认（不传 include）：摘要→关键词→（要点）→转写→待办（T4.102 起默认含待办，观察期结束）
+        // 默认（不传 include）：摘要→关键词→（要点）→转写
         HttpResponse<String> resp = send("GET", "/api/v1/tasks/" + taskId + "/export?format=md", null, null);
         assertEquals(200, resp.statusCode(), "导出：" + abbreviate(resp.body()));
         assertTrue(resp.headers().firstValue("Content-Type").orElse("").startsWith("text/markdown"),
@@ -218,20 +217,16 @@ class E2ETest {
         int summary = body.indexOf("## 摘要");
         int keywords = body.indexOf("## 关键词");
         int transcript = body.indexOf("## 转写");
-        int todosDefault = body.indexOf("## 待办");
         assertTrue(summary >= 0 && keywords > summary && transcript > keywords,
                 "默认节固定顺序 摘要→关键词→（要点）→转写，实际：" + abbreviate(body));
-        assertTrue(body.contains("## 待办") && todosDefault > transcript,
-                "默认（不传 include）含待办节且在转写之后（T4.102）：" + abbreviate(body));
-        // 全选：5 节齐全（含待办），顺序 摘要→关键词→（要点）→转写→待办
+        // 全选：4 节齐全，顺序 摘要→关键词→（要点）→转写
         HttpResponse<String> all = send("GET", "/api/v1/tasks/" + taskId + "/export?format=md"
-                + "&include=summary,keywords,keypoints,transcript,todos", null, null);
+                + "&include=summary,keywords,keypoints,transcript", null, null);
         assertEquals(200, all.statusCode(), "全选导出：" + abbreviate(all.body()));
         String allBody = all.body();
-        int todos = allBody.indexOf("## 待办");
         assertTrue(allBody.contains("## 摘要") && allBody.contains("## 关键词")
-                        && allBody.contains("## 转写") && todos > allBody.indexOf("## 转写"),
-                "全选必须含摘要/关键词/转写/待办（要点仅在生成时出现），实际：" + abbreviate(allBody));
+                        && allBody.contains("## 转写"),
+                "全选必须含摘要/关键词/转写（要点仅在生成时出现），实际：" + abbreviate(allBody));
         // 只选 transcript → 只 1 节
         HttpResponse<String> only = send("GET", "/api/v1/tasks/" + taskId + "/export?format=md&include=transcript",
                 null, null);
@@ -685,7 +680,7 @@ class E2ETest {
         List<String> viewKeys = new ArrayList<>();
         view.fieldNames().forEachRemaining(viewKeys::add);
         assertEquals(List.of("task_id", "original_name", "duration_sec", "created_at", "summary",
-                "keywords", "keypoints", "todos", "transcript", "transcript_punctuated", "ai_tier", "template",
+                "keywords", "keypoints", "transcript", "transcript_punctuated", "ai_tier", "template",
                 "display_name"),
                 viewKeys, "匿名视图键集 = 12 键 + display_name（T4.43 第 13，只增在末尾）");
         assertTrue(view.get("display_name").isNull(), "未命名任务 display_name = null（键不省略）");

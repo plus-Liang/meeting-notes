@@ -16,7 +16,7 @@ import java.sql.SQLException;
 import java.util.Set;
 
 /**
- * 换模板 / 改场景重跑（T4.26 / F-17 / P3-C1）：同一任务用**已存 transcript** 重跑结构化，换模板出新摘要/关键词/待办/要点。
+ * 换模板 / 改场景重跑（T4.26 / F-17 / P3-C1）：同一任务用**已存 transcript** 重跑结构化，换模板出新摘要/关键词/要点。
  * 边界：不重跑 ASR、不新建任务、不扣任务配额（不触任何配额表）。
  *
  * <p>P3-C1 场景改判：{@link #changeScene} 先写 {@code task.scene}（{@code scene_confidence} 清 NULL——人工判断没有模型置信度，
@@ -92,7 +92,7 @@ public class RestructureService {
         }
         boolean ok = structuringService.structure(taskId, transcript, template);
         if (!ok) {
-            throw new ApiException(500, "INTERNAL_ERROR", "重新生成失败（结构化未产出结果），已保留原摘要/关键词/待办/要点与模板");
+        throw new ApiException(500, "INTERNAL_ERROR", "重新生成失败（结构化未产出结果），已保留原摘要/关键词/要点与模板");
         }
         String aiTier = jdbc.queryForObject("SELECT ai_tier FROM task_result WHERE task_id = ?", String.class, taskId);
         return new RestructureResponse(taskId, template, aiTier);
@@ -112,7 +112,7 @@ public class RestructureService {
         boolean ok = structuringService.structure(taskId, transcript, target.template());
         if (!ok) {
             throw new ApiException(500, "INTERNAL_ERROR",
-                    "改判后重新生成失败（结构化未产出结果），已保留原摘要/关键词/待办/要点与场景");
+                "改判后重新生成失败（结构化未产出结果），已保留原摘要/关键词/要点与场景");
         }
         return new SceneChangeResponse(taskId, target.code(), "DONE");
     }

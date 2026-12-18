@@ -9,8 +9,8 @@ import java.util.List;
 /**
  * P1a：A 侧「回答历史」列表的白名单视图。
  *
- * <p>B 的 {@code GET /api/v1/sessions} 只允许这 7 个字段到浏览器：{@code session_id / goal /
- * status / source_task_ids / created_at / summary / has_action_items}。reason/transcript/
+ * <p>B 的 {@code GET /api/v1/sessions} 只允许这些字段到浏览器：{@code session_id / status /
+ * source_task_ids / created_at / summary}。reason/transcript/
  * model 之类的内部字段在 B 侧已经丢弃，这里再做一次结构白名单（A 不原样透传 B 的 JSON）。
  *
  * <p>摘要口径：B 截到 120 字以内；A 再截一次（防止 B 未来放宽），不补造内容。
@@ -20,8 +20,8 @@ import java.util.List;
 public record AgentSessionList(List<Item> items) {
 
     /** 历史列表一项（字段与契约逐条对齐，`summary` 可为空字符串，失败会话没有回答）。 */
-    public record Item(String sessionId, String goal, String status, List<Long> sourceTaskIds,
-                       String createdAt, String summary, Boolean hasActionItems) {
+    public record Item(String sessionId, String status, List<Long> sourceTaskIds,
+                       String createdAt, String summary) {
     }
 
     /** B 的响应体必须是 {@code {"items":[...]}}。 */
@@ -49,8 +49,7 @@ public record AgentSessionList(List<Item> items) {
         }
         String sessionId = text(node, "session_id");
         String status = text(node, "status");
-        String goal = text(node, "goal");
-        if (sessionId == null || sessionId.isBlank() || status == null || goal == null
+        if (sessionId == null || sessionId.isBlank() || status == null
                 || !AgentSessionContract.STATUSES.contains(status)) {
             return null;
         }
@@ -58,15 +57,12 @@ public record AgentSessionList(List<Item> items) {
         if (summary != null && summary.length() > AgentSessionContract.HISTORY_SUMMARY_CHARS) {
             summary = summary.substring(0, AgentSessionContract.HISTORY_SUMMARY_CHARS - 1) + "…";
         }
-        JsonNode hasActionItems = node.get("has_action_items");
         return new Item(
                 sessionId,
-                goal,
                 status,
                 sourceTaskIds(node),
                 text(node, "created_at"),
-                summary == null ? "" : summary,
-                hasActionItems != null && hasActionItems.isBoolean() ? hasActionItems.asBoolean() : false);
+                summary == null ? "" : summary);
     }
 
     /** 来源材料 id：只收整型/纯数字字符串，去重保序，缺省空数组。 */

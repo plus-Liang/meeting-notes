@@ -6,12 +6,11 @@
   'use strict';
 
   /* ---- 跨文件共享符号（拆分用挂载点，逻辑未改） ---- */
-  function $() { return AP.$.apply(this, arguments); }
   function isNum() { return AP.isNum.apply(this, arguments); }
   function toast() { return AP.toast.apply(this, arguments); }
 
   /* ---------- P6-EXPORT：复制 / 导出 Markdown（只读取白名单字段） ----------
-   * 只从 summary / action_items / notes / sources 重建文本，绝不读取 B 的
+   * 只从 summary / notes / sources 重建文本，绝不读取 B 的
    * reason / debug / transcript，也不拼 view 里的其它键；来源按当前结果过滤，
    * 未选中的材料不会进入复制内容或文件。 */
   function exportInline(value) {
@@ -51,31 +50,8 @@
     return line;
   }
 
-  function exportItemOwner(item) {
-    var who = exportInline(item && item.who);
-    var status = item && typeof item.owner_status === 'string' ? item.owner_status : '';
-    if (!who || status === 'unconfirmed') return '待确认';
-    return who + (status === 'ai_suggested' ? '（AI 建议）' : '');
-  }
-
-  function exportItemSource(item) {
-    var tid = item && item.source_task_id !== null && item.source_task_id !== undefined
-      ? String(item.source_task_id).trim() : '';
-    var line = '';
-    if (/^\d+$/.test(tid)) line = '材料 #' + tid;
-    else if (tid) line = '材料 ' + exportInline(tid);
-    else return '—';
-    if (item && isNum(item.source_turn) && item.source_turn > 0) {
-      line += ' · 第 ' + Math.trunc(item.source_turn) + ' 段';
-    }
-    return line;
-  }
-
   function buildExportMarkdown(data) {
     var summary = typeof data.summary === 'string' ? data.summary.trim() : '';
-    var items = Array.isArray(data.items) ? data.items.filter(function (item) {
-      return item && exportInline(item.what);
-    }) : [];
     var notes = Array.isArray(data.notes) ? data.notes.map(exportInline).filter(Boolean) : [];
     var allowedIds = Array.isArray(data.allowedIds) ? data.allowedIds.filter(isNum) : [];
     var sources = [];
@@ -84,25 +60,10 @@
       var line = exportSourceLine(source, allowedIds);
       if (line && !seen[line]) { seen[line] = true; sources.push(line); }
     });
-    if (!summary && !items.length && !notes.length && !sources.length) return '';
+    if (!summary && !notes.length && !sources.length) return '';
 
     var lines = ['# ' + (data.title || 'Agent 结果'), ''];
     if (summary) lines.push('## 摘要', '', summary, '');
-    if (items.length) {
-      lines.push('## 行动项', '');
-      items.forEach(function (item, index) {
-        var what = exportInline(item.what);
-        if (item.conflict === true) what += '（冲突）';
-        lines.push((index + 1) + '. ' + what);
-        lines.push('   - 负责人：' + exportItemOwner(item));
-        var when = exportInline(item.when);
-        if (when) lines.push('   - 截止：' + when);
-        var evidence = exportInline(item.evidence);
-        if (evidence) lines.push('   - 证据：' + evidence);
-        lines.push('   - 来源：' + exportItemSource(item));
-      });
-      lines.push('');
-    }
     if (notes.length) {
       lines.push('## 备注', '');
       notes.forEach(function (note) { lines.push('- ' + note); });
@@ -181,8 +142,6 @@
   AP.exportSessionShort = exportSessionShort;
   AP.exportFileName = exportFileName;
   AP.exportSourceLine = exportSourceLine;
-  AP.exportItemOwner = exportItemOwner;
-  AP.exportItemSource = exportItemSource;
   AP.buildExportMarkdown = buildExportMarkdown;
   AP.exportBarHtml = exportBarHtml;
   AP.copyExportText = copyExportText;

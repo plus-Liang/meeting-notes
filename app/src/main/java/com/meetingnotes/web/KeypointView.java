@@ -7,7 +7,7 @@ import java.util.List;
 
 /**
  * 对外要点视图（T4.17 / D-109）：jsonb 元素 {@code {title,detail}} → snake_case 出口视图。
- * 与 {@link TodoItemView} 同思路：AI 存储（ai 层）与展示分离，web 出口用独立视图；
+ * AI 存储（ai 层）与展示分离，web 出口用独立视图；
  * 历史任务 / 未生成 → jsonb 为 null → 详情响应 keypoints 为 null。
  */
 public record KeypointView(String title, String detail) {

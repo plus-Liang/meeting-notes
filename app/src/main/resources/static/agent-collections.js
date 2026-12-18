@@ -7,7 +7,7 @@
 
   /* ---- 跨文件共享符号（拆分用挂载点，逻辑未改） ---- */
   function $() { return AP.$.apply(this, arguments); }
-  function cardsErrorText() { return AP.cardsErrorText.apply(this, arguments); }
+  function apiErrorText() { return AP.apiErrorText.apply(this, arguments); }
   function esc() { return AP.esc.apply(this, arguments); }
   function findCollection() { return AP.findCollection.apply(this, arguments); }
   function formatTime() { return AP.formatTime.apply(this, arguments); }
@@ -202,7 +202,7 @@
       } else if (data.__httpStatus === 401) {
         showPickerError('登录已失效，请刷新页面重新登录。');
       } else {
-        showPickerError(cardsErrorText(data, editing ? '保存失败，请稍后重试。' : '新建失败，请稍后重试。'));
+      showPickerError(apiErrorText(data, editing ? '保存失败，请稍后重试。' : '新建失败，请稍后重试。'));
       }
     });
   }
@@ -241,7 +241,7 @@
       } else if (data.__httpStatus === 401) {
         showPickerError('登录已失效，请刷新页面重新登录。');
       } else {
-        showPickerError(cardsErrorText(data, '删除失败，请稍后重试。'));
+      showPickerError(apiErrorText(data, '删除失败，请稍后重试。'));
         renderCollectionRows();
       }
     });
@@ -365,7 +365,7 @@
       } else if (data.__httpStatus === 401) {
         showPickerError('登录已失效，请刷新页面重新登录。');
       } else {
-        showPickerError(cardsErrorText(data, '添加失败，未添加任何一条。'));
+      showPickerError(apiErrorText(data, '添加失败，未添加任何一条。'));
       }
       updatePickerCount();
     });

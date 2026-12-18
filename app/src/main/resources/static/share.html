@@ -3,7 +3,7 @@
 <head>
 <meta charset="UTF-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
-<meta name="description" content="只读分享：查看一条转写纪要的摘要、关键词、待办与转写全文。">
+<meta name="description" content="只读分享：查看一条转写纪要的摘要、关键词、要点与转写全文。">
 <meta name="robots" content="noindex">
 <title>只读分享 · 录音纪要平台</title>
 <link rel="icon" href="data:image/svg+xml,%3Csvg xmlns=%27http://www.w3.org/2000/svg%27 viewBox=%270 0 16 16%27%3E%3Ctext y=%2713%27 font-size=%2713%27%3E%E2%96%B6%3C/text%3E%3C/svg%3E">
@@ -55,16 +55,6 @@
       '本页不会区分具体原因。</p>';
   }
 
-  /* 只读待办：纯文本行（复选框 disabled 且不可交互，无任何写入口） */
-  function todosHtml(todos) {
-    if (!todos || !todos.length) return '';
-    return '<div class="detail-side-block"><div class="eyebrow">待办</div><ol class="keypoints">' + todos.map(function (t) {
-      return '<li>' + escapeHtml(t.action || '') +
-        (t.owner ? '（负责人：' + escapeHtml(t.owner) + '）' : '') +
-        (t.deadline ? '（截止：' + escapeHtml(t.deadline) + '）' : '') + '</li>';
-    }).join('') + '</ol></div>';
-  }
-
   if (!token) {
     card.innerHTML = errorHtml('缺少分享 token');
     return;
@@ -94,7 +84,6 @@
         return '<li><strong>' + escapeHtml(kp.title) + '</strong>：' + escapeHtml(kp.detail) + '</li>';
       }).join('') + '</ol></div>';
     }
-    html += todosHtml(data.todos);
     if (data.transcript) {
       var source = data.transcript_punctuated || data.transcript;
       html += '<div class="detail-side-block"><div class="eyebrow">转写</div><div class="transcript">' +

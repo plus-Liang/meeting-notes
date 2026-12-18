@@ -212,7 +212,7 @@ public class TranscriptionWorker implements SmartLifecycle {
             java.util.List<com.meetingnotes.asr.AsrResponseParser.Segment> segments = result.segments();
             log.info("ASR 转写完成（{} 字，{} 段）", text == null ? 0 : text.length(),
                     segments == null ? 0 : segments.size());
-            // 4) 收口（finalizeResult）：写 transcript + segments → 摘要/待办（AI 失败只 WARN 留空，T3.3 接管）→ 最后置 DONE；空文本照常（D-048）
+        // 4) 收口（finalizeResult）：写 transcript + segments → 摘要/要点（AI 失败只 WARN 留空，T3.3 接管）→ 最后置 DONE；空文本照常（D-048）
             finalizeResult(taskId, text, segments);
         } finally {
             if (dir != null) { deleteRecursively(dir); }
@@ -235,7 +235,7 @@ public class TranscriptionWorker implements SmartLifecycle {
             runAiStep("标点", () -> punctuator.punctuateAndPersist(taskId, text));
         }
         jdbc.update("UPDATE task SET status = 'DONE', error_code = NULL, slice_done = NULL, slice_total = NULL, updated_at = now() WHERE id = ?", taskId);
-        log.info("任务已置 DONE（transcript/segments/摘要/待办均已收口）");
+        log.info("任务已置 DONE（transcript/segments/摘要/要点均已收口）");
         com.meetingnotes.usage.UsageRecorder.recordQuietly(usageRecorder, taskId, text, com.meetingnotes.usage.UsageMeter.finish()); // P1-C2：旁路计量，失败只 WARN
         webhookService.onTerminal(taskId, "DONE"); // T4.6：终态异步投递 Webhook（内部不抛、不阻塞）
     }

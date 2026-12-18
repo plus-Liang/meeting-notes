@@ -30,7 +30,7 @@ import static org.mockito.Mockito.when;
 
 /**
  * T4.6：Webhook 契约的纯函数面——事件映射、HMAC-SHA256 签名（与接收端 §4.3 伪代码互证）、
- * delivery_id 确定性（重试同键）、退避档位、载荷九键。
+ * delivery_id 确定性（重试同键）、退避档位、载荷八键。
  */
 class WebhookDeliveryServiceTest {
 
@@ -72,7 +72,7 @@ class WebhookDeliveryServiceTest {
     }
 
     @Test
-    void payloadHasNineContractKeysAndResultUrl() throws Exception {
+    void payloadHasEightContractKeysAndResultUrl() throws Exception {
         ObjectMapper mapper = new ObjectMapper();
         WebhookDeliveryService service = new WebhookDeliveryService(
                 org.mockito.Mockito.mock(org.springframework.jdbc.core.JdbcTemplate.class),
@@ -82,17 +82,15 @@ class WebhookDeliveryServiceTest {
         row.put("status", "DONE");
         row.put("ai_tier", "EXTRACTIVE");
         row.put("summary", "摘要");
-        row.put("todos", "[{\"action\":\"a\"},{\"action\":\"b\"}]");
         String json = mapper.writeValueAsString(service.payloadFromRow("d-1", "task.done", 7L, row));
         com.fasterxml.jackson.databind.JsonNode node = mapper.readTree(json);
-        assertEquals(9, node.size(), "契约九键不多不少：" + json);
+        assertEquals(8, node.size(), "契约八键不多不少：" + json);
         var keys = new java.util.HashSet<String>();
         node.fieldNames().forEachRemaining(keys::add);
         assertEquals(java.util.Set.of("event", "delivery_id", "task_id", "status", "ai_tier",
-                        "occurred_at", "result_url", "summary", "todos_count"),
+                        "occurred_at", "result_url", "summary"),
                 keys, "键名逐字对齐接入指南 §4.2");
         assertEquals("http://localhost:8080/api/v1/tasks/7", node.get("result_url").asText());
-        assertEquals(2, node.get("todos_count").asInt(), "todos_count = JSONB 数组长度");
     }
 
     /** F-22（T4.12）：空 WEBHOOK_SECRET 时扫描不得把到期行交给投递器——不投递、不认领（attempts 不增长）、不空烧。 */

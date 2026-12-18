@@ -74,8 +74,8 @@ class AgentProxyClientTest {
 
     private static String succeededJson() {
         return """
-                {"session_id":"%s","status":"succeeded","goal":"action_items","task_id":951,"attempt":1,
-                 "reused":false,"artifact":{"summary":"一句话","action_items":[],"notes":[]},
+                {"session_id":"%s","status":"succeeded","task_id":951,"attempt":1,
+                 "reused":false,"artifact":{"summary":"一句话","notes":[]},
                  "source_task_ids":[951],"stats":{"llm_calls":1,"total_tokens":1822,"steps":4,"latency_ms":42100},
                  "error_code":null,"created_at":"2026-12-14T02:11:03Z","started_at":"2026-12-14T02:11:03Z",
                  "finished_at":"2026-12-14T02:11:45Z","reason":"english reason","debug":"x","transcript":"正文"}
@@ -84,17 +84,17 @@ class AgentProxyClientTest {
 
     /* ---------------- 三个端点：方法/路径/请求体 ---------------- */
 
-    /** P0 多选：请求体只有 material_ids/question/goal=ask，身份仍来自调用参数。 */
+    /** P0 多选：请求体只有 material_ids/question，身份仍来自调用参数。 */
     @Test
-    void createMultiForwardsMaterialIdsQuestionAndAskGoal() {
+    void createMultiForwardsMaterialIdsAndQuestion() {
         respondWith(202, """
-                {"session_id":"%s","status":"queued","goal":"ask","task_id":null,"attempt":1,
+                {"session_id":"%s","status":"queued","task_id":null,"attempt":1,
                  "reused":false,"source_task_ids":[951,952]}
                 """.formatted(SESSION));
 
         AgentSessionView view = client.createMulti(USER, List.of(951L, 952L), "共同点和差异？");
 
-        assertEquals("ask", view.goal());
+        assertEquals("queued", view.status());
         assertEquals(1, calls.size());
         Call call = calls.get(0);
         assertEquals(HttpMethod.POST, call.method());
@@ -102,7 +102,6 @@ class AgentProxyClientTest {
         assertEquals(USER, call.userId());
         JsonNode body = call.body();
         assertEquals(USER, body.get("user_id").asLong());
-        assertEquals("ask", body.get("goal").asText());
         assertEquals("共同点和差异？", body.get("question").asText());
         assertEquals(2, body.get("material_ids").size());
         assertEquals(951L, body.get("material_ids").get(0).asLong());
@@ -113,10 +112,10 @@ class AgentProxyClientTest {
     @Test
     void createForwardsIdentityFromCallerNotFromBody() {
         respondWith(202, """
-                {"session_id":"%s","status":"queued","goal":"action_items","task_id":951,"attempt":1,"reused":false}
+                {"session_id":"%s","status":"queued","task_id":951,"attempt":1,"reused":false}
                 """.formatted(SESSION));
 
-        AgentSessionView view = client.create(USER, 951L, "action_items");
+        AgentSessionView view = client.create(USER, 951L, "问材料内容");
 
         assertEquals("queued", view.status());
         Call call = calls.get(0);
@@ -125,7 +124,7 @@ class AgentProxyClientTest {
         assertEquals(USER, call.userId());
         assertEquals(USER, call.body().get("user_id").asLong());
         assertEquals(951L, call.body().get("task_id").asLong());
-        assertEquals("action_items", call.body().get("goal").asText());
+        assertEquals("问材料内容", call.body().get("question").asText());
     }
 
     @Test
@@ -157,9 +156,9 @@ class AgentProxyClientTest {
     @Test
     void listForwardsLimitAndKeepsOnlyWhitelistedFields() {
         respondWith(200, """
-                {"items":[{"session_id":"%s","goal":"action_items","status":"succeeded",
+                {"items":[{"session_id":"%s","status":"succeeded",
                   "source_task_ids":[951],"created_at":"2026-12-14T02:11:03Z",
-                  "summary":"一句话","has_action_items":true,"reason":"internal"}]}
+                  "summary":"一句话","reason":"internal"}]}
                 """.formatted(SESSION));
 
         AgentSessionList list = client.list(USER, 20);
@@ -177,8 +176,8 @@ class AgentProxyClientTest {
     @Test
     void mergeForwardsTwoIdsAndOptionalQuestion() {
         respondWith(200, """
-                {"summary":"合并","action_items":[],"sources":[],
-                 "notes":[],"stats":{"sessions":2,"action_items":0,"conflicts":0,"sources":0}}
+                {"summary":"合并","sources":[],
+                 "notes":[],"stats":{"sessions":2,"sources":0}}
                 """);
 
         AgentMergeView view = client.merge(USER, List.of(SESSION, "7a1c7a1c7a1c7a1c7a1c7a1c7a1c7a1c"),
@@ -249,8 +248,8 @@ class AgentProxyClientTest {
 
     @Test
     void mapsBadRequestToInvalidParam() {
-        respondWith(400, "{\"code\":\"UNSUPPORTED_GOAL\",\"message\":\"B english\"}");
-        ApiException e = assertThrows(ApiException.class, () -> client.create(USER, 951L, "action_items"));
+        respondWith(400, "{\"code\":\"INVALID_PARAM\",\"message\":\"B english\"}");
+        ApiException e = assertThrows(ApiException.class, () -> client.create(USER, 951L, "问材料内容"));
         assertEquals(400, e.getStatus());
         assertEquals("INVALID_PARAM", e.getCode());
         assertEquals("请求参数不合法", e.getMessage());
@@ -260,7 +259,7 @@ class AgentProxyClientTest {
     @Test
     void mapsForbiddenToUnavailableWithoutLeakingAuth() {
         respondWith(403, "{\"detail\":\"cidr rejected for 10.0.0.9\"}");
-        ApiException e = assertThrows(ApiException.class, () -> client.create(USER, 951L, "action_items"));
+        ApiException e = assertThrows(ApiException.class, () -> client.create(USER, 951L, "问材料内容"));
         assertEquals(503, e.getStatus());
         assertEquals("AGENT_UNAVAILABLE", e.getCode());
         assertTrue(!e.getMessage().contains("cidr"));
@@ -278,7 +277,7 @@ class AgentProxyClientTest {
     @Test
     void mapsConflictToTaskNotDoneForCreate() {
         respondWith(409, "{\"code\":\"TASK_NOT_DONE\"}");
-        ApiException e = assertThrows(ApiException.class, () -> client.create(USER, 951L, "action_items"));
+        ApiException e = assertThrows(ApiException.class, () -> client.create(USER, 951L, "问材料内容"));
         assertEquals(409, e.getStatus());
         assertEquals("TASK_NOT_DONE", e.getCode());
         assertEquals("这条材料还没处理完，完成后再让 Agent 分析", e.getMessage());
@@ -311,7 +310,7 @@ class AgentProxyClientTest {
         respondWith(429, B_BUSY_BODY, "9");
 
         AgentProxyClient.BusyException e = assertThrows(AgentProxyClient.BusyException.class,
-                () -> client.create(USER, 951L, "action_items"));
+                () -> client.create(USER, 951L, "问材料内容"));
 
         assertEquals(429, e.getStatus());
         assertEquals("AGENT_BUSY", e.getCode());
@@ -324,7 +323,7 @@ class AgentProxyClientTest {
         respondWith(429, B_BUSY_BODY);
 
         AgentProxyClient.BusyException e = assertThrows(AgentProxyClient.BusyException.class,
-                () -> client.create(USER, 951L, "action_items"));
+                () -> client.create(USER, 951L, "问材料内容"));
 
         assertEquals(5, e.retryAfterSeconds());
         assertEquals("Agent 正在处理另一条请求，请约 5 秒后重试", e.getMessage());
@@ -336,7 +335,7 @@ class AgentProxyClientTest {
         respondWith(429, "{\"code\":\"AGENT_BUSY\",\"retry_after_seconds\":3}");
 
         AgentProxyClient.BusyException e = assertThrows(AgentProxyClient.BusyException.class,
-                () -> client.create(USER, 951L, "action_items"));
+                () -> client.create(USER, 951L, "问材料内容"));
 
         assertEquals(5, e.retryAfterSeconds());
     }
@@ -346,7 +345,7 @@ class AgentProxyClientTest {
         respondWith(429, B_BUSY_BODY, "Wed, 21 Oct 2015 07:28:00 GMT");
 
         AgentProxyClient.BusyException e = assertThrows(AgentProxyClient.BusyException.class,
-                () -> client.create(USER, 951L, "action_items"));
+                () -> client.create(USER, 951L, "问材料内容"));
 
         assertEquals(5, e.retryAfterSeconds(), "HTTP-date 不支持（B 只发整数秒）→ 默认 5，不猜");
     }
@@ -390,7 +389,7 @@ class AgentProxyClientTest {
     void readTimeoutMapsTo504WithoutRetrying() {
         failWith(new ResourceAccessException("I/O error", new SocketTimeoutException("Read timed out")));
 
-        ApiException e = assertThrows(ApiException.class, () -> client.create(USER, 951L, "action_items"));
+        ApiException e = assertThrows(ApiException.class, () -> client.create(USER, 951L, "问材料内容"));
 
         assertEquals(504, e.getStatus());
         assertEquals("AGENT_TIMEOUT", e.getCode());
@@ -423,7 +422,7 @@ class AgentProxyClientTest {
         properties.setToken("");
         respondWith(200, succeededJson());
 
-        ApiException e = assertThrows(ApiException.class, () -> client.create(USER, 951L, "action_items"));
+        ApiException e = assertThrows(ApiException.class, () -> client.create(USER, 951L, "问材料内容"));
 
         assertEquals(503, e.getStatus());
         assertEquals("AGENT_UNAVAILABLE", e.getCode());

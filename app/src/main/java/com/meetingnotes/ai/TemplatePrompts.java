@@ -13,12 +13,12 @@ import java.util.Set;
  * 因此 {@code content} 只允许出现在创建入参（{@link #SUPPORTED}），重新生成接口只接受 5 个场景模板
  * （{@link #RESTRUCTURE_SUPPORTED}）。
  *
- * <p>四字段 JSON 结构不变（{@code summary/keywords/todos/keypoints}；提示词口径：
- * summary ≤120 字一句核心结论、keywords ≤10、todos ≤20、keypoints 3~6 条；代码层兜底不变）。
+ * <p>JSON 结构为 {@code summary/keywords/keypoints}（提示词口径：
+ * summary ≤120 字一句核心结论、keywords ≤10、keypoints 3~6 条；代码层兜底不变）。
  * T4.17（D-109）：JSON 示例各模板统一追加 keypoints 字段（要点小标题/60~120 字说明）。
  * P6 摘要卡：各模板共用一句核心结论口径，只保留各场景关注点差异；content 不出现会议/课程/访谈等场景词。
  * 注入顺序不变（由 {@link StructuringPrompt} 组装）：模板主体 → glossary 注入段（为空时逐字节不变）
- * → 共用要求（{@code TodoService.promptSection(template)} + 严禁编造）→ transcript。
+ * → 共用要求（keypoints 口径 + 严禁编造）→ transcript。
  *
  * <p>meeting 的提示词由 {@code TemplatePromptsTest} 用硬拷贝对照校验（回归不变量，改坏即红）；
  * 再改文案须同步更新该硬拷贝。
@@ -67,7 +67,6 @@ public final class TemplatePrompts {
     private static final Spec MEETING = new Spec(
             "你是会议纪要助手。请阅读下面的转写全文，只输出**一个**严格的 JSON 对象（不要输出任何其它文字或代码块标记）：",
             "{\"summary\": \"不超过 120 字的一句话核心结论\", \"keywords\": [\"关键词1\", \"关键词2\"],"
-                    + " \"todos\": [{\"action\": \"要做的具体事项\", \"owner\": \"负责人\", \"deadline\": \"截止时间\"}],"
                     + " \"keypoints\": [{\"title\": \"要点小标题\", \"detail\": \"60~120 字的要点说明\"}]}",
             SUMMARY_RULE_BASE + "会议场景重点写决议与待落实的风险；");
 
@@ -79,7 +78,6 @@ public final class TemplatePrompts {
     private static final Spec CONTENT_SPEC = new Spec(
             "你是内容整理助手。请阅读下面的转写全文，只输出**一个**严格的 JSON 对象（不要输出任何其它文字或代码块标记）：",
             "{\"summary\": \"不超过 120 字的一句话核心结论\", \"keywords\": [\"关键词1\", \"关键词2\"],"
-                    + " \"todos\": [{\"action\": \"要做的具体事项\", \"owner\": \"负责人\", \"deadline\": \"截止时间\"}],"
                     + " \"keypoints\": [{\"title\": \"要点小标题\", \"detail\": \"60~120 字的要点说明\"}]}",
             "1. summary 只写一句核心结论，不超过 120 字，开头直接给结论：覆盖主题 + 最重要的结论/风险，"
                     + "不复述过程、不写空话套话；只提炼内容本身的主题、结论与依据；");
@@ -87,28 +85,24 @@ public final class TemplatePrompts {
     private static final Spec COURSE = new Spec(
             "你是课程笔记助手。请阅读下面的转写全文，只输出**一个**严格的 JSON 对象（不要输出任何其它文字或代码块标记）：",
             "{\"summary\": \"不超过 120 字的一句话核心结论\", \"keywords\": [\"关键词1\", \"关键词2\"],"
-                    + " \"todos\": [{\"action\": \"要做的具体事项\", \"owner\": \"负责人\", \"deadline\": \"截止时间\"}],"
                     + " \"keypoints\": [{\"title\": \"要点小标题\", \"detail\": \"60~120 字的要点说明\"}]}",
             SUMMARY_RULE_BASE + "课程场景重点写核心知识点、考点与易错点；");
 
     private static final Spec INTERVIEW = new Spec(
             "你是访谈整理助手。请阅读下面的转写全文，只输出**一个**严格的 JSON 对象（不要输出任何其它文字或代码块标记）：",
             "{\"summary\": \"不超过 120 字的一句话核心结论\", \"keywords\": [\"关键词1\", \"关键词2\"],"
-                    + " \"todos\": [{\"action\": \"要做的具体事项\", \"owner\": \"负责人\", \"deadline\": \"截止时间\"}],"
                     + " \"keypoints\": [{\"title\": \"要点小标题\", \"detail\": \"60~120 字的要点说明\"}]}",
             SUMMARY_RULE_BASE + "访谈场景重点写受访者核心观点与关键判断；");
 
     private static final Spec PODCAST = new Spec(
             "你是播客 show notes 助手。请阅读下面的转写全文，只输出**一个**严格的 JSON 对象（不要输出任何其它文字或代码块标记）：",
             "{\"summary\": \"不超过 120 字的一句话核心结论\", \"keywords\": [\"关键词1\", \"关键词2\"],"
-                    + " \"todos\": [{\"action\": \"要做的具体事项\", \"owner\": \"负责人\", \"deadline\": \"截止时间\"}],"
                     + " \"keypoints\": [{\"title\": \"要点小标题\", \"detail\": \"60~120 字的要点说明\"}]}",
             SUMMARY_RULE_BASE + "播客场景重点写话题主线与最值得记住的观点/启发；");
 
     private static final Spec SHORTVIDEO = new Spec(
             "你是短视频拆解助手。请阅读下面的转写全文，只输出**一个**严格的 JSON 对象（不要输出任何其它文字或代码块标记）：",
             "{\"summary\": \"不超过 120 字的一句话核心结论\", \"keywords\": [\"关键词1\", \"关键词2\"],"
-                    + " \"todos\": [{\"action\": \"要做的具体事项\", \"owner\": \"负责人\", \"deadline\": \"截止时间\"}],"
                     + " \"keypoints\": [{\"title\": \"要点小标题\", \"detail\": \"60~120 字的要点说明\"}]}",
             SUMMARY_RULE_BASE + "短视频场景重点写核心观点与可执行动作，只做内容理解、不做收藏/推荐类判断（D-268）；");
 

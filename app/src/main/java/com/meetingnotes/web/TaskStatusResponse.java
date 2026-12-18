@@ -11,18 +11,16 @@ import java.util.Map;
 
 /**
  * GET /api/v1/tasks/{id} 响应体（T1.5 / T1.6 追加 error_code，S-3 / T3.1 追加摘要三字段 /
- * T3.2 追加 todos，T3.9 追加 template，T4.17 追加 keypoints，T4.18 追加 transcript_punctuated——只增不改）。
+ * T3.9 追加 template，T4.17 追加 keypoints，T4.18 追加 transcript_punctuated）。
  *
  * <p>对外契约字段 snake_case（D-041）：{@code task_id / status / duration_sec / size_bytes /
- * created_at / transcript / error_code / summary / keywords / ai_tier / todos / keypoints /
+ * created_at / transcript / error_code / summary / keywords / ai_tier / keypoints /
  * transcript_punctuated / template}。
  * 任务未到 DONE 时 transcript 恒为 null（接入方以 status 为准轮询）；{@code error_code} 仅 RETRYING/DEAD 有值
  * （稳定错误码，如 ASR_ERROR），其余为 null（D-047，只增不改）；{@code summary/keywords/ai_tier}
- * 为摘要结果（D-068）；{@code todos} 为待办数组（元素 snake_case：action/owner/deadline，
- * T3.5 起元素**只增** `done`（勾选状态，老数据无此字段按 false 读），owner/deadline 未知为 null），
- * AI 未启用或失败时为 null（T3.2/D-069）；{@code keypoints} 为要点数组（元素 title/detail，
+ * 为摘要结果（D-068）；{@code keypoints} 为要点数组（元素 title/detail，
  * T4.17/D-109 第 13 键）：LLM 输出缺失/形状不合法或历史任务为 null（与「未生成」同语义，
- * 不影响 summary/keywords/todos）；{@code transcript_punctuated} 为 AI 加标点转写全文（T4.18 第 14 键）：
+ * 不影响 summary/keywords）；{@code transcript_punctuated} 为 AI 加标点转写全文（T4.18 第 14 键）：
  * 仅 CLOUD 档可用且未超长/未失败时非 null，否则 null（前端回退原始 transcript，任务不受影响）；
  * {@code template} 为摘要模板（T3.9 → P6）：新任务默认 {@code content}（内容总结），
  * 也可为 meeting/course/interview/podcast/shortvideo（显式选择或之后重新生成）；T3.9 之前的旧任务为 null；{@code segments} 为句子级时间戳（T4.35a 第 15 键，元素 start/end 秒 + text）：
@@ -55,7 +53,7 @@ import java.util.Map;
  *
  * <p><b>P3-C2（末尾只增 2 键 = 30 键）</b>：{@code scene_output} 为按 {@code task.scene} 对应
  * {@code scene_template.output_schema} 过滤后的场景结构化结果（course 的 outline/keypoints/definitions/
- * examples/glossary、shortvideo 的四段、generic 的 summary/keypoints/todos）；旧任务/meeting/纯离线为 null。
+ * examples/glossary、shortvideo 的四段、generic 的 summary/keypoints）；旧任务/meeting/纯离线为 null。
  * {@code quiz} 为按需生成的自测题（{@code {"questions":[{"question","answer","explanation"?}]}}，D-269
  * 默认不出题，用户点击 POST /tasks/{id}/quiz 后才有值），未生成为 null。两键只增在末尾，旧键语义不变。
  *
@@ -63,11 +61,7 @@ import java.util.Map;
  * 旧任务/识别失败为 null，前端兜底「通用」）；{@code scene_confidence} 为场景分类置信度（0–1，人工改判后为 null）。
  * 两键只增在末尾，旧 30 键顺序与语义不变。
  *
- * <p><b>P5-C6（末尾只增 1 键 = 34 键）</b>：{@code agent_candidates} 为 B 回传的候选行动项数组
- * （元素 agent_item_id/who/what/when/source_turn/source_task_id/confidence）；无候选为 null（不是空数组），
- * 只返回本人的任务（SQL 已带 user_id）。候选**不会自动变待办**，需用户在详情页勾选后写回。
- *
- * <p><b>P6 卡片（末尾只增 2 键 = 35 键）</b>：{@code ai_title} 为结构化首次成功时写入的 AI 标题
+ * <p><b>P6 卡片（末尾 2 键）</b>：{@code ai_title} 为结构化首次成功时写入的 AI 标题
  * （≤30 字，keypoints[0].title 优先，否则 summary 第一分句；只写一次，重跑不覆盖；旧任务为 null），
  * {@code updated_at} 为任务内容/状态最后更新时间（卡片「更新于」；用户重命名/状态变化/结构化都会刷新）。
  * 两键只增在末尾，旧键语义与顺序不变；列表接口同名只增字段，列表仍不返回 transcript。
@@ -83,7 +77,6 @@ public record TaskStatusResponse(
         String summary,
         List<String> keywords,
         String aiTier,
-        List<TodoItemView> todos,
         List<KeypointView> keypoints,
         String transcriptPunctuated,
         String template,
@@ -105,7 +98,6 @@ public record TaskStatusResponse(
         JsonNode quiz,
         String scene,
         Double sceneConfidence,
-        JsonNode agentCandidates,
         String aiTitle,
         OffsetDateTime updatedAt) {
 

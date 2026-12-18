@@ -97,17 +97,14 @@ public class AgentSessionController {
             // D-376：没有会话 id 时仍走旧签名（行为与旧版逐字节一致，测试桩不受影响）。
             boolean hasConversation = input.conversationId() != null;
             AgentSessionView view = (materialIds != null
-                    ? (input.collection()
-                        ? (hasConversation
-                            ? proxy.createMulti(userId, materialIds, input.question(), input.conversationId())
-                            : proxy.createMulti(userId, materialIds, input.question()))
-                        : proxy.createAutoHints(userId, input.question(), materialIds,
-                            input.conversationId()))
+                    ? (hasConversation
+                        ? proxy.createMulti(userId, materialIds, input.question(), input.conversationId())
+                        : proxy.createMulti(userId, materialIds, input.question()))
                     : autoMode
                         ? proxy.createAuto(userId, input.question(), input.conversationId())
                     : (hasConversation
-                        ? proxy.create(userId, input.taskId(), input.goal(), input.conversationId())
-                        : proxy.create(userId, input.taskId(), input.goal())))
+                        ? proxy.create(userId, input.taskId(), input.question(), input.conversationId())
+                        : proxy.create(userId, input.taskId(), input.question())))
                     .withQuota(quota);
             return respond(view, createStatus(view));
         } catch (AgentProxyClient.BusyException e) {
@@ -142,7 +139,7 @@ public class AgentSessionController {
      * P1a 合并两条回答：A 只做**结构性**校验（恰好两条、形状合法、不同、可选问题），
      * 归属与 {@code succeeded} 状态由 B 判定（A 不存会话，不能越权猜）。
      *
-     * <p>合并是确定性只读操作：不占额度、不建会话、不写回待办。
+     * <p>合并是确定性只读操作：不占额度、不建会话、不改任何材料。
      */
     @PostMapping("/merge")
     public ResponseEntity<?> merge(@RequestBody(required = false) JsonNode body,

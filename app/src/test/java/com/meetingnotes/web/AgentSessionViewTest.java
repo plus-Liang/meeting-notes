@@ -40,16 +40,12 @@ class AgentSessionViewTest {
     @Test
     void dropsUnknownKeysFromEveryLevel() throws Exception {
         AgentSessionView view = view("""
-                {"session_id":"6f1c6f1c6f1c6f1c6f1c6f1c6f1c6f1c","status":"succeeded","goal":"action_items",
+                {"session_id":"6f1c6f1c6f1c6f1c6f1c6f1c6f1c6f1c","status":"succeeded",
                  "task_id":951,"attempt":1,"reused":false,
                  "debug":"stack","transcript":"整段正文","reason":"internal english reason","model":"deepseek-flash",
                  "artifact":{"summary":"一句话","notes":["n1"],
                    "transcript":"正文","debug":{},
-                   "action_items":[{"id":"act-1","who":null,"what":"把方案发到群里","when":"明天",
-                     "source_turn":1,"source_task_id":"951","confidence":0.8,"reason":"why",
-                     "evidence":"张三说明天下午三点前发群里","time_position":"第 3 行",
-                     "owner_status":"explicit","priority":"high","dependency":"等附件确认",
-                     "risk":"方案未定稿","confirmation":"confirmed","internal_note":"drop"}]},
+                   "action_items":[{"id":"act-1","what":"旧字段"}]},
                  "source_task_ids":[920,951],"stats":{"llm_calls":1,"total_tokens":1822,"steps":4,
                    "latency_ms":42100,"debug":"x"},
                  "error_code":null,"created_at":"2026-12-14T02:11:03Z",
@@ -57,71 +53,15 @@ class AgentSessionViewTest {
                 """);
 
         JsonNode json = tree(view);
-        for (String forbidden : List.of("debug", "transcript", "reason", "model")) {
+        for (String forbidden : List.of("debug", "transcript", "reason", "model", "action_items")) {
             assertFalse(json.has(forbidden), "根级不得出现 " + forbidden);
             assertFalse(json.get("artifact").has(forbidden), "artifact 不得出现 " + forbidden);
             assertFalse(json.get("stats").has(forbidden), "stats 不得出现 " + forbidden);
-            assertFalse(json.get("artifact").get("action_items").get(0).has(forbidden),
-                    "action_item 不得出现 " + forbidden);
         }
         assertEquals("一句话", json.get("artifact").get("summary").asText());
         assertNull(json.get("message").asText(null), "succeeded 时 message 必须为 null");
         assertEquals(920L, json.get("source_task_ids").get(0).asLong());
         assertEquals(1, json.get("stats").get("llm_calls").asInt());
-
-        // P1b：字段只增不减，且内部字段仍被丢弃；confirmed 在 A 边界被强制为 pending。
-        JsonNode item = json.get("artifact").get("action_items").get(0);
-        assertEquals("张三说明天下午三点前发群里", item.get("evidence").asText());
-        assertEquals("第 3 行", item.get("time_position").asText());
-        assertEquals("explicit", item.get("owner_status").asText());
-        assertEquals("high", item.get("priority").asText());
-        assertEquals("等附件确认", item.get("dependency").asText());
-        assertEquals("方案未定稿", item.get("risk").asText());
-        assertEquals("pending", item.get("confirmation").asText());
-        assertFalse(item.has("internal_note"), "未知字段不得透出");
-        assertFalse(item.has("conflict"), "单条会话没有 conflict 字段");
-    }
-
-    @Test
-    void keepsNullWhoAndWhenInsteadOfFabricating() throws Exception {
-        AgentSessionView view = view("""
-                {"session_id":"6f1c6f1c6f1c6f1c6f1c6f1c6f1c6f1c","status":"succeeded","goal":"action_items",
-                 "artifact":{"summary":"s","action_items":[{"id":"a","what":"w","source_task_id":"951"}],"notes":[]},
-                 "source_task_ids":[951]}
-                """);
-
-        AgentSessionView.ActionItem item = view.artifact().actionItems().get(0);
-        assertNull(item.who());
-        assertNull(item.when());
-        assertNull(item.sourceTurn());
-        assertEquals("951", item.sourceTaskId());
-        assertEquals(951L, view.sourceTaskIds().get(0));
-        // P1b：字段缺失时全部 null/默认 pending，不补造。
-        assertNull(item.evidence());
-        assertNull(item.timePosition());
-        assertNull(item.ownerStatus());
-        assertNull(item.priority());
-        assertNull(item.dependency());
-        assertNull(item.risk());
-        assertEquals("pending", item.confirmation());
-    }
-
-    @Test
-    void invalidActionEnumsBecomeNullAndTextIsClipped() throws Exception {
-        String longEvidence = "证".repeat(260);
-        AgentSessionView view = view("""
-                {"session_id":"6f1c6f1c6f1c6f1c6f1c6f1c6f1c6f1c","status":"succeeded",
-                 "artifact":{"summary":"s","action_items":[{"id":"a","what":"w",
-                   "source_task_id":"951","evidence":"%s",
-                   "owner_status":"boss","priority":"urgent",
-                   "confirmation":"confirmed"}],"notes":[]}}
-                """.formatted(longEvidence));
-
-        AgentSessionView.ActionItem item = view.artifact().actionItems().get(0);
-        assertEquals(200, item.evidence().length());
-        assertNull(item.ownerStatus());
-        assertNull(item.priority());
-        assertEquals("pending", item.confirmation());
     }
 
     /* ---------------- artifact 只给 succeeded ---------------- */
@@ -198,7 +138,6 @@ class AgentSessionViewTest {
         assertNull(view.stats());
         assertNull(view.attempt());
         assertNull(view.reused());
-        assertNull(view.goal());
         assertNull(view.taskId());
         assertNull(view.startedAt());
         assertTrue(view.sourceTaskIds().isEmpty());
@@ -232,12 +171,11 @@ class AgentSessionViewTest {
     @Test
     void withQuotaKeepsEveryOtherField() throws Exception {
         AgentSessionView view = view("""
-                {"session_id":"6f1c6f1c6f1c6f1c6f1c6f1c6f1c6f1c","status":"queued","goal":"weekly"}
+                {"session_id":"6f1c6f1c6f1c6f1c6f1c6f1c6f1c6f1c","status":"queued"}
                 """).withQuota(new AgentSessionView.Quota(12L, 30L, 18L));
 
         assertNotNull(view.quota());
         assertEquals(18L, view.quota().remaining());
-        assertEquals("weekly", view.goal());
         assertEquals("queued", view.status());
     }
 
@@ -246,9 +184,9 @@ class AgentSessionViewTest {
     @Test
     void keepsOnlyValidSourcesAndNormalizesTurns() throws Exception {
         AgentSessionView view = view("""
-                {"session_id":"6f1c6f1c6f1c6f1c6f1c6f1c6f1c6f1c","status":"succeeded","goal":"ask",
+                {"session_id":"6f1c6f1c6f1c6f1c6f1c6f1c6f1c6f1c","status":"succeeded",
                  "task_id":null,
-                 "artifact":{"summary":"两条材料的共同点…","action_items":[],"notes":[],
+                 "artifact":{"summary":"两条材料的共同点…","notes":[],
                    "sources":[
                      {"task_id":951,"turn":2,"quote":"预算周五前给","score":0.9},
                      {"task_id":"952","turn":0,"quote":"客户反馈"},
@@ -272,7 +210,7 @@ class AgentSessionViewTest {
     void artifactWithoutSourcesKeepsEmptyList() throws Exception {
         AgentSessionView view = view("""
                 {"session_id":"6f1c6f1c6f1c6f1c6f1c6f1c6f1c6f1c","status":"succeeded",
-                 "artifact":{"summary":"一句话","action_items":[],"notes":[]}}
+                 "artifact":{"summary":"一句话","notes":[]}}
                 """);
 
         assertTrue(view.artifact().sources().isEmpty());

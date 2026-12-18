@@ -1,15 +1,5 @@
-/* components-detail.css —— 详情页组件：待办 / 逐字稿 / 播放器 / 链接导入 / 上传拖拽 / 站内抽屉（从 components.css 拆出） */
-/* ========== 待办 ========== */
-.todo-item { padding: 12px 0; border-top: 1px dotted var(--rule); font-size: var(--fs-sm); }
-.todo-item:first-of-type { border-top: 0; }
-.todo-row { display: flex; align-items: flex-start; gap: 10px; }
-.todo-row input[type="checkbox"] { margin-top: 4px; }
-.todo-row .todo-main { flex: 1; min-width: 0; }
-.todo-main.done .todo-action-text { text-decoration: line-through; color: var(--ink-3); }
-.todo-action-text { color: var(--ink); line-height: 1.7; }
-.todo-meta { color: var(--ink-3); font: 400 var(--fs-label)/1.7 var(--mono); margin-top: 2px; font-variant-numeric: tabular-nums; letter-spacing: .04em; }
-.todo-actions { display: flex; gap: 8px; flex: none; }
-.todo-ground, .summary-ground { margin-top: 6px; color: var(--ink-3); font: 400 var(--fs-label)/1.7 var(--mono); letter-spacing: .02em; }
+/* components-detail.css —— 详情页组件：逐字稿 / 播放器 / 链接导入 / 上传拖拽 / 站内抽屉（从 components.css 拆出） */
+.summary-ground { margin-top: 6px; color: var(--ink-3); font: 400 var(--fs-label)/1.7 var(--mono); letter-spacing: .02em; }
 .ground-miss { color: var(--ink-3); }
 .summary-ground { margin-top: 12px; padding: 12px 14px; border: 1px dotted var(--rule); border-radius: var(--r-field); }
 .summary-ground-title { color: var(--ink-2); font-weight: 400; margin-bottom: 4px; }

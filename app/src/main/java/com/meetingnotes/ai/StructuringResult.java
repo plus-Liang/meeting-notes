@@ -8,7 +8,7 @@ import java.util.List;
  * 结构化结果：三档**同构**输出（T3.3 ④，D-020；T4.17 增 keypoints；P3-C2 增 scene_output）。
  *
  * <p>上层（worker / 落库）只认这一个 DTO，不写"云档这么读、本地档那么读"的三套分支。
- * {@code summary} 非空；{@code keywords}/{@code todos} 恒非 null（可为空列表）；
+ * {@code summary} 非空；{@code keywords} 恒非 null（可为空列表）；
  * {@code keypoints} 可为 null（未生成：LLM 输出缺失/形状不合法，或 EXTRACTIVE 档不产要点——
  * 与历史任务同语义，**不参与降级判定**，见 D-109）；{@code sceneOutput} 为按 scene_template
  * output_schema 过滤后的场景结构化结果，可为 null（meeting/旧任务/纯离线/模型输出不可用）；
@@ -17,7 +17,6 @@ import java.util.List;
 public record StructuringResult(
         String summary,
         List<String> keywords,
-        List<TodoService.TodoItem> todos,
         List<KeyPoint> keypoints,
         JsonNode sceneOutput,
         AiTier aiTier) {

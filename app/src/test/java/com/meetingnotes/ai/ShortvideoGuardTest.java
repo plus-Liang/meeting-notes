@@ -21,11 +21,10 @@ class ShortvideoGuardTest {
     private static final ObjectMapper MAPPER = new ObjectMapper();
 
     private static StructuringResult result(String summary, List<String> keywords,
-                                            List<TodoService.TodoItem> todos,
                                             List<StructuringResult.KeyPoint> keypoints,
                                             String sceneJson) throws Exception {
         JsonNode scene = sceneJson == null ? null : MAPPER.readTree(sceneJson);
-        return new StructuringResult(summary, keywords, todos, keypoints, scene, AiTier.CLOUD);
+        return new StructuringResult(summary, keywords, keypoints, scene, AiTier.CLOUD);
     }
 
     @Test
@@ -33,8 +32,6 @@ class ShortvideoGuardTest {
         StructuringResult input = result(
                 "这个视频值得收藏。不建议收藏这个视频。值得注意的点有很多。",
                 List.of("值得收藏", "值得注意"),
-                List.of(new TodoService.TodoItem("值得入手", "张三", null),
-                        new TodoService.TodoItem("整理笔记", "李四", "明天")),
                 List.of(new StructuringResult.KeyPoint("值得一看", "这个内容不值得收藏。"),
                         new StructuringResult.KeyPoint("复述", "能复述出来才算学会。")),
                 """
@@ -47,8 +44,6 @@ class ShortvideoGuardTest {
 
         assertEquals("值得注意的点有很多。", out.summary(), "结论句整句删除，正常「值得注意」保留");
         assertEquals(List.of("值得注意"), out.keywords(), "收藏结论关键词删除");
-        assertEquals(1, out.todos().size(), "收藏结论待办删除");
-        assertEquals("整理笔记", out.todos().get(0).action());
         assertEquals(1, out.keypoints().size(), "含结论的要点整条删除");
         assertEquals("复述", out.keypoints().get(0).title());
 
@@ -65,19 +60,19 @@ class ShortvideoGuardTest {
     @Test
     void summaryFallsBackToOneLineSummaryThenViewpointThenNeutral() throws Exception {
         StructuringResult oneLine = result("这个视频值得收藏。", List.of(),
-                List.of(), List.of(),
+                List.of(),
                 "{\"one_line_summary\":\"先想清楚问题再记笔记。\",\"core_viewpoints\":[\"值得收藏\"]}");
         assertEquals("先想清楚问题再记笔记。", ShortvideoGuard.clean(oneLine).summary(),
                 "第一回退：scene_output.one_line_summary");
 
         StructuringResult viewpoint = result("不建议收藏这个视频。", List.of(),
-                List.of(), List.of(),
+                List.of(),
                 "{\"one_line_summary\":\"值得保存\",\"core_viewpoints\":[\"值得收藏\",\"复述检验学习\"]}");
         assertEquals("复述检验学习", ShortvideoGuard.clean(viewpoint).summary(),
                 "第二回退：core_viewpoints[0]（跳过被删的结论句）");
 
         StructuringResult neutral = result("值得一看。", List.of(),
-                List.of(), List.of(),
+                List.of(),
                 "{\"one_line_summary\":\"收藏价值很高\",\"core_viewpoints\":[\"值得收藏\"]}");
         assertEquals(ShortvideoGuard.NEUTRAL_SUMMARY, ShortvideoGuard.clean(neutral).summary(),
                 "全部删空 → 固定中性文本，不得用收藏结论补位");
@@ -87,7 +82,7 @@ class ShortvideoGuardTest {
     @Test
     void normalZhiDeExpressionsAreNotTouched() throws Exception {
         StructuringResult input = result("值得注意的点：复述比抄写更重要。这个问题值得参考。",
-                List.of("值得参考"), List.of(),
+                List.of("值得参考"),
                 List.of(new StructuringResult.KeyPoint("值得注意", "这个细节值得注意。")),
                 "{\"one_line_summary\":\"值得注意的问题优先处理。\"}");
 
@@ -102,14 +97,12 @@ class ShortvideoGuardTest {
     @Test
     void emptiedArraysStayEmptyInsteadOfBeingFilled() throws Exception {
         StructuringResult input = result("", List.of("值得收藏", "收藏一下"),
-                List.of(new TodoService.TodoItem("值得入手", null, null)),
                 List.of(new StructuringResult.KeyPoint("值得一看", "收藏价值高。")),
                 "{\"core_viewpoints\":[\"值得保存\"],\"arguments\":[],\"actions\":[],\"one_line_summary\":\"建议保存\"}");
 
         StructuringResult out = ShortvideoGuard.clean(input);
 
         assertTrue(out.keywords().isEmpty(), "keywords 删空留空数组");
-        assertTrue(out.todos().isEmpty(), "todos 删空留空数组");
         assertTrue(out.keypoints().isEmpty(), "keypoints 删空留空数组");
         assertEquals(ShortvideoGuard.NEUTRAL_SUMMARY, out.summary());
         assertNoForbidden(out);
@@ -127,16 +120,11 @@ class ShortvideoGuardTest {
         return values;
     }
 
-    /** 全文（summary/keywords/todos/keypoints/scene_output 所有字符串）不得再出现收藏结论模式。 */
+    /** 全文（summary/keywords/keypoints/scene_output 所有字符串）不得再出现收藏结论模式。 */
     private static void assertNoForbidden(StructuringResult result, String... allowedNormalWords) {
         List<String> texts = new ArrayList<>();
         texts.add(result.summary());
         texts.addAll(result.keywords());
-        result.todos().forEach(todo -> {
-            texts.add(todo.action());
-            texts.add(todo.owner());
-            texts.add(todo.deadline());
-        });
         if (result.keypoints() != null) {
             result.keypoints().forEach(keypoint -> {
                 texts.add(keypoint.title());

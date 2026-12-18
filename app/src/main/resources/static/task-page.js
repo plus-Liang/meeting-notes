@@ -419,12 +419,11 @@
   function noSpeechHint(text) {
     return '<p class="hint">' + text + '</p>';
   }
-  var NO_SPEECH_SUMMARY = '这段音频未识别到语音（可能是纯音乐、静音或无人声），所以没有摘要、关键词和待办。';
-  var NO_SPEECH_TODOS = '这段音频未识别到语音，没有待办。';
+  var NO_SPEECH_SUMMARY = '这段音频未识别到语音（可能是纯音乐、静音或无人声），所以没有摘要和关键词。';
 
   /* T4.23（D-121）：摘要依据——逐摘要句在原文里按连续 2–3 句窗口找依据（口径复用 mnGroundSummaryWindow）；
-     T4.120：三档文案抽常量——摘要常是跨句压缩改写，0 命中是正常现象，话术不再用待办那套「直接依据」措辞；
-     待办依据（todo-ground）句短常直接抄原文、口径不同，保持原样不动。绝不声称是模型给出的依据 */
+     T4.120：三档文案抽常量——摘要常是跨句压缩改写，0 命中是正常现象；
+     绝不声称是模型给出的依据 */
   var SUMMARY_GROUND_TITLE = '摘要依据 · 逐句对齐 '; /* 后接 'k/N' */
   var SUMMARY_GROUND_MISS  = '改写表述，未逐句对上原文';
   var SUMMARY_GROUND_ZERO  = '摘要经压缩改写，未逐句对上原文；可点右栏关键词核查原文。';
@@ -452,7 +451,7 @@
   }
 
   /* T4.15⑧：关键词 chip 可定位（命中有依据句才可点，点它跳到逐字稿高亮；未命中保持不可点）。
-     T4.41：关键词独立成块（定稿稿骨架：右栏 待办/关键词/模板/转写口径/导出） */
+     T4.41：关键词独立成块（定稿稿骨架：右栏 关键词/模板/转写口径/导出） */
   function keywordsHtml(data) {
     if (!data.keywords || !data.keywords.length) {
       return data.keywords ? '<div class="section"><h2>关键词</h2><p class="hint" style="margin:0">没有关键词。</p></div>' : '';
@@ -543,43 +542,10 @@
     return html + '</div>';
   }
 
-  /* P5-C6：候选行动项（B 产物，只展示；用户勾选并点「确认写入待办」后才写，未勾选不调用） */
-  function agentCandidatesHtml(data) {
-    var items = Array.isArray(data.agent_candidates) ? data.agent_candidates : [];
-    if (!items.length) return '';
-    var rows = items.map(function (item) {
-      var meta = [];
-      meta.push('负责人：' + todoOwnerText(item.who));
-      meta.push('时间：' + (item.when || '未指定'));
-      if (item.source_task_id) {
-        meta.push('来自任务 #' + item.source_task_id);
-      } else if (item.source_turn !== null && item.source_turn !== undefined && item.source_turn !== '') {
-        meta.push('来源：第 ' + item.source_turn + ' 轮');
-      }
-      if (typeof item.confidence === 'number') {
-        meta.push('置信度 ' + Math.round(item.confidence * 100) + '%');
-      }
-      return '<div class="todo-item">' +
-        '<div class="todo-row">' +
-        '<input type="checkbox" class="agent-cand-check" data-id="' + escapeAttr(item.agent_item_id) + '"' +
-        ' aria-label="选择候选行动项">' +
-        '<div class="todo-main">' +
-        '<div class="todo-action-text">' + escapeHtml(item.what || '') + '</div>' +
-        '<div class="todo-meta">' + escapeHtml(meta.join(' · ')) + '</div>' +
-        '</div></div></div>';
-    }).join('');
-    return '<div class="section" id="agentCandidatesBox"><div class="section-head"><h2>候选行动项</h2>' +
-      '<span class="hint" id="agentCandMsg" hidden></span></div>' +
-      '<p class="hint" style="margin:0 0 8px">Agent 生成的建议，勾选后才会写入待办；不勾选不写入。</p>' +
-      '<div class="agent-cand-list">' + rows + '</div>' +
-      '<button type="button" class="btn-secondary" id="agentCandWriteBtn" style="margin-top:10px">确认写入待办</button>' +
-      '</div>';
-  }
-
   /* ===== P6-RELATED：相关材料（只读参考） =====
    * 数据来自 GET /api/v1/tasks/{id}/related?limit=3（同用户/同场景/已完成，最多 3 条）；
    * 只展示标题 / 摘要一行 / 更新时间，点击跳详情。没有 → 「暂无相关材料」；
-   * 请求失败 → 如实说暂时无法加载，不编造。不自动复制待办、不写库、不调用 LLM。 */
+   * 请求失败 → 如实说暂时无法加载，不编造。不写库、不调用 LLM。 */
   var relatedLoadedFor = null;
 
   function relatedHtml() {
@@ -623,18 +589,6 @@
     });
   }
 
-  /* T4.15⑨：待办可勾选（PATCH）/ 可删除（DELETE）/ 依据定位⑧；D-104 口径：匹配不到就写未命中话术（待办措辞保持 T4.120 改动前原样，与摘要依据口径不同） */
-  function todosHtml(data) {
-    var html = '<div class="section"><div class="section-head"><h2>待办</h2>' +
-      '<span class="hint" id="todoMsg" hidden></span></div><div id="todoList">';
-    if (data.todos === null || data.todos === undefined) {
-      html += transcript === '' ? noSpeechHint(NO_SPEECH_TODOS) : nullHint();
-    } else if (!data.todos.length) {
-      html += '<p class="hint" style="margin:0">本段内容没有待办事项。</p>';
-    }
-    return html + '</div></div>';
-  }
-
   /* T4.18：转写优先用 AI 标点文本（transcript_punctuated），一句一行；无标点回退原始转写（旧渲染口径）。
      展示文本 = mnSplitSentences(transcript)，定位/复制/依据都以它为准（normalize+bigram 口径不变） */
   function transcriptHtml(data) {
@@ -653,15 +607,14 @@
     return html + '</div>';
   }
 
-  /* T4.18：导出勾选（摘要/关键词/要点/转写/待办 + 全选）。默认不含待办（观察期，D-109）；至少勾 1 项才能下载 */
+  /* T4.18：导出勾选（摘要/关键词/要点/转写 + 全选）；至少勾 1 项才能下载 */
   var EXPORT_SECTIONS = [
     { key: 'summary', label: '摘要' },
     { key: 'keywords', label: '关键词' },
     { key: 'keypoints', label: '要点' },
-    { key: 'transcript', label: '转写' },
-    { key: 'todos', label: '待办' }
+    { key: 'transcript', label: '转写' }
   ];
-  var exportSel = { summary: true, keywords: true, keypoints: true, transcript: true, todos: false };
+  var exportSel = { summary: true, keywords: true, keypoints: true, transcript: true };
 
   function exportHtml(data) {
     var boxes = EXPORT_SECTIONS.map(function (s) {
@@ -673,7 +626,7 @@
       '<button type="button" class="btn-secondary export-all" id="exportAllBtn">全选</button></div>' +
       '<button type="button" class="btn-secondary" id="exportBtn">下载 Markdown</button>' +
       '<p class="hint" id="exportMsg" style="margin-top:8px">当前模板：' + escapeHtml(templateText(data.template)) +
-        '。至少勾选一项；默认不含待办（观察期）。导出内容为 Markdown 纪要文件。</p></div>';
+        '。至少勾选一项。导出内容为 Markdown 纪要文件。</p></div>';
   }
 
   /* T4.21（D-115）：详情页删除入口（二次确认文案含"不可恢复/配额不退还"；成功跳回列表） */
@@ -777,7 +730,7 @@
       '<label for="restructureTemplate">摘要模板</label>' +
       '<select id="restructureTemplate" aria-label="选择重新生成使用的模板">' + options + '</select>' +
       '<button type="button" class="btn-secondary" id="restructureBtn">重新生成</button></div>' +
-      '<p class="hint" id="restructureMsg" style="margin-top:8px">只用已保存的转写重跑摘要/关键词/待办/要点：不重跑转写、不新建任务、不消耗配额；但会<b>覆盖</b>当前结果与模板。「内容总结」只用于首次生成，重新生成需选择会议/课程/访谈/播客/短视频之一。</p></div>';
+      '<p class="hint" id="restructureMsg" style="margin-top:8px">只用已保存的转写重跑摘要/关键词/要点：不重跑转写、不新建任务、不消耗配额；但会<b>覆盖</b>当前结果与模板。「内容总结」只用于首次生成，重新生成需选择会议/课程/访谈/播客/短视频之一。</p></div>';
   }
 
   function bindRestructure(data) {
@@ -794,14 +747,14 @@
       /* T4.57：站内确认弹窗（共享 confirm.js）——焦点落「取消」，Esc/遮罩=取消 */
       if (!(await confirmDialog({
         title: '重新生成确认',
-        desc: '按「' + TEMPLATE_NAMES[template] + '」模板重新生成？将覆盖当前摘要/关键词/待办/要点与模板（不重跑转写、不消耗配额）。',
+        desc: '按「' + TEMPLATE_NAMES[template] + '」模板重新生成？将覆盖当前摘要/关键词/要点与模板（不重跑转写、不消耗配额）。',
         okText: '重新生成'
       }))) return;
       btn.disabled = true;
       msg.textContent = '重新生成中…（AI 调用可能需要一点时间）';
       postJson('api/v1/tasks/' + data.task_id + '/restructure', { template: template }).then(function (resp) {
         if (resp.__httpStatus === 200) {
-          window.location.reload(); /* 成功后整页刷新：新摘要/关键词/待办/要点/模板全量可见 */
+          window.location.reload(); /* 成功后整页刷新：新摘要/关键词/要点/模板全量可见 */
           return;
         }
         btn.disabled = false;
@@ -946,7 +899,7 @@
       '<p class="hint" id="shareMsg" style="margin:4px 0 0"></p></div>' +
       '<div id="shareList" class="share-list" style="margin-top:10px"></div>' +
       '<p style="margin-top:10px"><button type="button" class="btn-danger" id="shareRevokeAllBtn">撤销全部链接</button></p>' +
-      '<p class="hint" style="margin-top:8px">拿到链接的人无需登录，只能只读查看这一条任务（摘要/关键词/待办/要点/转写），' +
+      '<p class="hint" style="margin-top:8px">拿到链接的人无需登录，只能只读查看这一条任务（摘要/关键词/要点/转写），' +
       '不能编辑或删除；链接默认 7 天有效，撤销后立即失效。</p></div>';
   }
 
@@ -1284,8 +1237,8 @@
       html += '<section id="v7sec' + i + '"><h3><span class="mn-v7-num">' + num + '</span><strong>' +
         escapeHtml(s.title) + '</strong></h3>' + s.html + '</section>';
     });
-    /* 真实产出的关键词/待办/候选行动项收在总结 tab 底部：可操作、不伪造，也不占满页面 */
-    html += keywordsHtml(data) + todosHtml(data) + agentCandidatesHtml(data) + relatedHtml();
+    /* 真实产出的关键词收在总结 tab 底部：可操作、不伪造，也不占满页面 */
+    html += keywordsHtml(data) + relatedHtml();
     return html + '</div>';
   }
 
@@ -1704,8 +1657,6 @@
     if (status === 'DONE') {
       bindExport(data);
       bindDelete(data);
-      initTodos(data);
-      bindAgentCandidates(data);
       bindKeywordChips(data);
       bindSummaryGround(data);
       initMeta(data);
@@ -2423,145 +2374,6 @@
       });
   }
 
-
-  /* P5-C6：候选行动项写回（用户显式勾选 + 点确认；未勾选不调用；成功后重读详情刷新待办） */
-  function bindAgentCandidates(data) {
-    var btn = document.getElementById('agentCandWriteBtn');
-    if (!btn) return;
-    var msg = document.getElementById('agentCandMsg');
-    btn.addEventListener('click', function () {
-      var checked = Array.prototype.slice.call(
-        document.querySelectorAll('#agentCandidatesBox .agent-cand-check:checked')
-      ).map(function (box) {
-        return box.getAttribute('data-id');
-      }).filter(function (v) {
-        return !!v;
-      });
-      if (!checked.length) {
-        if (msg) {
-          msg.textContent = '请先勾选要写入的候选行动项。';
-          msg.hidden = false;
-        }
-        return; /* 未勾选：不调用写回接口 */
-      }
-      btn.disabled = true;
-      btn.textContent = '写入中…';
-      sendJson('api/v1/tasks/' + data.task_id + '/agent-todos', 'POST', { agent_item_ids: checked })
-        .then(function (resp) {
-          if (resp.__httpStatus !== 200) {
-            if (msg) {
-              msg.textContent = '写入失败（' + (resp.code || 'HTTP ' + resp.__httpStatus) + '）：' +
-                (resp.message || '请稍后重试');
-              msg.hidden = false;
-            }
-            btn.disabled = false;
-            btn.textContent = '确认写入待办';
-            return;
-          }
-          var notice = '已写入 ' + (resp.written || 0) + ' 条，跳过 ' + (resp.skipped || 0) +
-            ' 条（已写入过的不会重复写入）。';
-          refreshDetail(data.task_id).then(function () {
-            var fresh = document.getElementById('agentCandMsg');
-            if (fresh) {
-              fresh.textContent = notice;
-              fresh.hidden = false;
-            }
-          });
-        });
-    });
-  }
-
-  /* T4.15⑨：待办渲染与交互（checkbox → PATCH {done}；删除 → DELETE；乐观更新 + 失败回滚 + 行内错误） */
-  var todos = [];
-
-  function todoGroundHtml(action) {
-    var hit = mnGroundSentence(action, transcript);
-    if (hit) {
-      return '<div class="todo-ground">依据 · 在原文中匹配到的句子：<button type="button" class="ground-link" data-sent="' +
-        hit.index + '">「' + escapeHtml(hit.sentence.length > 60 ? hit.sentence.slice(0, 60) + '…' : hit.sentence) + '」</button></div>';
-    }
-    return '<div class="todo-ground">依据 · <span class="ground-miss">未找到直接依据</span></div>';
-  }
-
-  /* P6-UI：行动项负责人为空（null/undefined/空白/"null"）→ 显示「待确认」，不显示 null/空白 */
-  function todoOwnerText(owner) {
-    if (owner === null || owner === undefined) return '待确认';
-    var text = String(owner).trim();
-    if (!text || text.toLowerCase() === 'null') return '待确认';
-    return text;
-  }
-
-  function renderTodoList() {
-    var listEl = document.getElementById('todoList');
-    if (!listEl || !todos.length) return;
-    listEl.innerHTML = todos.map(function (t, i) {
-      var meta = [];
-      meta.push('负责人：' + escapeHtml(todoOwnerText(t.owner)));
-      meta.push('截止：' + escapeHtml(t.deadline ? String(t.deadline) : '未指定'));
-      return '<div class="todo-item">' +
-        '<div class="todo-row">' +
-        '<input type="checkbox" class="todo-check" data-index="' + i + '"' + (t.done ? ' checked' : '') +
-        ' aria-label="标记待办完成状态">' +
-        '<div class="todo-main' + (t.done ? ' done' : '') + '">' +
-        '<div class="todo-action-text">' + escapeHtml(t.action || '') + '</div>' +
-        '<div class="todo-meta">' + meta.join(' · ') + '</div>' +
-        todoGroundHtml(t.action) +
-        '</div>' +
-        '<div class="todo-actions"><button type="button" class="todo-del" data-index="' + i + '">删除</button></div>' +
-        '</div></div>';
-    }).join('');
-    listEl.querySelectorAll('.todo-check').forEach(function (box) {
-      box.addEventListener('change', function () {
-        var idx = Number(box.getAttribute('data-index'));
-        var prev = todos[idx].done;
-        todos[idx].done = box.checked; /* 乐观更新 */
-        renderTodoList();
-        sendJson('api/v1/tasks/' + id + '/todos/' + idx, 'PATCH', { done: box.checked }).then(function (data) {
-          if (data.__httpStatus !== 200) {
-            todos[idx] && (todos[idx].done = prev); /* 失败回滚 */
-            renderTodoList();
-            todoMsgShow('更新失败（' + (data.code || 'HTTP ' + data.__httpStatus) + '）：' + (data.message || '请稍后重试'));
-          } else {
-            todos[idx] && (todos[idx] = data.todo); /* 以服务端返回为准（幂等写，D-072 口径不动） */
-            renderTodoList();
-          }
-        });
-      });
-    });
-    listEl.querySelectorAll('.todo-del').forEach(function (btn) {
-      btn.addEventListener('click', function () {
-        var idx = Number(btn.getAttribute('data-index'));
-        var removed = todos.splice(idx, 1); /* 乐观移除；DELETE 非幂等（后续 index 移位），本地数组与服务端保持同步 */
-        renderTodoList();
-        sendJson('api/v1/tasks/' + id + '/todos/' + idx, 'DELETE').then(function (data) {
-          if (data.__httpStatus !== 200) {
-            todos.splice(idx, 0, removed[0]); /* 失败回滚 */
-            renderTodoList();
-            todoMsgShow('删除失败（' + (data.code || 'HTTP ' + data.__httpStatus) + '）：' + (data.message || '请稍后重试'));
-          }
-        });
-      });
-    });
-    listEl.querySelectorAll('.ground-link').forEach(function (a) {
-      a.addEventListener('click', function () {
-        jumpToSentence(Number(a.getAttribute('data-sent')));
-      });
-    });
-  }
-
-  function todoMsgShow(text) {
-    var el = document.getElementById('todoMsg');
-    if (!el) return;
-    el.textContent = text;
-    el.hidden = false;
-  }
-
-  function initTodos(data) {
-    todos = Array.isArray(data.todos) ? data.todos.map(function (t) {
-      return { action: t.action, owner: t.owner, deadline: t.deadline, done: !!t.done };
-    }) : [];
-    renderTodoList();
-  }
 
   /* T4.15⑧：关键词点击定位（chip 在 summaryHtml 里按命中与否设置 linkable） */
   function bindKeywordChips() {

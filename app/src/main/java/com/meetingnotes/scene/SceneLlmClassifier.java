@@ -36,7 +36,7 @@ final class SceneLlmClassifier {
             你是材料场景分类器。请只输出一个 JSON 对象，不要输出任何其它文字或代码块标记：
             {"scene": "meeting|course|shortvideo|generic", "confidence": 0.0-1.0, "reason": "不超过 50 字"}
             判定口径：
-            - meeting：多人轮流发言、议程/决定/行动项/下次会议；
+        - meeting：多人轮流发言、议程/决定/下次会议；
             - course：单人讲授、例题/公式/术语/这一节/我们来看；
             - shortvideo：时长 < 5 分钟、强观点、口语化，不分段；
             - 访谈、播客一律输出 generic；拿不准也输出 generic 并给低 confidence。

@@ -83,7 +83,7 @@ class AgentProxyTransportTest {
     void sendsServiceTokenUserHeaderAndJsonBody() {
         responseBody = "{\"session_id\":\"" + SESSION + "\",\"status\":\"queued\",\"attempt\":1}";
 
-        AgentSessionView view = client.create(USER, 951L, "weekly");
+        AgentSessionView view = client.create(USER, 951L, "问材料内容");
 
         assertEquals("queued", view.status());
         assertEquals("shared-secret", tokenHeader.get());
@@ -91,7 +91,7 @@ class AgentProxyTransportTest {
         assertTrue(contentType.get() != null && contentType.get().startsWith("application/json"), contentType.get());
         assertTrue(body.get().contains("\"user_id\":7"), body.get());
         assertTrue(body.get().contains("\"task_id\":951"), body.get());
-        assertTrue(body.get().contains("\"goal\":\"weekly\""), body.get());
+        assertTrue(body.get().contains("\"question\":"), body.get());
     }
 
     /* ---------------- 跨端契约：B 真实 429 形状（头带秒数、body 无秒数） ---------------- */
@@ -103,7 +103,7 @@ class AgentProxyTransportTest {
         responseRetryAfter = "5"; // = B 的 BUSY_RETRY_AFTER_SECONDS
 
         AgentProxyClient.BusyException e = assertThrows(AgentProxyClient.BusyException.class,
-                () -> client.create(USER, 951L, "action_items"));
+                () -> client.create(USER, 951L, "问材料内容"));
 
         assertEquals(5, e.retryAfterSeconds());
         assertEquals("Agent 正在处理另一条请求，请约 5 秒后重试", e.getMessage());
@@ -117,7 +117,7 @@ class AgentProxyTransportTest {
         responseRetryAfter = "9";
 
         AgentProxyClient.BusyException e = assertThrows(AgentProxyClient.BusyException.class,
-                () -> client.create(USER, 951L, "action_items"));
+                () -> client.create(USER, 951L, "问材料内容"));
 
         assertEquals(9, e.retryAfterSeconds());
         assertEquals("Agent 正在处理另一条请求，请约 9 秒后重试", e.getMessage());
@@ -130,7 +130,7 @@ class AgentProxyTransportTest {
         responseRetryAfter = null;
 
         AgentProxyClient.BusyException e = assertThrows(AgentProxyClient.BusyException.class,
-                () -> client.create(USER, 951L, "action_items"));
+                () -> client.create(USER, 951L, "问材料内容"));
 
         assertEquals(5, e.retryAfterSeconds());
     }

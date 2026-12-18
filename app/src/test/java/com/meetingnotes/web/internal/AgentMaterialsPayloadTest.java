@@ -1,7 +1,6 @@
 package com.meetingnotes.web.internal;
 
 import com.meetingnotes.web.KeypointView;
-import com.meetingnotes.web.TodoItemView;
 import org.junit.jupiter.api.Test;
 import org.springframework.test.web.servlet.MvcResult;
 
@@ -37,7 +36,7 @@ class AgentMaterialsPayloadTest extends AgentFilterTestSupport {
                 new AgentInternalController.MaterialView(926, "meeting", "摘要",
                         List.of(new KeypointView("要点", "说明")),
                         List.of(new AgentInternalController.SnippetView("结构化片段", "张三", 1, 0.0, 10.0, false)),
-                        List.of(new TodoItemView("待办", "张三", "周五", false)), time()))));
+                        time()))));
         mvc.perform(authedGet(url() + "?scene=meeting&limit=50"))
                 .andExpect(status().isOk())
                 .andExpect(jsonPath("$.items[0].task_id").value(926))
@@ -49,8 +48,6 @@ class AgentMaterialsPayloadTest extends AgentFilterTestSupport {
                 .andExpect(jsonPath("$.items[0].snippets[0].line").value(1))
                 .andExpect(jsonPath("$.items[0].snippets[0].start").value(0.0))
                 .andExpect(jsonPath("$.items[0].snippets[0].end").value(10.0))
-                .andExpect(jsonPath("$.items[0].todos[0].action").value("待办"))
-                .andExpect(jsonPath("$.items[0].todos[0].done").value(false))
                 .andExpect(jsonPath("$.items[0].updated_at").exists())
                 .andExpect(jsonPath("$.items[0].transcript").doesNotExist())
                 .andExpect(jsonPath("$.items[0].raw_text").doesNotExist())

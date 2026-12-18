@@ -49,17 +49,6 @@ class ExtractiveStructurerTest {
     }
 
     @Test
-    void todosComeFromTriggerSentences() {
-        List<TodoService.TodoItem> todos = ExtractiveStructurer.extract(TRANSCRIPT).todos();
-
-        assertFalse(todos.isEmpty(), "命中'负责/下周三/截止'的句子应产出待办");
-        TodoService.TodoItem first = todos.get(0);
-        assertTrue(first.action().contains("上线计划"), "action 必须来自原文，实际：" + first.action());
-        assertEquals("张三", first.owner(), "规则版能抽到'由张三负责'的 owner");
-        assertEquals("下周三", first.deadline(), "相对时间词保留原词，不换算");
-    }
-
-    @Test
     void sentencesSplitOnChineseAndEnglishPunctuation() {
         List<String> sentences = ExtractiveSegmenter.sentences("第一句。第二句！第三句？第四句；\n第五句");
 
@@ -95,7 +84,6 @@ class ExtractiveStructurerTest {
         StructuringResult result = ExtractiveStructurer.extract("");
 
         assertTrue(result.summary().isEmpty());
-        assertTrue(result.todos().isEmpty());
         assertTrue(result.keywords().isEmpty());
     }
 
@@ -173,19 +161,6 @@ class ExtractiveStructurerTest {
     }
 
     @Test
-    void todoActionStripsVerbalPrefix() {
-        // 口头前缀剥离（卡 3）：action 不以"然后/我们"开头，且不改变原文核心词
-        String action = ExtractiveStructurer.stripVerbalPrefix("然后我们明天需要把部署文档提交");
-
-        assertEquals("明天需要把部署文档提交", action, "口头前缀应剥到实词为止");
-
-        List<TodoService.TodoItem> todos = ExtractiveStructurer
-                .extract("然后我们需要把部署文档提交给运维团队。").todos();
-        assertFalse(todos.isEmpty(), "'需要/提交'命中触发词应产出待办");
-        assertFalse(todos.get(0).action().startsWith("然后"), "action 不能带口头前缀，实际：" + todos.get(0).action());
-    }
-
-    @Test
     void fewSentenceTextStillSelectsBeyondTheFirstTwo() {
         // 选取数必须在循环前锁定（T3.4 实机 104 发现的 T3.3 遗留缺陷：4 句只选 2 句，summary 退化成首句）
         String text = "今天我们确认了发布日期。然后运维组要准备扩容方案。市场部负责准备宣传材料。最后所有人下周三之前完成自测。";
@@ -197,12 +172,4 @@ class ExtractiveStructurerTest {
         assertTrue(summary.contains("自测"), "第 4 句（结尾）也必须参与选取，实际：" + summary);
     }
 
-    @Test
-    void expandedTriggerWordsProduceTodos() {
-        // 触发词扩充（卡 3）："记得/确认/之前"也应命中（T3.3 基线 todos 只有 1 条的病根之一）
-        List<TodoService.TodoItem> todos = ExtractiveStructurer
-                .extract("记得把会议室预订取消。上线前要和运营确认发布时间。").todos();
-
-        assertTrue(todos.size() >= 2, "两条触发句都该产出待办，实际：" + todos.size());
-    }
 }

@@ -13,7 +13,7 @@ import java.util.regex.Pattern;
  * P3-C2 / D-268：短视频场景的**收藏结论句删除**守卫（不是换词）。
  *
  * <p>D-268 要求短视频不产出「值不值得收藏」的结论。提示词已经禁止，但模型仍可能偶发输出；
- * 本类做确定性兜底：把 summary/keywords/keypoints/todos/scene_output 里的字符串按
+ * 本类做确定性兜底：把 summary/keywords/keypoints/scene_output 里的字符串按
  * {@code 。！？；\n} 切分成句/分句，命中收藏结论模式的**整句/整分句直接删除**，
  * 绝不改写成「建议收藏/不建议收藏」——换词只是绕过 grep，结论仍然存在。
  *
@@ -23,7 +23,7 @@ import java.util.regex.Pattern;
  *
  * <p>删除后 summary 为空时按顺序回退：{@code scene_output.one_line_summary} →
  * {@code core_viewpoints[0]} → 中性文本「已按短视频场景生成要点」；
- * keywords/keypoints/todos 删空就留空列表，不得用结论类文本补位。
+ * keywords/keypoints 删空就留空列表，不得用结论类文本补位。
  */
 final class ShortvideoGuard {
 
@@ -79,14 +79,6 @@ final class ShortvideoGuard {
                 keywords.add(cleaned);
             }
         }
-        List<TodoService.TodoItem> todos = new ArrayList<>();
-        for (TodoService.TodoItem todo : result.todos()) {
-            String action = filterClauses(todo.action());
-            if (action == null || action.isBlank()) {
-                continue;
-            }
-            todos.add(new TodoService.TodoItem(action, filterNullable(todo.owner()), filterNullable(todo.deadline())));
-        }
         List<StructuringResult.KeyPoint> keypoints = new ArrayList<>();
         if (result.keypoints() != null) {
             for (StructuringResult.KeyPoint keypoint : result.keypoints()) {
@@ -97,7 +89,7 @@ final class ShortvideoGuard {
                 }
             }
         }
-        return new StructuringResult(summary, keywords, todos, keypoints, sceneOutput, result.aiTier());
+        return new StructuringResult(summary, keywords, keypoints, sceneOutput, result.aiTier());
     }
 
     /**
@@ -159,10 +151,6 @@ final class ShortvideoGuard {
             }
         }
         return NEUTRAL_SUMMARY;
-    }
-
-    private static String filterNullable(String text) {
-        return text == null ? null : filterClauses(text);
     }
 
     /** 测试/诊断用：文本里是否仍含收藏结论模式。 */

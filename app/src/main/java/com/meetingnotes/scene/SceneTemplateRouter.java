@@ -13,7 +13,7 @@ import org.springframework.jdbc.core.ResultSetExtractor;
  * <p>口径写死（任务卡）：
  * <ul>
  *   <li>模板来源严格 {@code scene = task.scene AND version = 1 AND enabled = TRUE}，不猜版本、不回落其它场景；</li>
- *   <li>meeting 保持既有 summary/keypoints/todos/keywords 行为（scene_output「可选写」→ 本卡不写），
+ *   <li>meeting 保持既有 summary/keypoints/keywords 行为（scene_output「可选写」→ 本卡不写），
  *       但仍返回 binding 以便重跑时清掉旧的 scene_output，避免改判后页面残留其它场景区块；</li>
  *   <li>course / shortvideo / generic 返回带 schema 的 binding；scene_template 缺行/停用/坏 JSON → WARN 并返回 null，
  *       结构化按 C2 之前的路径继续，**任何情况都不让任务失败**；</li>

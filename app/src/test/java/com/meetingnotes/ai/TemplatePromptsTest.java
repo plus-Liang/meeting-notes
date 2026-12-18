@@ -14,8 +14,8 @@ import static org.junit.jupiter.api.Assertions.assertTrue;
 /**
  * T3.9 模板提示词：meeting 与**上一版生产提示词**（T4.16b 时点 + T4.17 要点四字段/要点规则
  * + P6 摘要卡口径）逐字节一致（回归不变量——用硬拷贝的旧文案对照，改坏即红）；
- * 5 模板互不相同且四字段结构/共用要求/transcript 注入顺序保持。
- * T4.17（D-109）：JSON 示例统一追加 keypoints 字段、共用要求新增第 4 条要点规则（严禁编造顺延为第 5 条）。
+ * 5 模板互不相同且 JSON 结构/共用要求/transcript 注入顺序保持。
+ * T4.17（D-109）：JSON 示例统一追加 keypoints 字段、共用要求新增第 3 条要点规则（严禁编造顺延为第 4 条）。
  * P6 摘要卡：五模板共用“一句核心结论”口径（≤120 字），要点收紧到 3~6 条/title ≤16 字/detail 60~120 字。
  */
 class TemplatePromptsTest {
@@ -26,13 +26,13 @@ class TemplatePromptsTest {
     private static String meetingPrompt(String transcript) {
         return """
                 你是会议纪要助手。请阅读下面的转写全文，只输出**一个**严格的 JSON 对象（不要输出任何其它文字或代码块标记）：
-                {"summary": "不超过 120 字的一句话核心结论", "keywords": ["关键词1", "关键词2"], "todos": [{"action": "要做的具体事项", "owner": "负责人", "deadline": "截止时间"}], "keypoints": [{"title": "要点小标题", "detail": "60~120 字的要点说明"}]}
+                {"summary": "不超过 120 字的一句话核心结论", "keywords": ["关键词1", "关键词2"], "keypoints": [{"title": "要点小标题", "detail": "60~120 字的要点说明"}]}
                 """ + """
                 要求：
                 1. summary 只写一句核心结论，不超过 120 字，开头直接给结论：覆盖主题 + 最重要的结论/风险，不复述过程、不写“本次分享围绕…”这类空话；会议场景重点写决议与待落实的风险；
                 2. keywords 抽取 3~8 个关键名词/术语（最多 10 个）；
-                """ + TodoService.promptSection() + StructuringPrompt.keypointsSection() + """
-                5. 严禁编造 transcript 里没有的人名、数字、日期与结论；不确定的内容不要写。
+                """ + StructuringPrompt.keypointsSection() + """
+                4. 严禁编造 transcript 里没有的人名、数字、日期与结论；不确定的内容不要写。
 
                 转写全文：
                 """ + transcript;
@@ -63,13 +63,11 @@ class TemplatePromptsTest {
     void everyTemplateKeepsJsonShapeSharedSectionsAndTranscript() {
         for (String template : TemplatePrompts.SUPPORTED) {
             String prompt = StructuringPrompt.build(TRANSCRIPT, "", template);
-            assertTrue(prompt.contains("\"summary\"") && prompt.contains("\"keywords\"")
-                            && prompt.contains("\"todos\""),
-                    template + " 三字段 JSON 结构约束必须保留");
+            assertTrue(prompt.contains("\"summary\"") && prompt.contains("\"keywords\""),
+                    template + " JSON 字段结构约束必须保留");
             assertTrue(prompt.contains("不超过 120 字"), template + " summary 一句核心结论预算必须保留");
             assertTrue(prompt.contains("只写一句核心结论"), template + " summary 一句核心结论口径必须保留");
             assertTrue(prompt.contains("最多 10 个"), template + " keywords 预算口径必须保留");
-            assertTrue(prompt.contains("最多 20 条"), template + " todos 预算口径必须保留（F-5）");
             assertTrue(prompt.contains("严禁编造"), template + " 共用反编造要求必须保留");
             assertTrue(prompt.endsWith(TRANSCRIPT), template + " transcript 必须原样在末尾注入");
         }

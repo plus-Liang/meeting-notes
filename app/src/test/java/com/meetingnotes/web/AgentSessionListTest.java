@@ -16,7 +16,7 @@ import static org.junit.jupiter.api.Assertions.assertTrue;
 /**
  * P1a：{@link AgentSessionList} 的白名单重建。
  *
- * <p>钉住：只保留 7 个契约字段；reason/transcript/debug 不透出；摘要 <=120；坏条目跳过；
+ * <p>钉住：只保留契约字段；reason/transcript/debug 不透出；摘要 <=120；坏条目跳过；
  * 列表体结构不合法 → 502 {@code AGENT_BAD_RESPONSE}。
  */
 class AgentSessionListTest {
@@ -31,15 +31,15 @@ class AgentSessionListTest {
     @Test
     void keepsOnlyContractFieldsAndDropsInternalKeys() throws Exception {
         AgentSessionList list = list("""
-                {"items":[{"session_id":"6f1c6f1c6f1c6f1c6f1c6f1c6f1c6f1c","goal":"action_items",
+                {"items":[{"session_id":"6f1c6f1c6f1c6f1c6f1c6f1c6f1c6f1c",
                   "status":"succeeded","source_task_ids":[951,"949",951,0],
-                  "created_at":"2026-12-14T02:11:03Z","summary":"一句话","has_action_items":true,
+                  "created_at":"2026-12-14T02:11:03Z","summary":"一句话",
                   "reason":"internal","transcript":"正文","debug":{}}]}
                 """);
 
         JsonNode json = mapper.valueToTree(list);
         JsonNode item = json.get("items").get(0);
-        assertEquals(7, item.size());
+        assertEquals(5, item.size());
         for (String forbidden : List.of("reason", "transcript", "debug")) {
             assertFalse(item.has(forbidden), "不得出现 " + forbidden);
         }
@@ -47,7 +47,6 @@ class AgentSessionListTest {
         assertEquals(2, item.get("source_task_ids").size());
         assertEquals(951L, item.get("source_task_ids").get(0).asLong());
         assertEquals(949L, item.get("source_task_ids").get(1).asLong());
-        assertTrue(item.get("has_action_items").asBoolean());
     }
 
     @Test
@@ -55,7 +54,7 @@ class AgentSessionListTest {
         String summary = "字".repeat(300);
         String sessionId = "a".repeat(32);
         AgentSessionList list = list("{\"items\":[{\"session_id\":\"" + sessionId
-                + "\",\"goal\":\"weekly\",\"status\":\"succeeded\",\"summary\":\"" + summary + "\"}]}");
+                + "\",\"question\":\"问材料内容\",\"status\":\"succeeded\",\"summary\":\"" + summary + "\"}]}");
 
         String actual = list.items().get(0).summary();
         assertEquals(120, actual.length());
@@ -66,9 +65,9 @@ class AgentSessionListTest {
     void skipsMalformedItemsButKeepsValidOnes() throws Exception {
         AgentSessionList list = list("""
                 {"items":[
-                  {"session_id":"","goal":"weekly","status":"succeeded"},
-                  {"session_id":"%s","goal":"weekly","status":"unknown"},
-                  {"session_id":"%s","goal":"weekly","status":"succeeded","summary":"ok"}
+                  {"session_id":"","status":"succeeded"},
+                  {"session_id":"%s","status":"unknown"},
+                  {"session_id":"%s","status":"succeeded","summary":"ok"}
                 ]}
                 """.formatted("a".repeat(32), "b".repeat(32)));
 

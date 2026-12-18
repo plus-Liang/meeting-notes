@@ -44,29 +44,21 @@ final class StructuredModelRunner {
 
     /** 解析入口（复用 {@link StructuringService#parse(String, AiTier, boolean, SceneOutputSchema)}）。 */
     interface Parser {
-        StructuringResult parse(String raw, AiTier tier, boolean requireTodos, SceneOutputSchema schema);
-    }
-
-    /** 依据校验入口（复用 {@link StructuringService} 的 withGroundedTodos）。 */
-    interface Grounder {
-        StructuringResult ground(StructuringResult result, String transcript);
+        StructuringResult parse(String raw, AiTier tier, boolean requireKeypoints, SceneOutputSchema schema);
     }
 
     private final ObjectProvider<ChatModel> cloudModel;
     private final ObjectProvider<ChatModel> localModel;
     private final AiStructuringRouter router;
     private final Parser parser;
-    private final Grounder grounder;
     private final UserKeyModelProvider byok; // null = 未接入 BYOK（单测直调），一律平台路径
 
     StructuredModelRunner(ObjectProvider<ChatModel> cloudModel, ObjectProvider<ChatModel> localModel,
-                          AiStructuringRouter router, Parser parser, Grounder grounder,
-                          UserKeyModelProvider byok) {
+                          AiStructuringRouter router, Parser parser, UserKeyModelProvider byok) {
         this.cloudModel = cloudModel;
         this.localModel = localModel;
         this.router = router;
         this.parser = parser;
-        this.grounder = grounder;
         this.byok = byok;
     }
 
@@ -219,7 +211,7 @@ final class StructuredModelRunner {
             return null;
         }
         try {
-            return grounder.ground(parser.parse(content, tier, true, schema), transcript);
+            return parser.parse(content, tier, true, schema);
         } catch (RuntimeException e) {
             log.warn("{} 档输出不是合法结构化 JSON（{}），三字段一起留空并降级；原始输出截 200 字：{}",
                     tier, e.getMessage(), abbreviate(content));

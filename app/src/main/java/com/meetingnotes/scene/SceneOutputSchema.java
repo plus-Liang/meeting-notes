@@ -61,7 +61,7 @@ public final class SceneOutputSchema {
     /**
      * 该场景是否需要模型在结构化同一次调用里额外产出 scene_output：
      * 只有 course / shortvideo 的字段与既有四字段无重叠，需要显式要求；
-     * generic 的 summary/keypoints/todos 可由既有解析结果派生，不额外增加 token。
+     * generic 的 summary/keypoints 可由既有解析结果派生，不额外增加 token。
      */
     public boolean asksModelForOutput() {
         return "course".equals(scene) || "shortvideo".equals(scene);

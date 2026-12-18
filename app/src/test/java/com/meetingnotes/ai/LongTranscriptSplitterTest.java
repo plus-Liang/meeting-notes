@@ -97,13 +97,11 @@ class LongTranscriptSplitterTest {
         String part = LongTranscriptSplitter.partInstruction(2, 5);
         assertTrue(part.contains("2/5"), "分段提示含段号/总数");
         assertTrue(part.contains("summary") && part.contains("keywords"), "分段提示只产 summary/keywords");
-        assertTrue(part.contains("不要输出 todos") && part.contains("不要输出 todos 或 keypoints"),
-                "分段视角不产待办/要点（防幻觉）");
+        assertTrue(part.contains("不要输出 keypoints"), "分段视角不产要点（防幻觉）");
         assertFalse(part.contains("\"keypoints\""), "分段提示不给出 keypoints 字段样例");
 
         String merge = LongTranscriptSplitter.mergeInstruction(7);
         assertTrue(merge.contains("7"), "合并提示含段数");
-        assertTrue(merge.contains("todos"), "合并提示产最终 todos");
         assertTrue(merge.contains("keypoints"), "T4.115 返工建议②：合并提示产 keypoints（长稿要点不再恒空）");
     }
 
@@ -126,6 +124,5 @@ class LongTranscriptSplitterTest {
         assertTrue(merge.contains("60~120 字") && merge.contains("先结论后依据") && merge.contains("；"),
                 "detail 60~120 字、先结论后依据、用“；”分句");
         assertTrue(merge.contains("最多 10 个"), "keywords 仍 ≤10");
-        assertTrue(merge.contains("\"todos\""), "todos 口径保持");
     }
 }

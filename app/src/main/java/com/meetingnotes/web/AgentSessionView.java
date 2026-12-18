@@ -17,7 +17,6 @@ import java.util.List;
  * <p>口径（逐条对应契约）：
  * <ul>
  *   <li>{@code artifact} 仅 {@code succeeded} 非空；{@code failed} 即使 B 带了产物也不外露；</li>
- *   <li>{@code action_items[].who/when} 材料没写 → 原样 {@code null}（不补造）；</li>
  *   <li>{@code source_task_ids} 只收整型；非数字元素丢弃（不编来源）；缺省为空数组；</li>
  *   <li>{@code error_code} 只认 §5.2 的 7 条白名单；白名单外 → null + 通用文案（不透传内部码）；</li>
  *   <li>{@code message} 仅在 {@code failed} 时非空（§5.2 固定文案）；进行中/成功恒为 null；</li>
@@ -30,7 +29,6 @@ import java.util.List;
 public record AgentSessionView(
         String sessionId,
         String status,
-        String goal,
         Long taskId,
         Integer attempt,
         Boolean reused,
@@ -44,8 +42,8 @@ public record AgentSessionView(
         String message,
         Quota quota) {
 
-    /** 产物：只保留契约 §4.1 声明的三键 + P0 多选的 ``sources``，其它一律丢弃。 */
-    public record Artifact(String summary, List<ActionItem> actionItems, List<String> notes,
+    /** 产物：只保留契约 §4.1 声明的 ``summary`` / ``notes`` + P0 多选的 ``sources``，其它一律丢弃。 */
+    public record Artifact(String summary, List<String> notes,
                            List<Source> sources) {
     }
 
@@ -53,23 +51,9 @@ public record AgentSessionView(
      * P0 多选：一条来源（材料 id + 段号 + 可选引用）。
      *
      * <p>{@code turn} 是该材料片段的下标（1 起，"第 N 段"）；{@code null} 表示结论来自该材料的
-     * 摘要/要点/待办而不是某个具体片段——页面只显示「材料 #N」，**不编段号**。
+ * 摘要/要点而不是某个具体片段——页面只显示「材料 #N」，**不编段号**。
      */
     public record Source(Long taskId, Integer turn, String quote) {
-    }
-
-    /**
-     * 单条行动项：{@code confidence} 可透传（页面不渲染，§4.3）。
-     *
-     * <p>P1b：{@code evidence/time_position/owner_status/priority/dependency/risk} 为
-     * 可选字段，缺省 null（不补造）；{@code confirmation} 在 Agent 页恒为
-     * {@code pending}——B 传 confirmed 也不透出。
-     */
-    public record ActionItem(String id, String who, String what, String when,
-                             Integer sourceTurn, String sourceTaskId, Double confidence,
-                             String evidence, String timePosition, String ownerStatus,
-                             String priority, String dependency, String risk,
-                             String confirmation) {
     }
 
     /** 运行统计：全部来自 B 的 {@code stats}，缺哪个给 null（不编数字）。 */
@@ -82,7 +66,7 @@ public record AgentSessionView(
 
     /** 填实时额度（controller 在响应前调用；其它字段不变）。 */
     public AgentSessionView withQuota(Quota value) {
-        return new AgentSessionView(sessionId, status, goal, taskId, attempt, reused, artifact,
+        return new AgentSessionView(sessionId, status, taskId, attempt, reused, artifact,
                 sourceTaskIds, stats, errorCode, createdAt, startedAt, finishedAt, message, value);
     }
 
@@ -109,7 +93,6 @@ public record AgentSessionView(
         return new AgentSessionView(
                 sessionId,
                 status,
-                text(node, "goal"),
                 longOrNull(node, "task_id"),
                 intOrNull(node, "attempt"),
                 boolOrNull(node, "reused"),
@@ -144,35 +127,6 @@ public record AgentSessionView(
         if (raw == null || !raw.isObject()) {
             return null;
         }
-        List<ActionItem> items = new ArrayList<>();
-        JsonNode array = raw.get("action_items");
-        if (array != null && array.isArray()) {
-            for (JsonNode item : array) {
-                if (item != null && item.isObject()) {
-                    items.add(new ActionItem(
-                            text(item, "id"),
-                            text(item, "who"),
-                            text(item, "what"),
-                            text(item, "when"),
-                            intOrNull(item, "source_turn"),
-                            text(item, "source_task_id"),
-                            doubleOrNull(item, "confidence"),
-                            AgentSessionContract.clippedText(
-                                    text(item, "evidence"), AgentSessionContract.ACTION_EVIDENCE_MAX_CHARS),
-                            AgentSessionContract.clippedText(
-                                    text(item, "time_position"), AgentSessionContract.ACTION_TEXT_MAX_CHARS),
-                            AgentSessionContract.actionEnum(
-                                    item, "owner_status", AgentSessionContract.ACTION_OWNER_STATUSES),
-                            AgentSessionContract.actionEnum(
-                                    item, "priority", AgentSessionContract.ACTION_PRIORITIES),
-                            AgentSessionContract.clippedText(
-                                    text(item, "dependency"), AgentSessionContract.ACTION_TEXT_MAX_CHARS),
-                            AgentSessionContract.clippedText(
-                                    text(item, "risk"), AgentSessionContract.ACTION_TEXT_MAX_CHARS),
-                            AgentSessionContract.ACTION_CONFIRMATION_PENDING));
-                }
-            }
-        }
         List<String> notes = new ArrayList<>();
         JsonNode noteArray = raw.get("notes");
         if (noteArray != null && noteArray.isArray()) {
@@ -182,13 +136,13 @@ public record AgentSessionView(
                 }
             }
         }
-        return new Artifact(text(raw, "summary"), List.copyOf(items), List.copyOf(notes), sources(raw));
+        return new Artifact(text(raw, "summary"), List.copyOf(notes), sources(raw));
     }
 
     /**
      * P0 多选来源：只收 {@code {task_id>0, turn>0|null, quote<=200}}，其余键丢弃、重复项去重。
      *
-     * <p>单材料三 goal 的产物没有 ``sources`` 键 → 返回空数组（响应只多一个空数组，行为不变）；
+ * <p>单材料的产物没有 ``sources`` 键 → 返回空数组（响应只多一个空数组，行为不变）；
      * 模型编一个不存在的材料 id 在这里拦不住（A 不知道本次选中集合），但 B 侧已在产物与响应
      * 两道闸按选中集合过滤过，A 只做结构白名单。
      */
@@ -283,11 +237,6 @@ public record AgentSessionView(
             return Long.parseLong(raw.asText().trim());
         }
         return null;
-    }
-
-    private static Double doubleOrNull(JsonNode node, String field) {
-        JsonNode value = node.get(field);
-        return value != null && value.isNumber() ? value.asDouble() : null;
     }
 
     private static Boolean boolOrNull(JsonNode node, String field) {

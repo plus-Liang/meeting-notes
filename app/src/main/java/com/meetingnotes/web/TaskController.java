@@ -16,9 +16,7 @@ import com.fasterxml.jackson.databind.JsonNode;
 import org.springframework.http.HttpStatus;
 import org.springframework.http.MediaType;
 import org.springframework.http.ResponseEntity;
-import org.springframework.web.bind.annotation.DeleteMapping;
 import org.springframework.web.bind.annotation.GetMapping;
-import org.springframework.web.bind.annotation.PatchMapping;
 import org.springframework.web.bind.annotation.PathVariable;
 import org.springframework.web.bind.annotation.PostMapping;
 import org.springframework.web.bind.annotation.RequestBody;
@@ -34,7 +32,7 @@ import java.util.List;
 import java.util.Locale;
 
 /**
- * 任务入口 API（T1.4 上传 / T1.5 状态查询 / T3.5 改词回流与待办勾选删除 / T3.7 PASTE / T3.9 模板参数）。
+ * 任务入口 API（T1.4 上传 / T1.5 状态查询 / T3.5 改词回流 / T3.7 PASTE / T3.9 模板参数）。
  * 导出端点在 {@link TaskExportController}（T3.9 抽出，行为不变）。
  *
  * <p>认证（API_TOKEN / 401，spec US-9）在后续卡接入，先固定单用户；
@@ -170,7 +168,7 @@ public class TaskController {
     }
 
     /**
-     * 改词回流（T3.5）：事务内替换本任务 transcript/summary/keywords/todos 里的错词，
+     * 改词回流（T3.5）：事务内替换本任务 transcript/summary/keywords 里的错词，
      * 并沉淀 glossary（hits 递增，供 T3.6 注入）。请求 Content-Type 只接受 application/json。
      */
     @PostMapping(value = "/tasks/{id}/corrections", consumes = MediaType.APPLICATION_JSON_VALUE)
@@ -186,30 +184,5 @@ public class TaskController {
                     entry.wrongText(), entry.rightText(), entry.hits()));
         }
         return new CorrectionResponse(outcome.taskId(), outcome.replacedCount(), entries);
-    }
-
-    /** 待办勾选/取消（T3.5，幂等）：写库持久，重新 GET 详情可见。 */
-    @PatchMapping("/tasks/{id}/todos/{index}")
-    public TodoUpdateResponse setTodoDone(@PathVariable("id") long id,
-                                          @PathVariable("index") int index,
-                                          @RequestBody TodoPatchRequest body) {
-        if (body == null || body.done() == null) {
-            throw new ApiException(400, "INVALID_PARAM", "请求体必须包含布尔字段 done");
-        }
-        TaskMutationService.TodoUpdateResult result =
-                taskMutationService.setTodoDone(id, UserContext.current(), index, body.done());
-        TaskMutationService.TodoData data = result.todoData();
-        return new TodoUpdateResponse(result.taskId(), result.index(),
-                new TodoItemView(data.action(), data.owner(), data.deadline(), data.done()));
-    }
-
-    /** 待办删除（T3.5，**非幂等**：删除后后续 index 移位）。 */
-    @DeleteMapping("/tasks/{id}/todos/{index}")
-    public TodoDeleteResponse deleteTodo(@PathVariable("id") long id,
-                                         @PathVariable("index") int index) {
-        TaskMutationService.TodoDeleteResult result =
-                taskMutationService.deleteTodo(id, UserContext.current(), index);
-        return new TodoDeleteResponse(result.taskId(), result.index(),
-                result.removedCount(), result.remainingCount());
     }
 }

@@ -25,9 +25,8 @@ public class TaskStatusAssembler {
         TaskStatusResponse resp = jdbc.query("""
                 SELECT t.id, t.status, t.duration_sec, t.size_bytes, t.created_at, t.error_code,
                        CASE WHEN t.status = 'DONE' THEN r.transcript END AS transcript,
-                       r.summary, r.keywords, r.ai_tier, r.todos, r.keypoints,
+                       r.summary, r.keywords, r.ai_tier, r.keypoints,
                        r.scene_output::text AS scene_output, r.quiz::text AS quiz,
-                       r.agent_candidates AS agent_candidates,
                        r.ai_title, t.updated_at,
                        CASE WHEN t.status = 'DONE' THEN r.transcript_punctuated END AS transcript_punctuated,
                        r.template,
@@ -64,20 +63,6 @@ public class TaskStatusAssembler {
                             keywords = mapper.readValue(keywordsRaw, new TypeReference<List<String>>() { });
                         } catch (Exception e) {
                             keywords = null;
-                        }
-                    }
-                    // todos 列是 JSONB（T3.2/T3.5）：JsonNode → 视图（元素只增 done，老数据无 done 按 false 读）；
-                    // 坏数据降级为 null 不炸接口
-                    List<TodoItemView> todos = null;
-                    String todosRaw = rs.getString("todos");
-                    if (todosRaw != null && !todosRaw.isBlank()) {
-                        try {
-                            JsonNode array = mapper.readTree(todosRaw);
-                            if (array.isArray()) {
-                                todos = TodoItemView.listFrom(array);
-                            }
-                        } catch (Exception e) {
-                            todos = null;
                         }
                     }
                     // keypoints 列是 JSONB（T4.17/D-109）：缺失/坏数据 → null（历史任务与"未生成"同语义），不炸接口
@@ -126,7 +111,7 @@ public class TaskStatusAssembler {
                             duration, size,
                             rs.getObject("created_at", OffsetDateTime.class), rs.getString("transcript"),
                             rs.getString("error_code"), rs.getString("summary"), keywords,
-                            rs.getString("ai_tier"), todos, keypoints,
+                            rs.getString("ai_tier"), keypoints,
                             rs.getString("transcript_punctuated"), rs.getString("template"), segments,
                             speakerMap, rs.getString("display_name"),
                             rs.getString("error_message"), (Integer) rs.getObject("attempts"),
@@ -137,8 +122,6 @@ public class TaskStatusAssembler {
                             cost.cny(), cost.state(), cost.estimated(), llmFallbackModel,
                             jsonOrNull(rs.getString("scene_output")), jsonOrNull(rs.getString("quiz")),
                             rs.getString("scene"), doubleOrNull(rs.getBigDecimal("scene_confidence")),
-                            com.meetingnotes.web.internal.AgentCandidateSupport.candidatesForDetail(
-                                    rs.getString("agent_candidates"), mapper),
                             rs.getString("ai_title"),
                             rs.getObject("updated_at", OffsetDateTime.class));
                 },

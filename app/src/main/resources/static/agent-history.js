@@ -7,7 +7,6 @@
 
   /* ---- 跨文件共享符号（拆分用挂载点，逻辑未改） ---- */
   function $() { return AP.$.apply(this, arguments); }
-  function actionFieldHtml() { return AP.actionFieldHtml.apply(this, arguments); }
   function addAgentBubble() { return AP.addAgentBubble.apply(this, arguments); }
   function bindExportActions() { return AP.bindExportActions.apply(this, arguments); }
   function buildExportMarkdown() { return AP.buildExportMarkdown.apply(this, arguments); }
@@ -16,7 +15,6 @@
   function exportBarHtml() { return AP.exportBarHtml.apply(this, arguments); }
   function finishBusy() { return AP.finishBusy.apply(this, arguments); }
   function formatTime() { return AP.formatTime.apply(this, arguments); }
-  function goalLabel() { return AP.goalLabel.apply(this, arguments); }
   function intText() { return AP.intText.apply(this, arguments); }
   function isNum() { return AP.isNum.apply(this, arguments); }
   function loadQuota() { return AP.loadQuota.apply(this, arguments); }
@@ -26,18 +24,15 @@
   function reqJson() { return AP.reqJson.apply(this, arguments); }
   function setBody() { return AP.setBody.apply(this, arguments); }
   function setChip() { return AP.setChip.apply(this, arguments); }
-  function setGoalEnabled() { return AP.setGoalEnabled.apply(this, arguments); }
   function setMeta() { return AP.setMeta.apply(this, arguments); }
   function setMode() { return AP.setMode.apply(this, arguments); }
-  function sourceText() { return AP.sourceText.apply(this, arguments); }
   function stopPolling() { return AP.stopPolling.apply(this, arguments); }
-  function summarySaveBarHtml() { return AP.summarySaveBarHtml.apply(this, arguments); }
   function toast() { return AP.toast.apply(this, arguments); }
   function updateComposer() { return AP.updateComposer.apply(this, arguments); }
   var POLL_TIMEOUT_MS = AP.POLL_TIMEOUT_MS;
   var chatEl = AP.chatEl;
   var emptyEl = AP.emptyEl;
-  var goalNoteTextEl = AP.goalNoteTextEl;
+  var materialNoteTextEl = AP.materialNoteTextEl;
   var reloadEl = AP.reloadEl;
   var state = AP.state;
   /* P1a：回答历史元素与文案 */
@@ -98,10 +93,10 @@
         '" data-status="' + esc(item.status || '') + '">' +
         '<span class="history-check" role="checkbox" aria-checked="' + on + '" aria-label="勾选这条回答">' +
         (on ? '✓' : '') + '</span>' +
-        '<span class="history-body"><span class="history-goal">' + esc(goalLabel(item.goal)) + '</span>' +
+        '<span class="history-body"><span class="history-kind">问材料</span>' +
         '<span class="history-summary">' + esc(summary) + '</span>' +
         '<span class="history-meta">' + (time ? '<span>' + esc(time) + '</span>' : '') +
-        (item.has_action_items ? '<span>含行动项</span>' : '') + sourceText +
+        sourceText +
         (disabled ? '<span class="bad">未完成</span>' : '') +
         '</span></span></div>';
     });
@@ -192,19 +187,18 @@
     stopPolling();
     state.active = null;
     state.busy = true;
-    setGoalEnabled(false);
     reloadEl.hidden = true;
     emptyEl.classList.add('hide');
     chatEl.classList.add('on');
-    goalNoteTextEl.textContent = '正在恢复历史回答…';
+    materialNoteTextEl.textContent = '正在恢复历史回答…';
     updateComposer();
     renderHistory();
 
-    var label = goalLabel(item.goal);
+    var label = '问材料';
     addHistoryBubble(label, item);
     var ui = addAgentBubble();
-    ui.dataset.mode = item.goal === 'ask' ? 'multi' : 'single';
-    ui.dataset.goal = item.goal || '';
+    ui.dataset.mode = (Array.isArray(item.source_task_ids) && item.source_task_ids.length > 1)
+      ? 'multi' : 'single';
     ui.dataset.label = label;
     ui.dataset.taskId = '';
     setMeta(ui, '历史回答 · ' + label);
@@ -212,12 +206,10 @@
 
     reqJson('GET', 'api/v1/agent/sessions/' + encodeURIComponent(item.session_id)).then(function (data) {
       if (data.__httpStatus === 200 && data.session_id) {
-        var goal = data.goal || item.goal;
-        var multi = goal === 'ask';
+        var multi = Array.isArray(data.source_task_ids) && data.source_task_ids.length > 1;
         state.active = {
           id: data.session_id,
           taskId: isNum(data.task_id) ? data.task_id : null,
-          goal: goal,
           label: label,
           mode: multi ? 'multi' : 'single',
           question: '',
@@ -230,7 +222,7 @@
         finishBusy();
         loadQuota();
       } else {
-        renderRequestError(ui, data, null, null, label);
+        renderRequestError(ui, data, null, label);
         finishBusy();
       }
     });
@@ -260,22 +252,20 @@
     state.busy = true;
     stopPolling();
     state.active = null;
-    setGoalEnabled(false);
     reloadEl.hidden = true;
     emptyEl.classList.add('hide');
     chatEl.classList.add('on');
-    goalNoteTextEl.textContent = '正在合并两条历史回答…';
+    materialNoteTextEl.textContent = '正在合并两条历史回答…';
     updateComposer();
     renderHistory();
 
     addMergeBubble(ids);
     var ui = addAgentBubble();
     ui.dataset.mode = 'merge';
-    ui.dataset.goal = 'merge';
     ui.dataset.label = '合并两条回答';
     ui.dataset.taskId = '';
     setMeta(ui, '合并 2 条历史回答 · 只读');
-    setBody(ui, loadingBody('正在合并摘要、行动项与来源…'));
+    setBody(ui, loadingBody('正在合并摘要与来源…'));
 
     reqJson('POST', 'api/v1/agent/sessions/merge', { session_ids: ids }).then(function (data) {
       state.merging = false;
@@ -301,53 +291,19 @@
     });
   }
 
-  function mergeItemSource(item) {
-    var parts = [];
-    var tid = item && item.source_task_id !== null && item.source_task_id !== undefined
-      ? String(item.source_task_id).trim() : '';
-    if (/^\d+$/.test(tid)) {
-      parts.push('<a href="task.html?id=' + encodeURIComponent(tid) + '">材料 #' + esc(tid) + '</a>');
-    } else if (tid) {
-      parts.push('材料 ' + esc(tid));
-    }
-    if (item && isNum(item.source_turn)) parts.push('第 ' + intText(item.source_turn) + ' 段');
-    return parts.length ? parts.join(' · ') : '来源 —';
-  }
-
   function renderMergeResult(ui, view, mergedSessionId, allowedIds) {
     setChip(ui, 'succeeded', '已合并');
-    setMeta(ui, '合并 2 条历史回答 · 只读 · 不写回待办');
+    setMeta(ui, '合并 2 条历史回答 · 只读');
     var summary = typeof view.summary === 'string' ? view.summary.trim() : '';
-    var items = Array.isArray(view.action_items) ? view.action_items : [];
     var sources = Array.isArray(view.sources) ? view.sources : [];
     var notes = Array.isArray(view.notes) ? view.notes.filter(function (n) {
       return typeof n === 'string' && n.trim();
     }) : [];
-    var conflicts = items.filter(function (item) { return item && item.conflict === true; }).length;
     var stats = view.stats && typeof view.stats === 'object' ? view.stats : {};
 
     var html = '';
     html += '<div class="verdict"><div class="verdict-label">合并摘要</div>' +
       '<div class="verdict-text merge-summary">' + esc(summary || '—') + '</div></div>';
-
-    html += '<div class="merge-head">行动项 <b>' + items.length + '</b> 条' +
-      (conflicts
-        ? '<span class="merge-hint">其中 ' + conflicts + ' 个存在冲突（同一事项但负责人或时间不同），已保留双方并标注</span>'
-        : '<span class="merge-hint">按 who + what + when 去重</span>') + '</div>';
-    if (!items.length) {
-      html += '<div class="run-note">两条回答都没有可用的行动项。</div>';
-    } else {
-      html += '<div class="merge-list">';
-      items.forEach(function (item) {
-        if (!item || typeof item.what !== 'string' || !item.what.trim()) return;
-        var conflict = item.conflict === true;
-        html += '<div class="merge-item' + (conflict ? ' conflict' : '') + '">' +
-          '<div class="merge-what">' + esc(item.what.trim()) +
-          (conflict ? '<span class="merge-badge">冲突</span>' : '') + '</div>' +
-          '<div class="merge-fields">' + actionFieldHtml(item, mergeItemSource(item)) + '</div></div>';
-      });
-      html += '</div>';
-    }
 
     var sourceLines = [];
     sources.forEach(function (source) {
@@ -369,24 +325,18 @@
     }
 
     var sessions = isNum(stats.sessions) ? stats.sessions : 2;
-    var totalItems = isNum(stats.action_items) ? stats.action_items : items.length;
-    var totalConflicts = isNum(stats.conflicts) ? stats.conflicts : conflicts;
     var totalSources = isNum(stats.sources) ? stats.sources : sources.length;
-    html += '<div class="stats">合并 <b>' + intText(sessions) + '</b> 条回答 · 行动项 <b>' +
-      intText(totalItems) + '</b> 条 · 冲突 <b>' + intText(totalConflicts) +
-      '</b> 个 · 来源 <b>' + intText(totalSources) + '</b> 条</div>';
-    html += '<div class="disclaimer">AI 生成，请核对来源；合并结果只读，不会自动写入待办。</div>';
+    html += '<div class="stats">合并 <b>' + intText(sessions) + '</b> 条回答 · 来源 <b>' +
+      intText(totalSources) + '</b> 条</div>';
+    html += '<div class="disclaimer">AI 生成，请核对来源；合并结果只读。</div>';
     var exportMarkdown = buildExportMarkdown({
       title: 'Agent 合并结果',
       summary: summary,
-      items: items,
       notes: notes,
       sources: sources,
       allowedIds: allowedIds
     });
     html += exportBarHtml(!exportMarkdown);
-    /* P2b：合并结果没有 session_id，明确禁用并提示（不静默失败） */
-    html += summarySaveBarHtml(null, '合并结果暂不支持保存');
     html += '<div class="reply-actions"><button type="button" class="btn mini" data-act="merge-reset">重新选择</button></div>';
     setBody(ui, html);
 

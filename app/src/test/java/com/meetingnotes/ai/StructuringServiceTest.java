@@ -45,8 +45,8 @@ import static org.mockito.Mockito.verifyNoMoreInteractions;
 import static org.mockito.Mockito.when;
 
 /**
- * T3.3 主任务：结构化编排——**一次** LLM 调用出 summary/keywords/todos（F-7）、
- * 三档级联降级（D-075）、ai_tier 诚实落库（D-020）、⑨ 依据校验、⑦ 体积预算截断。
+ * T3.3 主任务：结构化编排——**一次** LLM 调用出 summary/keywords（F-7）、
+ * 三档级联降级（D-075）、ai_tier 诚实落库（D-020）、⑦ 体积预算截断。
  * T4.17（D-109）：同次调用出 keypoints——缺失/形状不合法 → null（**不整条降级**），条数截断 15。
  *
  * <p>关键可证伪断言：{@code verify(model, times(1)).call(...)}——把实现改回"两次调用"或"失败重试"都会红。
@@ -58,11 +58,9 @@ class StructuringServiceTest {
     private static final String KEYPOINTS_JSON =
             "[{\"title\":\"材料整理\",\"detail\":\"由张三负责整理材料，下周三截止，会后提交。\"}]";
     private static final String VALID_JSON = "{\"summary\":\"会议讨论了材料整理\",\"keywords\":[\"材料整理\"],"
-            + "\"todos\":[{\"action\":\"整理材料\",\"owner\":\"张三\",\"deadline\":\"下周三\"}],"
             + "\"keypoints\":" + KEYPOINTS_JSON + "}";
     /** 无 keypoints 的合法输出（旧口径 / LLM 没产要点）：keypoints 落 null，其余字段照常。 */
-    private static final String VALID_JSON_NO_KEYPOINTS = "{\"summary\":\"会议讨论了材料整理\",\"keywords\":[\"材料整理\"],"
-            + "\"todos\":[{\"action\":\"整理材料\",\"owner\":\"张三\",\"deadline\":\"下周三\"}]}";
+    private static final String VALID_JSON_NO_KEYPOINTS = "{\"summary\":\"会议讨论了材料整理\",\"keywords\":[\"材料整理\"]}";
 
     @Mock
     private ChatModel cloudModel;
@@ -79,7 +77,6 @@ class StructuringServiceTest {
     @Mock
     private GlossaryTermSource termSource;
 
-    private final TodoService todoService = new TodoService();
     private final ObjectMapper mapper = new ObjectMapper();
 
     /** 首选档 = CLOUD（有 key + 非离线）；本地档是否可用由 localProvider 决定。 */
@@ -90,13 +87,13 @@ class StructuringServiceTest {
     /** T4.115/C8：分段摘要阈值可注入（默认 8000 与 yml 一致；测试用小阈值驱动分段路径）。 */
     private StructuringService newService(boolean extractiveEnabled, long longTranscriptChars) {
         AiStructuringRouter router = new AiStructuringRouter(true, false, false, "", probe);
-        return new StructuringService(cloudProvider, localProvider, router, todoService, termSource, jdbc,
+        return new StructuringService(cloudProvider, localProvider, router, termSource, jdbc,
                 extractiveEnabled, longTranscriptChars, null);
     }
 
     private StructuringService extractiveOnlyService() {
         AiStructuringRouter router = new AiStructuringRouter(false, false, false, "", probe);
-        return new StructuringService(cloudProvider, localProvider, router, todoService, termSource, jdbc,
+        return new StructuringService(cloudProvider, localProvider, router, termSource, jdbc,
                 true, 8000, null);
     }
 
@@ -120,32 +117,12 @@ class StructuringServiceTest {
 
         verify(cloudModel, times(1)).call(any(Prompt.class));
         verify(jdbc).update(contains("UPDATE task_result"),
-                eq("会议讨论了材料整理"), eq("[\"材料整理\"]"),
-                eq("[{\"action\":\"整理材料\",\"owner\":\"张三\",\"deadline\":\"下周三\"}]"),
-                eq(KEYPOINTS_JSON),
+                eq("会议讨论了材料整理"), eq("[\"材料整理\"]"), eq(KEYPOINTS_JSON),
                 eq("CLOUD"), eq("meeting"), eq(7L));
     }
 
-    /** P6-P0：任务 944 形状——LLM 洗掉"张三："前缀且 owner=null，落库前必须由说话人行回补 owner。 */
     @Test
-    void speakerOwnerBackfilledBeforePersist() {
-        String transcript = "张三：明天下午三点前把方案发到群里。\n李四：收到，我先把数据整理一下。";
-        String json = "{\"summary\":\"会议安排\",\"keywords\":[\"方案\"],"
-                + "\"todos\":[{\"action\":\"把方案发到群里\",\"owner\":null,\"deadline\":\"明天下午三点前\"}]}";
-        when(cloudProvider.getIfAvailable()).thenReturn(cloudModel);
-        when(cloudModel.call(any(Prompt.class))).thenReturn(response(json, "stop"));
-
-        assertTrue(newService(true).structure(944L, transcript));
-
-        ArgumentCaptor<String> todos = ArgumentCaptor.forClass(String.class);
-        verify(jdbc).update(contains("UPDATE task_result"), eq("会议安排"), eq("[\"方案\"]"),
-                todos.capture(), isNull(), eq("CLOUD"), eq("meeting"), eq(944L));
-        assertEquals("[{\"action\":\"把方案发到群里\",\"owner\":\"张三\",\"deadline\":\"明天下午三点前\"}]",
-                todos.getValue(), "落库的 todos 必须已带 owner（任务结果 / internal materials / B 同一份数据）");
-    }
-
-    @Test
-    void singleMergedPromptCarriesSummaryKeywordsTodosAndKeypointsAtOnce() {
+    void singleMergedPromptCarriesSummaryKeywordsAndKeypointsAtOnce() {
         when(cloudProvider.getIfAvailable()).thenReturn(cloudModel);
         when(cloudModel.call(any(Prompt.class))).thenReturn(response(VALID_JSON, "stop"));
 
@@ -156,9 +133,7 @@ class StructuringServiceTest {
         String prompt = captor.getValue().getContents();
         assertTrue(prompt.contains("\"summary\""), "一次调用里必须同时要 summary");
         assertTrue(prompt.contains("\"keywords\""), "一次调用里必须同时要 keywords");
-        assertTrue(prompt.contains("\"todos\""), "一次调用里必须同时要 todos（F-7）");
         assertTrue(prompt.contains("\"keypoints\""), "一次调用里必须同时要 keypoints（T4.17）");
-        assertTrue(prompt.contains("最多 20 条"), "F-5：条数口径进提示词");
         assertTrue(prompt.contains("最多 6 条") && prompt.contains("detail 60~120 字"),
                 "P6 摘要卡：要点口径进提示词");
         assertTrue(prompt.contains(TRANSCRIPT), "transcript 只交一次");
@@ -174,7 +149,7 @@ class StructuringServiceTest {
         assertTrue(newService(true).structure(9L, TRANSCRIPT));
 
         verify(cloudModel, times(1)).call(any(Prompt.class));
-        verify(jdbc).update(contains("UPDATE task_result"), anyString(), anyString(), anyString(), anyString(),
+        verify(jdbc).update(contains("UPDATE task_result"), anyString(), anyString(), anyString(),
                 eq("LOCAL"), eq("meeting"), eq(9L));
     }
 
@@ -187,7 +162,7 @@ class StructuringServiceTest {
 
         newService(true).structure(10L, TRANSCRIPT);
 
-        verify(jdbc).update(contains("UPDATE task_result"), anyString(), anyString(), anyString(), anyString(),
+        verify(jdbc).update(contains("UPDATE task_result"), anyString(), anyString(), anyString(),
                 eq("LOCAL"), eq("meeting"), eq(10L));
     }
 
@@ -201,7 +176,7 @@ class StructuringServiceTest {
         newService(true).structure(11L, TRANSCRIPT);
 
         verify(cloudModel, times(1)).call(any(Prompt.class));
-        verify(jdbc).update(contains("UPDATE task_result"), anyString(), anyString(), anyString(), anyString(),
+        verify(jdbc).update(contains("UPDATE task_result"), anyString(), anyString(), anyString(),
                 eq("LOCAL"), eq("meeting"), eq(11L));
     }
 
@@ -214,7 +189,7 @@ class StructuringServiceTest {
 
         ArgumentCaptor<String> summary = ArgumentCaptor.forClass(String.class);
         verify(jdbc).update(contains("UPDATE task_result"), summary.capture(),
-                anyString(), anyString(), isNull(), eq("EXTRACTIVE"), eq("meeting"), eq(12L));
+                anyString(), isNull(), eq("EXTRACTIVE"), eq("meeting"), eq(12L));
         assertFalse(summary.getValue().isBlank(), "抽取式兜底必须给出非空 summary");
         assertTrue(summary.getValue().length() <= 200, "⑦ 预算：抽取式 summary 也受 200 字上限");
     }
@@ -225,7 +200,7 @@ class StructuringServiceTest {
 
         ArgumentCaptor<String> summary = ArgumentCaptor.forClass(String.class);
         verify(jdbc).update(contains("UPDATE task_result"), summary.capture(),
-                anyString(), anyString(), isNull(), eq("EXTRACTIVE"), eq("meeting"), eq(13L));
+                anyString(), isNull(), eq("EXTRACTIVE"), eq("meeting"), eq(13L));
         assertFalse(summary.getValue().isBlank());
         verifyNoInteractions(cloudModel, localModel);
     }
@@ -259,24 +234,6 @@ class StructuringServiceTest {
     }
 
     @Test
-    void fabricatedDeadlineAndOwnerAreNulledBeforePersist() {
-        String transcript = "我们下周三再讨论这个问题。";
-        String fabricated = "{\"summary\":\"讨论了问题\",\"keywords\":[],\"todos\":["
-                + "{\"action\":\"再讨论这个问题\",\"owner\":\"李四\",\"deadline\":\"2023-04-15\"}]}";
-        when(cloudProvider.getIfAvailable()).thenReturn(cloudModel);
-        when(cloudModel.call(any(Prompt.class))).thenReturn(response(fabricated, "stop"));
-
-        newService(true).structure(16L, transcript);
-
-        ArgumentCaptor<String> todosJson = ArgumentCaptor.forClass(String.class);
-        verify(jdbc).update(contains("UPDATE task_result"), anyString(), anyString(), todosJson.capture(),
-                isNull(), eq("CLOUD"), eq("meeting"), eq(16L));
-        assertTrue(todosJson.getValue().contains("\"deadline\":null"), "⑨ 原文没有 2023-04-15 → 置 null，实际："
-                + todosJson.getValue());
-        assertTrue(todosJson.getValue().contains("\"owner\":null"), "⑨ 原文没有'李四' → 置 null");
-    }
-
-    @Test
     void summaryTruncatedTo200CharsAndKeywordsTo10() throws Exception {
         String longSummary = "会".repeat(300);
         StringBuilder keywords = new StringBuilder("[");
@@ -284,7 +241,7 @@ class StructuringServiceTest {
             keywords.append(i == 1 ? "" : ",").append("\"词").append(i).append("\"");
         }
         keywords.append("]");
-        String json = "{\"summary\":\"" + longSummary + "\",\"keywords\":" + keywords + ",\"todos\":[]}";
+        String json = "{\"summary\":\"" + longSummary + "\",\"keywords\":" + keywords + "}";
         when(cloudProvider.getIfAvailable()).thenReturn(cloudModel);
         when(cloudModel.call(any(Prompt.class))).thenReturn(response(json, "stop"));
 
@@ -293,7 +250,7 @@ class StructuringServiceTest {
         ArgumentCaptor<String> summary = ArgumentCaptor.forClass(String.class);
         ArgumentCaptor<String> keywordsJson = ArgumentCaptor.forClass(String.class);
         verify(jdbc).update(contains("UPDATE task_result"), summary.capture(), keywordsJson.capture(),
-                eq("[]"), isNull(), eq("CLOUD"), eq("meeting"), eq(17L));
+                isNull(), eq("CLOUD"), eq("meeting"), eq(17L));
         assertEquals(200, summary.getValue().length(), "⑦ 预算：summary 代码层截断 200 字");
         JsonNode parsed = mapper.readTree(keywordsJson.getValue());
         assertEquals(10, parsed.size(), "⑦ 预算：keywords 代码层截断 10 个");
@@ -313,60 +270,14 @@ class StructuringServiceTest {
     }
 
     @Test
-    void todosTruncatedTo20WhenModelOverProduces() {
-        // P6-P0C：排序层会合并同主题（2-gram Jaccard ≥0.65）条目，夹具必须用 25 条互不同主题的 action；
-        // 同时每条 action 都要在 transcript 里有依据（D-076），否则会先被 grounding 过滤，测不到 F-5 截断。
-        String[] actions = {"整理材料", "整理方案", "整理报告", "整理纪要", "整理预算",
-                "整理排期", "整理名单", "整理合同", "整理发票", "整理报价",
-                "整理渠道", "整理文案", "整理配图", "整理脚本", "整理工单",
-                "整理需求", "整理数据", "整理表格", "整理日志", "整理视频",
-                "整理封面", "整理标题", "整理评论", "整理问卷", "整理库存"};
-        StringBuilder todos = new StringBuilder("[");
-        for (int i = 0; i < actions.length; i++) {
-            todos.append(i == 0 ? "" : ",").append("{\"action\":\"").append(actions[i]).append("\"}");
-        }
-        todos.append("]");
-        String transcript = String.join("、", actions) + "，下周三截止。";
-        String json = "{\"summary\":\"会议\",\"keywords\":[],\"todos\":" + todos + "}";
-        when(cloudProvider.getIfAvailable()).thenReturn(cloudModel);
-        when(cloudModel.call(any(Prompt.class))).thenReturn(response(json, "stop"));
-
-        newService(true).structure(18L, transcript);
-
-        ArgumentCaptor<String> todosJson = ArgumentCaptor.forClass(String.class);
-        verify(jdbc).update(contains("UPDATE task_result"), anyString(), anyString(), todosJson.capture(),
-                isNull(), eq("CLOUD"), eq("meeting"), eq(18L));
-        assertEquals(20, todosJson.getValue().split("action", -1).length - 1,
-                "F-5：代码层截断 20 条，实际：" + todosJson.getValue());
-    }
-
-    /** P6-P0C 集成：落库前按可交付性排序——模型先输出的纯沟通项必须排到可交付项之后。 */
-    @Test
-    void persistedTodosAreRankedByDeliverability() {
-        when(cloudProvider.getIfAvailable()).thenReturn(cloudModel);
-        when(cloudModel.call(any(Prompt.class))).thenReturn(response(
-                "{\"summary\":\"会议\",\"keywords\":[],\"todos\":["
-                        + "{\"action\":\"群里同步进度\"},"
-                        + "{\"action\":\"整理材料\",\"owner\":\"张三\",\"deadline\":\"下周三\"}]}", "stop"));
-
-        newService(true).structure(20L, "群里同步进度。张三负责整理材料，下周三截止。");
-
-        ArgumentCaptor<String> todosJson = ArgumentCaptor.forClass(String.class);
-        verify(jdbc).update(contains("UPDATE task_result"), anyString(), anyString(), todosJson.capture(),
-                isNull(), eq("CLOUD"), eq("meeting"), eq(20L));
-        assertTrue(todosJson.getValue().indexOf("整理材料") < todosJson.getValue().indexOf("群里同步进度"),
-                "排序在落库收口生效，可交付项在前，实际：" + todosJson.getValue());
-    }
-
-    @Test
     void arrayArgumentsStayJsonArrays() {
         lenient().when(cloudProvider.getIfAvailable()).thenReturn(cloudModel);
         when(cloudModel.call(any(Prompt.class))).thenReturn(response(
-                "{\"summary\":\"会议\",\"todos\":[]}", "stop"));
+                "{\"summary\":\"会议\"}", "stop"));
 
         newService(true).structure(19L, TRANSCRIPT);
 
-        verify(jdbc).update(contains("UPDATE task_result"), eq("会议"), eq("[]"), eq("[]"), isNull(), eq("CLOUD"), eq("meeting"), eq(19L));
+        verify(jdbc).update(contains("UPDATE task_result"), eq("会议"), eq("[]"), isNull(), eq("CLOUD"), eq("meeting"), eq(19L));
     }
 
     // ---- T3.4 ④ JSON 抽取容错（云/本地共用） ----
@@ -381,7 +292,7 @@ class StructuringServiceTest {
         assertTrue(newService(true).structure(20L, TRANSCRIPT));
 
         verify(jdbc).update(contains("UPDATE task_result"), eq("会议讨论了材料整理"),
-                anyString(), anyString(), anyString(), eq("CLOUD"), eq("meeting"), eq(20L));
+                anyString(), anyString(), eq("CLOUD"), eq("meeting"), eq(20L));
     }
 
     @Test
@@ -394,7 +305,7 @@ class StructuringServiceTest {
         assertTrue(newService(true).structure(21L, TRANSCRIPT));
 
         verify(jdbc).update(contains("UPDATE task_result"), eq("会议讨论了材料整理"),
-                anyString(), anyString(), anyString(), eq("CLOUD"), eq("meeting"), eq(21L));
+                anyString(), anyString(), eq("CLOUD"), eq("meeting"), eq(21L));
     }
 
     @Test
@@ -405,7 +316,7 @@ class StructuringServiceTest {
 
         assertTrue(newService(true).structure(22L, TRANSCRIPT));
 
-        verify(jdbc).update(contains("UPDATE task_result"), anyString(), anyString(), anyString(),
+        verify(jdbc).update(contains("UPDATE task_result"), anyString(), anyString(),
                 isNull(), eq("EXTRACTIVE"), eq("meeting"), eq(22L));
     }
 
@@ -511,10 +422,10 @@ class StructuringServiceTest {
         assertTrue(mainSql != null, "persist 主 UPDATE 必须存在");
         assertTrue(mainSql.contains("summary") && mainSql.contains("ai_tier")
                         && mainSql.contains("keypoints") && mainSql.contains("template = ?"),
-                "persist 更新 summary/keywords/todos/keypoints/ai_tier/template：" + mainSql);
+                "persist 更新 summary/keywords/keypoints/ai_tier/template：" + mainSql);
         // T3.9 坑 3 的不变量在 T4.26 后仍成立：worker 路径写回读到的同一个值（templateOf 的 COALESCE 兜底，
         // 旧任务无行 → meeting），**永不写 NULL**；重跑路径写的是调用方已校验的显式值（见 explicitTemplate 用例）
-        assertEquals("meeting", mainArgs[5], "worker 路径 template 原样写回，不得为 null 或漂移");
+        assertEquals("meeting", mainArgs[4], "worker 路径 template 原样写回，不得为 null 或漂移");
     }
 
     // ---- T3.8 测试补强：畸形 JSON 矩阵 + LOCAL 异常降级 ----
@@ -531,7 +442,7 @@ class StructuringServiceTest {
         verify(localModel, times(1)).call(any(Prompt.class));
         ArgumentCaptor<String> summary = ArgumentCaptor.forClass(String.class);
         verify(jdbc).update(contains("UPDATE task_result"), summary.capture(),
-                anyString(), anyString(), isNull(), eq("EXTRACTIVE"), eq("meeting"), eq(50L));
+                anyString(), isNull(), eq("EXTRACTIVE"), eq("meeting"), eq(50L));
         assertFalse(summary.getValue().isBlank(), "EXTRACTIVE 兜底必须产出非空 summary");
     }
 
@@ -540,11 +451,11 @@ class StructuringServiceTest {
         // 畸形矩阵：summary 是 JSON 对象（非字符串）→ 解析失败 → 其余字段一起留空并降级，任务不失败
         when(cloudProvider.getIfAvailable()).thenReturn(cloudModel);
         when(cloudModel.call(any(Prompt.class))).thenReturn(response(
-                "{\"summary\":{\"text\":\"对象型 summary\"},\"keywords\":[],\"todos\":[]}", "stop"));
+                "{\"summary\":{\"text\":\"对象型 summary\"},\"keywords\":[]}", "stop"));
 
         assertTrue(newService(true).structure(51L, TRANSCRIPT));
 
-        verify(jdbc).update(contains("UPDATE task_result"), anyString(), anyString(), anyString(),
+        verify(jdbc).update(contains("UPDATE task_result"), anyString(), anyString(),
                 isNull(), eq("EXTRACTIVE"), eq("meeting"), eq(51L));
     }
 
@@ -553,26 +464,12 @@ class StructuringServiceTest {
         // 畸形矩阵：keywords 元素非字符串——数字被 asText 强转（"123"），对象/数组转空串被丢弃；其余照常
         when(cloudProvider.getIfAvailable()).thenReturn(cloudModel);
         when(cloudModel.call(any(Prompt.class))).thenReturn(response(
-                "{\"summary\":\"正常摘要\",\"keywords\":[123,{\"bad\":true},\"有效词\"],\"todos\":[]}", "stop"));
+                "{\"summary\":\"正常摘要\",\"keywords\":[123,{\"bad\":true},\"有效词\"]}", "stop"));
 
         assertTrue(newService(true).structure(52L, TRANSCRIPT));
 
         verify(jdbc).update(contains("UPDATE task_result"), eq("正常摘要"),
-                eq("[\"123\",\"有效词\"]"), eq("[]"), isNull(), eq("CLOUD"), eq("meeting"), eq(52L));
-    }
-
-    @Test
-    void todoMissingActionOrNonObjectElementIsDropped() {
-        // 畸形矩阵：todos 元素缺 action / 元素是非对象（纯字符串）→ 该元素丢弃（宁缺毋滥），todos=[]，任务不失败
-        when(cloudProvider.getIfAvailable()).thenReturn(cloudModel);
-        when(cloudModel.call(any(Prompt.class))).thenReturn(response(
-                "{\"summary\":\"摘要\",\"keywords\":[],\"todos\":[{\"owner\":\"张三\",\"deadline\":\"下周三\"},\"纯文本\"]}",
-                "stop"));
-
-        assertTrue(newService(true).structure(53L, TRANSCRIPT));
-
-        verify(jdbc).update(contains("UPDATE task_result"), eq("摘要"), anyString(),
-                eq("[]"), isNull(), eq("CLOUD"), eq("meeting"), eq(53L));
+                eq("[\"123\",\"有效词\"]"), isNull(), eq("CLOUD"), eq("meeting"), eq(52L));
     }
 
     @Test
@@ -584,7 +481,7 @@ class StructuringServiceTest {
 
         assertTrue(newService(true).structure(54L, TRANSCRIPT));
 
-        verify(jdbc).update(contains("UPDATE task_result"), anyString(), anyString(), anyString(),
+        verify(jdbc).update(contains("UPDATE task_result"), anyString(), anyString(),
                 isNull(), eq("EXTRACTIVE"), eq("meeting"), eq(54L));
     }
 
@@ -603,7 +500,7 @@ class StructuringServiceTest {
         verify(termSource, times(1)).terms(1L);
         ArgumentCaptor<String> summary = ArgumentCaptor.forClass(String.class);
         verify(jdbc).update(contains("UPDATE task_result"), summary.capture(), anyString(),
-                anyString(), isNull(), eq("EXTRACTIVE"), eq("meeting"), eq(60L));
+                isNull(), eq("EXTRACTIVE"), eq("meeting"), eq(60L));
         assertFalse(summary.getValue().contains("工作副盘"), "错词必须被词表纠正");
         assertTrue(summary.getValue().contains("工作复盘"), "实际落库：" + summary.getValue());
     }
@@ -618,7 +515,7 @@ class StructuringServiceTest {
 
         ArgumentCaptor<String> summary = ArgumentCaptor.forClass(String.class);
         verify(jdbc).update(contains("UPDATE task_result"), summary.capture(), anyString(),
-                anyString(), isNull(), eq("EXTRACTIVE"), eq("meeting"), eq(61L));
+                isNull(), eq("EXTRACTIVE"), eq("meeting"), eq(61L));
         assertTrue(summary.getValue().contains("工作副盘"), "无词表不得改变输出：" + summary.getValue());
     }
 
@@ -626,7 +523,7 @@ class StructuringServiceTest {
 
     @Test
     void missingKeypointsPersistAsNullWithoutAffectingOtherFields() {
-        // LLM 输出没有 keypoints（旧口径/没产要点）→ keypoints 落 null，summary/keywords/todos 照常落库，不降级
+        // LLM 输出没有 keypoints（旧口径/没产要点）→ keypoints 落 null，summary/keywords 照常落库，不降级
         when(cloudProvider.getIfAvailable()).thenReturn(cloudModel);
         when(cloudModel.call(any(Prompt.class))).thenReturn(response(VALID_JSON_NO_KEYPOINTS, "stop"));
 
@@ -634,7 +531,6 @@ class StructuringServiceTest {
 
         verify(jdbc).update(contains("UPDATE task_result"),
                 eq("会议讨论了材料整理"), eq("[\"材料整理\"]"),
-                eq("[{\"action\":\"整理材料\",\"owner\":\"张三\",\"deadline\":\"下周三\"}]"),
                 isNull(), eq("CLOUD"), eq("meeting"), eq(70L));
     }
 
@@ -643,11 +539,11 @@ class StructuringServiceTest {
         // 畸形矩阵（D-109 核心）：keypoints 是字符串/对象（非数组）→ 置 null，**不整条降级**（仍 CLOUD 落库）
         when(cloudProvider.getIfAvailable()).thenReturn(cloudModel);
         when(cloudModel.call(any(Prompt.class))).thenReturn(response(
-                "{\"summary\":\"正常摘要\",\"keywords\":[],\"todos\":[],\"keypoints\":\"不是数组\"}", "stop"));
+                "{\"summary\":\"正常摘要\",\"keywords\":[],\"keypoints\":\"不是数组\"}", "stop"));
 
         assertTrue(newService(true).structure(71L, TRANSCRIPT));
 
-        verify(jdbc).update(contains("UPDATE task_result"), eq("正常摘要"), eq("[]"), eq("[]"),
+        verify(jdbc).update(contains("UPDATE task_result"), eq("正常摘要"), eq("[]"),
                 isNull(), eq("CLOUD"), eq("meeting"), eq(71L));
     }
 
@@ -655,11 +551,11 @@ class StructuringServiceTest {
     void objectKeypointsShapeAlsoBecomesNull() {
         when(cloudProvider.getIfAvailable()).thenReturn(cloudModel);
         when(cloudModel.call(any(Prompt.class))).thenReturn(response(
-                "{\"summary\":\"正常摘要\",\"keywords\":[],\"todos\":[],\"keypoints\":{\"title\":\"x\"}}", "stop"));
+                "{\"summary\":\"正常摘要\",\"keywords\":[],\"keypoints\":{\"title\":\"x\"}}", "stop"));
 
         assertTrue(newService(true).structure(72L, TRANSCRIPT));
 
-        verify(jdbc).update(contains("UPDATE task_result"), eq("正常摘要"), eq("[]"), eq("[]"),
+        verify(jdbc).update(contains("UPDATE task_result"), eq("正常摘要"), eq("[]"),
                 isNull(), eq("CLOUD"), eq("meeting"), eq(72L));
     }
 
@@ -671,14 +567,14 @@ class StructuringServiceTest {
                     .append("\",\"detail\":\"第").append(i).append("条要点说明。\"}");
         }
         kps.append("]");
-        String json = "{\"summary\":\"会议\",\"keywords\":[],\"todos\":[],\"keypoints\":" + kps + "}";
+        String json = "{\"summary\":\"会议\",\"keywords\":[],\"keypoints\":" + kps + "}";
         when(cloudProvider.getIfAvailable()).thenReturn(cloudModel);
         when(cloudModel.call(any(Prompt.class))).thenReturn(response(json, "stop"));
 
         newService(true).structure(73L, TRANSCRIPT);
 
         ArgumentCaptor<String> kpsJson = ArgumentCaptor.forClass(String.class);
-        verify(jdbc).update(contains("UPDATE task_result"), eq("会议"), eq("[]"), eq("[]"),
+        verify(jdbc).update(contains("UPDATE task_result"), eq("会议"), eq("[]"),
                 kpsJson.capture(), eq("CLOUD"), eq("meeting"), eq(73L));
         assertEquals(15, kpsJson.getValue().split("\"title\"", -1).length - 1,
                 "⑦ 预算：keypoints 代码层截断 15 条，实际：" + kpsJson.getValue());
@@ -689,14 +585,14 @@ class StructuringServiceTest {
         // 畸形矩阵：元素缺 title / 缺 detail / 非对象 → 丢弃（宁缺毋滥）；有效条目保留
         when(cloudProvider.getIfAvailable()).thenReturn(cloudModel);
         when(cloudModel.call(any(Prompt.class))).thenReturn(response(
-                "{\"summary\":\"正常摘要\",\"keywords\":[],\"todos\":[],\"keypoints\":["
+                "{\"summary\":\"正常摘要\",\"keywords\":[],\"keypoints\":["
                         + "{\"title\":\"只有标题\"},{\"detail\":\"只有说明\"},\"纯文本\","
                         + "{\"title\":\"有效要点\",\"detail\":\"这条有标题也有说明。\"}]}", "stop"));
 
         newService(true).structure(74L, TRANSCRIPT);
 
         ArgumentCaptor<String> kpsJson = ArgumentCaptor.forClass(String.class);
-        verify(jdbc).update(contains("UPDATE task_result"), eq("正常摘要"), eq("[]"), eq("[]"),
+        verify(jdbc).update(contains("UPDATE task_result"), eq("正常摘要"), eq("[]"),
                 kpsJson.capture(), eq("CLOUD"), eq("meeting"), eq(74L));
         assertEquals("[{\"title\":\"有效要点\",\"detail\":\"这条有标题也有说明。\"}]", kpsJson.getValue(),
                 "无效条目丢弃、有效条目保留，实际：" + kpsJson.getValue());
@@ -750,7 +646,7 @@ class StructuringServiceTest {
                 "不得仍是默认 meeting 模板的 summary 规则");
         verify(jdbc, never()).query(contains("COALESCE(template"),
                 ArgumentMatchers.<RowMapper<String>>any(), eq(16L));
-        // persist 落新结果 + template（第 6 个绑定参数）
+        // persist 落新结果 + template（第 5 个绑定参数）
         ArgumentCaptor<String> sql = ArgumentCaptor.forClass(String.class);
         ArgumentCaptor<Object[]> args = ArgumentCaptor.forClass(Object[].class);
         verify(jdbc, org.mockito.Mockito.atLeastOnce()).update(sql.capture(), args.capture());
@@ -763,7 +659,7 @@ class StructuringServiceTest {
             }
         }
         assertTrue(mainSql != null && mainSql.contains("template = ?"), "persist 必须写 template 列");
-        assertEquals("course", mainArgs[5], "template 是第 6 个绑定参数");
+        assertEquals("course", mainArgs[4], "template 是第 5 个绑定参数");
     }
 
     /* ---- T4.115/C8：超长稿分段摘要 ---- */
@@ -821,52 +717,32 @@ class StructuringServiceTest {
         // 落库：summary = 两段「会议讨论了材料整理」拼接后截断（≤200），keywords 去重
         ArgumentCaptor<String> summaryCap = ArgumentCaptor.forClass(String.class);
         verify(jdbc).update(contains("UPDATE task_result"), summaryCap.capture(),
-                ArgumentMatchers.anyString(), ArgumentMatchers.anyString(), ArgumentMatchers.any(),
+                ArgumentMatchers.anyString(), ArgumentMatchers.any(),
                 eq("CLOUD"), eq("meeting"), eq(25L));
         assertTrue(summaryCap.getValue().contains("会议讨论了材料整理"), "拼接结果含各段 summary");
         assertTrue(summaryCap.getValue().length() <= 200, "拼接后按 200 字截断");
         assertFalse(summaryCap.getValue().contains("{\"summary\""), "不把段 JSON 原样当摘要");
     }
 
-    /** 真栈回归（T4.115 F 场景真栈暴露）：段按 partInstruction 返回 {summary,keywords} 无 todos →
-     *  宽松解析（requireTodos=false）成功，N+1 次调用全部产出；合并走完整 parse，todos 正常落库。 */
+    /** 真栈回归（T4.115 F 场景真栈暴露）：段按 partInstruction 返回 {summary,keywords} 无 keypoints →
+     *  宽松解析（requireKeypoints=false）成功，N+1 次调用全部产出；合并走完整 parse。 */
     @Test
-    void partWithoutTodosStillParses() {
+    void partWithoutKeypointsStillParses() {
         when(cloudProvider.getIfAvailable()).thenReturn(cloudModel);
         String partJson = "{\"summary\":\"本段要点摘要\",\"keywords\":[\"关键词\"]}";
         when(cloudModel.call(any(Prompt.class)))
-                .thenReturn(response(partJson, "stop"))     // 段 1（无 todos——真栈 LLM 的实际行为）
+                .thenReturn(response(partJson, "stop"))     // 段 1（无 keypoints——真栈 LLM 的实际行为）
                 .thenReturn(response(partJson, "stop"))     // 段 2
-                .thenReturn(response(VALID_JSON, "stop"));  // 合并（完整 JSON 含 todos）
+                .thenReturn(response(VALID_JSON, "stop"));  // 合并（完整 JSON 含 keypoints）
 
         String text = para(1) + "\n\n" + para(2);
-        assertTrue(newService(true, 200).structure(26L, text), "段无 todos 不应导致全段失败");
+        assertTrue(newService(true, 200).structure(26L, text), "段无 keypoints 不应导致全段失败");
         verify(cloudModel, times(3)).call(any(Prompt.class));
         ArgumentCaptor<String> summaryCap = ArgumentCaptor.forClass(String.class);
         verify(jdbc).update(contains("UPDATE task_result"), summaryCap.capture(),
-                ArgumentMatchers.anyString(), ArgumentMatchers.anyString(), ArgumentMatchers.any(),
+                ArgumentMatchers.anyString(), ArgumentMatchers.any(),
                 eq("CLOUD"), eq("meeting"), eq(26L));
         assertTrue(summaryCap.getValue().contains("会议讨论了材料整理"), "落库 summary 来自合并结果");
-    }
-
-    /** T4.115 返工 B2：合并结果与主路径同规则过 D-076 依据校验——素材含依据原文 → todos 保留（非豁免路径）。 */
-    @Test
-    void mergedTodosGoThroughGrounding() {
-        when(cloudProvider.getIfAvailable()).thenReturn(cloudModel);
-        when(cloudModel.call(any(Prompt.class)))
-                .thenReturn(response(VALID_JSON, "stop"))   // 段 1
-                .thenReturn(response(VALID_JSON, "stop"))   // 段 2
-                .thenReturn(response(VALID_JSON, "stop"));  // 合并
-        // 素材嵌入 todos 依据原文（张三/整理材料/下周三），总长 > 阈值 200 → 分段
-        String text = para(1) + "\n\n" + TRANSCRIPT + "\n\n" + para(2);
-
-        assertTrue(newService(true, 200).structure(27L, text));
-        ArgumentCaptor<String> todosJson = ArgumentCaptor.forClass(String.class);
-        verify(jdbc).update(contains("UPDATE task_result"), ArgumentMatchers.anyString(),
-                ArgumentMatchers.anyString(), todosJson.capture(), ArgumentMatchers.any(),
-                eq("CLOUD"), eq("meeting"), eq(27L));
-        assertTrue(todosJson.getValue().contains("整理材料"), "action 有原文依据 → 保留");
-        assertTrue(todosJson.getValue().contains("\"deadline\":\"下周三\""), "deadline 有原文依据 → 保留");
     }
 
     /* ===== P2-C3：执行侧按任务模型 + 单向下调 + usage 实际模型 ===== */
@@ -914,7 +790,7 @@ class StructuringServiceTest {
         assertEquals("deepseek-v4-pro", ((OpenAiChatOptions) captor.getAllValues().get(0).getOptions()).getModel());
         assertEquals("deepseek-flash", ((OpenAiChatOptions) captor.getAllValues().get(1).getOptions()).getModel(),
                 "pro 失败只下调到 flash，不升档");
-        verify(jdbc).update(contains("UPDATE task_result"), anyString(), anyString(), anyString(), any(),
+        verify(jdbc).update(contains("UPDATE task_result"), anyString(), anyString(), any(),
                 eq("CLOUD"), eq("meeting"), eq(81L));
         assertEquals("deepseek-flash", usage.llmModel(), "usage 记录实际产出的 flash");
         assertEquals(2, usage.llmCalls());
@@ -932,7 +808,7 @@ class StructuringServiceTest {
         ArgumentCaptor<Prompt> captor = ArgumentCaptor.forClass(Prompt.class);
         verify(cloudModel, times(1)).call(captor.capture());
         assertEquals("deepseek-flash", ((OpenAiChatOptions) captor.getValue().getOptions()).getModel());
-        verify(jdbc).update(contains("UPDATE task_result"), anyString(), anyString(), anyString(),
+        verify(jdbc).update(contains("UPDATE task_result"), anyString(), anyString(),
                 isNull(), eq("EXTRACTIVE"), eq("meeting"), eq(82L));
     }
 
@@ -944,7 +820,7 @@ class StructuringServiceTest {
         assertTrue(newService(true).structure(83L, TRANSCRIPT));
 
         verifyNoInteractions(cloudModel, localModel);
-        verify(jdbc).update(contains("UPDATE task_result"), anyString(), anyString(), anyString(),
+        verify(jdbc).update(contains("UPDATE task_result"), anyString(), anyString(),
                 isNull(), eq("EXTRACTIVE"), eq("meeting"), eq(83L));
     }
 
@@ -979,7 +855,7 @@ class StructuringServiceTest {
     /* ===== P6 卡片：AI 标题（keypoints[0].title 优先，否则 summary 第一分句；≤30 字） ===== */
 
     private static StructuringResult resultWith(String summary, List<StructuringResult.KeyPoint> keypoints) {
-        return new StructuringResult(summary, List.of(), List.of(), keypoints, null, AiTier.CLOUD);
+        return new StructuringResult(summary, List.of(), keypoints, null, AiTier.CLOUD);
     }
 
     @Test

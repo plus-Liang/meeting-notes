@@ -272,13 +272,16 @@
   inputEl.disabled = state.busy;
     if (hasCollection) {
       inputEl.placeholder = '基于笔记集「' + state.pickedCollection.name + '」提问，例如：这些材料的共同点和差异？';
-      composerNoteEl.textContent = 'Ctrl/⌘ + Enter 发送 · 集合内最近 5 条已完成材料 · 只读，不会写回待办';
+    composerNoteEl.textContent = 'Ctrl/⌘ + Enter 发送 · 集合内最近 5 条已完成材料 · 只读';
     } else if (hasPick) {
       inputEl.placeholder = '基于已选 ' + state.picked.length + ' 条笔记提问，例如：这些材料的共同点和差异？';
-      composerNoteEl.textContent = 'Ctrl/⌘ + Enter 发送 · 只读，不会写回待办';
+    composerNoteEl.textContent = 'Ctrl/⌘ + Enter 发送 · 只读';
+  } else if (state.materialId) {
+    inputEl.placeholder = '基于所选材料提问，例如：这条材料的核心结论是什么？';
+    composerNoteEl.textContent = 'Ctrl/⌘ + Enter 发送 · 只读';
   } else {
     inputEl.placeholder = '直接提问（自动检索你的材料），例如：上次复盘会的结论是什么？';
-    composerNoteEl.textContent = '不选材料 = 自动检索最近材料；选 1–5 条更精确（不会写回待办）。';
+    composerNoteEl.textContent = '不选材料 = 自动检索最近材料；选 1–5 条更精确（只读）。';
   }
   var canSend = !state.busy && inputEl.value.trim().length > 0;
   sendEl.disabled = !canSend;
@@ -330,7 +333,7 @@
   });
 
   sendEl.addEventListener('click', function () {
-    if ((state.picked.length || state.pickedCollection) && !state.busy) startMulti();
+    if (!state.busy) startMulti();
   });
 
   /* ---- 挂载点：供其他脚本调用 ---- */

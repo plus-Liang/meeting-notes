@@ -68,16 +68,6 @@
         <span class="history-selected" id="historySelected">已选 <b>0</b> / 2</span>
         <button type="button" class="btn mini primary" id="mergeBtn" disabled>合并这两条回答</button>
       </div>
-      <!-- P2b：汇总卡（只增；历史回答的列表/恢复/合并行为不变） -->
-      <section class="cards-section" id="cardsSection" aria-labelledby="cardsTitle" hidden>
-        <div class="cards-head">
-          <div class="cards-title" id="cardsTitle">汇总卡 <span class="cards-count" id="cardsCount">0</span></div>
-          <button type="button" class="history-refresh" id="cardsRefresh">刷新</button>
-        </div>
-        <div class="cards-list" id="cardsList" aria-live="polite">
-          <div class="cards-empty">正在加载汇总卡…</div>
-        </div>
-      </section>
     </aside>
 
     <div class="chat-col">
@@ -85,22 +75,8 @@
     <div class="empty" id="empty">
       <div class="agent-orb"><svg viewBox="0 0 24 24" fill="none" stroke="#f6d7bd" stroke-width="1.6"><path d="M12 3l1.7 5.3L19 10l-5.3 1.7L12 17l-1.7-5.3L5 10l5.3-1.7z"/><path d="M19 16l.9 2.1L22 19l-2.1.9L19 22l-.9-2.1L16 19l2.1-.9z"/></svg></div>
       <h1>Hi，我是 <em>录音纪要 Agent</em></h1>
-      <p>基于你已完成的一条材料，整理行动项、做本周回顾、出复习计划。候选会标出来源，需你到材料详情页确认后才会进待办。</p>
-      <div class="suggest" id="suggest">
-        <button type="button" data-goal="action_items" data-label="整理待办" disabled>
-          <span class="s-icon"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8"><path d="M5 5h14v14H5z"/><path d="M8 9h8M8 13h8M8 17h5"/></svg></span>
-          <span class="goal-text"><b>整理待办</b><span>整理这周会议里的待办，按负责人分组</span></span>
-        </button>
-        <button type="button" data-goal="weekly" data-label="本周回顾" disabled>
-          <span class="s-icon amber"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8"><path d="M4 5h16v15H4z"/><path d="M8 3v4M16 3v4M4 10h16"/><path d="M8 14h4M8 17h7"/></svg></span>
-          <span class="goal-text"><b>本周回顾</b><span>把本周处理过的材料整理成一份周回顾</span></span>
-        </button>
-        <button type="button" data-goal="study_plan" data-label="复习计划" disabled>
-          <span class="s-icon grey"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8"><path d="M3 6l9-3 9 3-9 3z"/><path d="M6 8v7c0 1.7 3 3 6 3s6-1.3 6-3V8"/></svg></span>
-          <span class="goal-text"><b>复习计划</b><span>把这门课的材料变成一个复习计划</span></span>
-        </button>
-      </div>
-      <div class="goal-note"><span id="goalNoteText">正在加载材料…</span><button type="button" class="link-btn" id="reloadMaterials" hidden>重新加载</button></div>
+      <p>选择一条已完成材料，或直接输入问题让我从材料里检索。</p>
+      <div class="material-note"><span id="materialNoteText">正在加载材料…</span><button type="button" class="link-btn" id="reloadMaterials" hidden>重新加载</button></div>
       <div class="empty-tip" id="emptyTip" hidden>还没有处理完成的材料。先去<a href="/">工作台</a>上传并跑完一条材料，再回来让 Agent 分析。</div>
     </div>
 
@@ -122,18 +98,18 @@
         <button class="send" id="send" aria-label="发送（先输入问题）" disabled><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.9"><path d="M4 12l16-8-6 16-3-6z"/></svg></button>
       </div>
     </div>
-    <div class="foot-note">AI 生成，请核对来源；不会自动写入待办 · 候选请到材料详情页确认</div>
+    <div class="foot-note">AI 生成，请核对来源；只读，不改任何材料。</div>
   </div>
 
   <!-- P3b 知识库问答：独立面板（与材料 Agent 并列；只读、不写回） -->
   <section class="kb-panel" id="kbPanel" aria-labelledby="kbTitle" hidden>
     <div class="kb-head">
       <h2 id="kbTitle">知识库问答</h2>
-      <p>从你已完成的材料里检索最相关的 5 条，只依据它们回答并标出来源；不写回待办、不改任何材料。</p>
+      <p>从你已完成的材料里检索最相关的 5 条，只依据它们回答并标出来源；只读，不改任何材料。</p>
     </div>
     <div class="kb-form">
       <label class="hide" for="kbInput">知识库问题</label>
-      <textarea id="kbInput" maxlength="500" placeholder="问一个关于你已完成材料的问题，例如：项目里有哪些待办？"></textarea>
+      <textarea id="kbInput" maxlength="500" placeholder="问一个关于你已完成材料的问题，例如：项目里的关键结论是什么？"></textarea>
       <div class="kb-form-foot">
         <span class="kb-hint" id="kbHint">1–500 字 · 只检索已完成材料 · 只读</span>
         <button type="button" class="btn mini primary kb-ask" id="kbAsk">提问</button>
@@ -142,7 +118,7 @@
     <div class="kb-examples" id="kbExamples" aria-label="示例问题">
       <button type="button" class="kb-example">这些材料里和「项目」相关的内容有哪些？</button>
       <button type="button" class="kb-example">和「课程」相关的要点是什么？</button>
-      <button type="button" class="kb-example">有哪些待办还没完成？</button>
+      <button type="button" class="kb-example">这个项目有哪些关键结论？</button>
     </div>
     <div class="kb-result" id="kbResult" aria-live="polite"></div>
   </section>
@@ -189,70 +165,6 @@
   </div>
 </div>
 
-<!-- P2b：汇总卡详情（点击侧栏卡片打开；删除在弹窗内二次确认） -->
-<div class="modal" id="cardModal" hidden role="dialog" aria-modal="true" aria-labelledby="cardModalTitle">
-  <div class="modal-backdrop" id="cardModalBackdrop"></div>
-  <div class="modal-dialog card-dialog">
-    <div class="modal-head">
-      <div class="modal-title" id="cardModalTitle">汇总卡</div>
-      <span class="modal-sub" id="cardModalSub"></span>
-      <button type="button" class="modal-close" id="cardModalClose" aria-label="关闭汇总卡">
-        <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round"><path d="M6 6l12 12M18 6L6 18"/></svg>
-      </button>
-    </div>
-    <div class="card-detail" id="cardDetail">
-      <div class="cards-empty">正在加载卡片…</div>
-    </div>
-    <div class="modal-foot card-foot">
-      <button type="button" class="btn mini primary" id="cardWritebackBtn">写回待办</button>
-      <button type="button" class="btn" id="cardDeleteBtn">删除这张卡</button>
-      <span class="card-foot-msg" id="cardFootMsg"></span>
-      <span class="modal-actions"><button type="button" class="btn" id="cardDoneBtn">关闭</button></span>
-    </div>
-  </div>
-</div>
-
-<!-- P6-WRITEBACK：写回待办（只追加到指定已完成材料的待办末尾；默认不勾选） -->
-<div class="modal" id="wbModal" hidden role="dialog" aria-modal="true" aria-labelledby="wbTitle">
-  <div class="modal-backdrop" id="wbBackdrop"></div>
-  <div class="modal-dialog wb-dialog">
-    <div class="modal-head">
-      <div class="modal-title" id="wbTitle">写回待办</div>
-      <span class="modal-sub" id="wbSub">只追加，不覆盖原待办</span>
-      <button type="button" class="modal-close" id="wbClose" aria-label="关闭写回待办">
-        <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round"><path d="M6 6l12 12M18 6L6 18"/></svg>
-      </button>
-    </div>
-    <div class="modal-tools">
-      <input class="picker-search" id="wbSearch" type="search" autocomplete="off" placeholder="搜索已完成材料的标题…" aria-label="搜索已完成材料标题">
-    </div>
-    <div class="wb-panel">
-      <div class="wb-label">目标材料（只列已完成 · 最多选 1 个）</div>
-      <div class="wb-list" id="wbTaskList" role="listbox" aria-label="已完成材料"></div>
-    </div>
-    <div class="wb-panel">
-      <div class="wb-label">要写回的行动项（默认不选，勾选后追加）</div>
-      <div class="wb-list wb-items" id="wbItemList" role="group" aria-label="行动项"></div>
-    </div>
-    <div class="wb-error" id="wbError" hidden></div>
-    <div class="wb-ok" id="wbOk" hidden></div>
-    <div class="wb-confirm" id="wbConfirm" hidden>
-      <div class="wb-confirm-text" id="wbConfirmText"></div>
-      <div class="wb-confirm-actions">
-        <button type="button" class="btn" id="wbBack">返回修改</button>
-        <button type="button" class="btn mini primary" id="wbConfirmBtn">确认追加</button>
-      </div>
-    </div>
-    <div class="modal-foot">
-      <span class="modal-count" id="wbCount">未选目标材料</span>
-      <span class="modal-actions">
-        <button type="button" class="btn" id="wbCancel">取消</button>
-        <button type="button" class="btn mini primary" id="wbNext" disabled>下一步：确认写入</button>
-      </span>
-    </div>
-  </div>
-</div>
-
 <div class="toast" id="toast"></div>
 <script src="auth.js"></script>
 <script src="agent-core.js"></script>
@@ -262,8 +174,6 @@
 <script src="agent-artifact.js"></script>
 <script src="agent-export.js"></script>
 <script src="agent-history.js"></script>
-<script src="agent-cards.js"></script>
-<script src="agent-writeback.js"></script>
 <script src="agent-knowledge.js"></script>
 </body>
 </html>

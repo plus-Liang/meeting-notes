@@ -159,10 +159,9 @@ function mnCopyText(text, onOk, onFail) {
   }
 }
 
-/* ===== 待办依据定位（与 ai/TodoGrounding.java 同口径，浏览器内重算，只读不改存储） =====
+/* ===== 依据定位（浏览器内重算，只读不改存储） =====
  * 归一化：去空白/标点（PUNCTUATION 同表）+ 小写；二元组 = 归一化后去重保序字符对；
- * 命中率 ≥ 0.5 视为有依据（<2 字符退化为整串包含）。文案固定「在原文中匹配到的句子」，
- * 匹配不到必须写「未找到直接依据」，绝不声称是模型给出的依据（D-104）。 */
+ * 文案固定「在原文中匹配到的句子」，绝不声称是模型给出的依据。 */
 var MN_PUNCTUATION = '，。！？；：、,.!?;:"\'“”‘’（）()《》〈〉【】[]…—-~· \t\r\n';
 
 function mnNormalize(text) {
@@ -195,31 +194,6 @@ function mnSplitSentences(transcript) {
     if (s) sents.push(s);
   }
   return sents;
-}
-
-/* 找与 action 最匹配的句子：二元组命中率最高且 ≥0.5；返回 {index, sentence, rate} 或 null */
-function mnGroundSentence(action, transcript) {
-  var normAction = mnNormalize(action);
-  if (!normAction) return null;
-  var bigrams = mnBigrams(normAction);
-  var sents = mnSplitSentences(transcript);
-  var best = null;
-  for (var i = 0; i < sents.length; i++) {
-    var normSent = mnNormalize(sents[i]);
-    var rate;
-    if (!bigrams.length) {
-      rate = normSent.indexOf(normAction) >= 0 ? 1 : 0;
-    } else {
-      var hits = 0;
-      for (var j = 0; j < bigrams.length; j++) {
-        if (normSent.indexOf(bigrams[j]) >= 0) hits++;
-      }
-      rate = hits / bigrams.length;
-    }
-    if (!best || rate > best.rate) best = { index: i, sentence: sents[i], rate: rate };
-  }
-  if (best && best.rate >= 0.5) return best;
-  return null;
 }
 
 /* 关键词定位：归一化子串命中即算（关键词短，二元组口径会误伤） */

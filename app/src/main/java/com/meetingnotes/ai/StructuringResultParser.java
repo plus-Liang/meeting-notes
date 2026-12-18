@@ -12,7 +12,7 @@ import java.util.List;
  *
  * <p>口径（沿用 T3.3/T4.17/D-109/P3-C2，不改提示词、不改降级链）：
  * <ul>
- *   <li>同一 DTO、三档同构：{@code summary} 必填，{@code keywords/todos} 容错但形状必须合法；</li>
+ *   <li>同一 DTO、三档同构：{@code summary} 必填，{@code keywords} 容错但形状必须合法；</li>
  *   <li>{@code keypoints} 容错且**不参与降级**（缺失或形状不合法 → null，其余照常落库）；</li>
  *   <li>先经 {@link JsonExtractor} 抽取（散文包裹 / ```json 围栏），抽不到才按解析失败处理；</li>
  *   <li>{@code schema} 非空时按 output_schema 白名单过滤 {@code scene_output}；短视频场景在返回前做
@@ -29,24 +29,22 @@ final class StructuringResultParser {
     /** 关键词上限（与 {@link ExtractiveStructurer} 同口径）。 */
     static final int MAX_KEYWORDS = 10;
 
-    private final TodoService todoService;
     private final ObjectMapper mapper;
 
-    StructuringResultParser(TodoService todoService, ObjectMapper mapper) {
-        this.todoService = todoService;
+    StructuringResultParser(ObjectMapper mapper) {
         this.mapper = mapper;
     }
 
     /**
      * 合并 JSON 解析（同一个 DTO，三档同构）。
      *
-     * @param raw          模型原始输出（可能被散文/围栏包裹）
-     * @param tier         产出这一档的 {@link AiTier}（落 {@code ai_tier}）
-     * @param requireTodos true = 本档要求 todos/keypoints（主路径）；false = 只需要 summary/keywords（分段摘要）
-     * @param schema       场景 output_schema 白名单（可 null）
+     * @param raw             模型原始输出（可能被散文/围栏包裹）
+     * @param tier            产出这一档的 {@link AiTier}（落 {@code ai_tier}）
+     * @param requireKeypoints true = 主路径（要求 keypoints）；false = 分段摘要（只要 summary/keywords）
+     * @param schema          场景 output_schema 白名单（可 null）
      * @throws IllegalArgumentException JSON 抽不到 / 不是对象 / 缺 summary / keywords 形状不合法
      */
-    StructuringResult parse(String raw, AiTier tier, boolean requireTodos, SceneOutputSchema schema) {
+    StructuringResult parse(String raw, AiTier tier, boolean requireKeypoints, SceneOutputSchema schema) {
         JsonNode root;
         try {
             String candidate = JsonExtractor.extract(raw);
@@ -63,11 +61,10 @@ final class StructuringResultParser {
         }
         String finalSummary = truncateSummary(summary.trim());
         List<String> keywords = keywords(root.path("keywords"));
-        List<TodoService.TodoItem> todos = requireTodos ? todoService.parse(root) : List.of();
         List<StructuringResult.KeyPoint> keypoints =
-                requireTodos ? Keypoints.parse(root.path("keypoints")) : null;
-        JsonNode sceneOutput = SceneOutputAssembler.assemble(schema, root, finalSummary, keypoints, todos);
-        StructuringResult parsed = new StructuringResult(finalSummary, keywords, todos, keypoints, sceneOutput, tier);
+                requireKeypoints ? Keypoints.parse(root.path("keypoints")) : null;
+        JsonNode sceneOutput = SceneOutputAssembler.assemble(schema, root, finalSummary, keypoints);
+        StructuringResult parsed = new StructuringResult(finalSummary, keywords, keypoints, sceneOutput, tier);
         return schema != null && "shortvideo".equals(schema.scene()) ? ShortvideoGuard.clean(parsed) : parsed;
     }
 

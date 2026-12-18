@@ -70,36 +70,35 @@ class AgentMaterialsDbTest {
         m1 = insertTask(USER_A, "m1", "DONE", "meeting", false, "2026-01-01T00:00:01Z");
         insertResult(m1, SECRET_TRANSCRIPT, "摘要-m1",
                 "[{\"title\":\"要点一\",\"detail\":\"说明一\"}]",
-                "[{\"start\":1.5,\"end\":9.25,\"text\":\"结构化片段\"}]",
-                "[{\"action\":\"跟进\",\"owner\":\"张三\",\"deadline\":\"周五\",\"done\":false}]");
+                "[{\"start\":1.5,\"end\":9.25,\"text\":\"结构化片段\"}]");
         m2 = insertTask(USER_A, "m2", "DONE", "meeting", false, "2026-01-01T00:00:02Z");
-        insertResult(m2, null, "摘要-m2", null, null, null);
+        insertResult(m2, null, "摘要-m2", null, null);
         m3 = insertTask(USER_A, "m3", "DONE", "meeting", false, "2026-01-01T00:00:03Z");
-        insertResult(m3, null, "摘要-m3", null, null, null);
+        insertResult(m3, null, "摘要-m3", null, null);
         course = insertTask(USER_A, "course", "DONE", "course", false, "2026-01-01T00:00:04Z");
-        insertResult(course, null, "摘要-course", null, null, null);
+        insertResult(course, null, "摘要-course", null, null);
         generic = insertTask(USER_A, "generic", "DONE", "generic", false, "2026-01-01T00:00:05Z");
-        insertResult(generic, null, "摘要-generic", null, null, null);
+        insertResult(generic, null, "摘要-generic", null, null);
         shortvideo = insertTask(USER_A, "shortvideo", "DONE", "shortvideo", false, "2026-01-01T00:00:06Z");
-        insertResult(shortvideo, null, "摘要-shortvideo", null, null, null);
+        insertResult(shortvideo, null, "摘要-shortvideo", null, null);
         noResult = insertTask(USER_A, "no-result", "DONE", "meeting", false, "2026-01-01T00:00:07Z");
         // P6-S2A：PASTE 任务没有 segments，只有 transcript（带说话人前缀）；派生只发生在响应里
         paste = insertTask(USER_A, "paste", "DONE", "meeting", false, "2026-01-01T00:00:00.100Z");
         insertResult(paste, "张三：第一季度预算冻结\n李四: 供应商延迟两周\n大家同意先保交付",
-                "摘要-paste", null, null, null);
+                "摘要-paste", null, null);
         pasteEmptySegments = insertTask(USER_A, "paste-empty-seg", "DONE", "meeting", false,
                 "2026-01-01T00:00:00.200Z");
-        insertResult(pasteEmptySegments, "王五：空数组也必须派生", "摘要-paste-empty-seg", null, "[]", null);
+        insertResult(pasteEmptySegments, "王五：空数组也必须派生", "摘要-paste-empty-seg", null, "[]");
         pasteBlankTranscript = insertTask(USER_A, "paste-blank", "DONE", "meeting", false,
                 "2026-01-01T00:00:00.300Z");
-        insertResult(pasteBlankTranscript, "", "摘要-paste-blank", null, null, null);
+        insertResult(pasteBlankTranscript, "", "摘要-paste-blank", null, null);
         // 非 DONE / 回收站 / 他人数据：都不允许出现
         long pending = insertTask(USER_A, "pending", "PENDING", "meeting", false, "2026-01-01T00:00:09Z");
-        insertResult(pending, null, "摘要-pending", null, null, null);
+        insertResult(pending, null, "摘要-pending", null, null);
         long deleted = insertTask(USER_A, "deleted", "DONE", "meeting", true, "2026-01-01T00:00:10Z");
-        insertResult(deleted, null, "摘要-deleted", null, null, null);
+        insertResult(deleted, null, "摘要-deleted", null, null);
         long other = insertTask(USER_B, "other", "DONE", "meeting", false, "2026-01-01T00:00:11Z");
-        insertResult(other, "赵六：别人的材料不得出现", "摘要-other", null, null, null);
+        insertResult(other, "赵六：别人的材料不得出现", "摘要-other", null, null);
     }
 
     @Test
@@ -150,8 +149,6 @@ class AgentMaterialsDbTest {
         assertNull(item.snippets().get(0).line(), "音频 segments 原映射：不凭空补行号");
         assertEquals(1.5, item.snippets().get(0).start(), 1e-9);
         assertEquals(9.25, item.snippets().get(0).end(), 1e-9);
-        assertEquals("跟进", item.todos().get(0).action());
-        assertEquals("张三", item.todos().get(0).owner());
         assertNotNull(item.updatedAt());
     }
 
@@ -220,7 +217,6 @@ class AgentMaterialsDbTest {
         assertNull(item.summary());
         assertTrue(item.keypoints().isEmpty());
         assertTrue(item.snippets().isEmpty());
-        assertTrue(item.todos().isEmpty());
         assertNotNull(item.updatedAt());
     }
 
@@ -240,7 +236,7 @@ class AgentMaterialsDbTest {
             Set<String> names = new HashSet<>();
             Iterator<String> it = item.fieldNames();
             it.forEachRemaining(names::add);
-            assertEquals(Set.of("task_id", "scene", "summary", "keypoints", "snippets", "todos", "updated_at"),
+            assertEquals(Set.of("task_id", "scene", "summary", "keypoints", "snippets", "updated_at"),
                     names, "材料条目只允许这些字段");
         }
         String body = snaky.writeValueAsString(controller.materials(USER_A, null, 100));
@@ -272,11 +268,11 @@ class AgentMaterialsDbTest {
     }
 
     private void insertResult(long taskId, String transcript, String summary, String keypoints,
-                              String segments, String todos) {
-        jdbc.update("INSERT INTO task_result (task_id, transcript, transcript_punctuated, summary, todos, "
+                              String segments) {
+        jdbc.update("INSERT INTO task_result (task_id, transcript, transcript_punctuated, summary, "
                         + "keywords, speaker_map, keypoints, segments, scene_output, ai_tier, template) "
-                        + "VALUES (?, ?, ?, ?, ?, '[]', '{}', ?, ?, NULL, 'EXTRACTIVE', 'meeting')",
-                taskId, transcript, transcript, summary, todos, keypoints, segments);
+                        + "VALUES (?, ?, ?, ?, '[]', '{}', ?, ?, NULL, 'EXTRACTIVE', 'meeting')",
+                taskId, transcript, transcript, summary, keypoints, segments);
     }
 
     private static ObjectMapper snakyMapper() {
@@ -303,8 +299,8 @@ class AgentMaterialsDbTest {
                         + "slice_done INT, slice_total INT)",
                 "CREATE TABLE task_result ("
                         + "task_id BIGINT PRIMARY KEY, transcript TEXT, transcript_punctuated TEXT, summary TEXT, "
-                        + "todos TEXT, keywords TEXT, speaker_map TEXT, keypoints TEXT, segments TEXT, "
-                        + "scene_output TEXT, quiz TEXT, agent_candidates TEXT, ai_tier VARCHAR(16), template VARCHAR(32), "
+                        + "keywords TEXT, speaker_map TEXT, keypoints TEXT, segments TEXT, "
+                        + "scene_output TEXT, quiz TEXT, ai_tier VARCHAR(16), template VARCHAR(32), "
                         + "created_at TIMESTAMP WITH TIME ZONE NOT NULL DEFAULT now())"
         };
     }

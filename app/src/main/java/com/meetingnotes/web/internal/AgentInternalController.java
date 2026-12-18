@@ -5,7 +5,6 @@ import com.fasterxml.jackson.databind.ObjectMapper;
 import com.meetingnotes.ai.TranscriptSegmenter;
 import com.meetingnotes.common.ApiException;
 import com.meetingnotes.web.KeypointView;
-import com.meetingnotes.web.TodoItemView;
 import org.springframework.jdbc.core.JdbcTemplate;
 import org.springframework.stereotype.Component;
 
@@ -27,11 +26,10 @@ import java.util.List;
  *   <li>所有查询都带 {@code user_id}（D-040），任务不存在/不属于该用户/在回收站 → 404 TASK_NOT_FOUND，
  *       不泄露存在性；</li>
  *   <li>元数据字段与公开详情**同名同义**（{@code status/duration_sec/display_name/created_at/
- *       scene/scene_confidence} 直接取同一列）；结果字段与公开详情的 {@code summary/keypoints/todos/
+ *       scene/scene_confidence} 直接取同一列）；结果字段与公开详情的 {@code summary/keypoints/
  *       scene_output/created_at} 同源同义；</li>
  *   <li>**绝不返回 transcript 全文**：上面两段 SQL 都不 select transcript/transcript_punctuated；
- *       siblings 只回 task_id/scene/summary/todos/created_at。</li>
- *   <li>P6-C1 {@link #materials}：只回本用户 DONE 材料的摘要/要点/片段/待办；片段优先取
+ *   <li>P6-C1 {@link #materials}：只回本用户 DONE 材料的摘要/要点/片段；片段优先取
  *       {@code task_result.segments}（结构化 text/start/end），同样**绝不回** transcript 全文。</li>
  *   <li>P6-S2A：PASTE 任务 segments 为 null/空数组时，用 {@link TranscriptSegmenter} 从 transcript
  *       **派生**带 speaker/line 的行级 snippets（时间 null，不编）；只进响应，**不写 task_result/不改库**。</li>
@@ -40,8 +38,6 @@ import java.util.List;
 @Component
 public class AgentInternalController {
 
-    /** siblings 默认条数（卡面：默认 5，合法区间 1..5）。 */
-    static final int DEFAULT_SIBLINGS_LIMIT = 5;
     /** P6-C1 materials 默认条数（卡面：默认 20，合法区间 1..100）。 */
     static final int DEFAULT_MATERIALS_LIMIT = 20;
     /** P6-C1 materials 条数上限。 */
@@ -78,23 +74,13 @@ public class AgentInternalController {
             OffsetDateTime updatedAt) {
     }
 
-    /** 结构化结果（只回摘要/要点/待办/场景输出，不回 transcript 全文）。 */
+    /** 结构化结果（只回摘要/要点/场景输出，不回 transcript 全文）。 */
     public record TaskResultView(
             long taskId,
             String scene,
             String summary,
             List<KeypointView> keypoints,
-            List<TodoItemView> todos,
             JsonNode sceneOutput,
-            OffsetDateTime createdAt) {
-    }
-
-    /** 同场景近邻（最多摘要 + todos；绝不回 transcript）。 */
-    public record SiblingView(
-            long taskId,
-            String scene,
-            String summary,
-            List<TodoItemView> todos,
             OffsetDateTime createdAt) {
     }
 
@@ -107,14 +93,13 @@ public class AgentInternalController {
                               Double start, Double end, Boolean truncated) {
     }
 
-    /** P6-C1：材料列表条目——只含 B 侧检索所需的摘要/要点/片段/待办与最小元数据。 */
+    /** P6-C1：材料列表条目——只含 B 侧检索所需的摘要/要点/片段与最小元数据。 */
     public record MaterialView(
             long taskId,
             String scene,
             String summary,
             List<KeypointView> keypoints,
             List<SnippetView> snippets,
-            List<TodoItemView> todos,
             OffsetDateTime updatedAt) {
     }
 
@@ -214,7 +199,7 @@ public class AgentInternalController {
 
     public TaskResultView result(long taskId, long userId) {
         List<TaskResultView> rows = jdbc.query("""
-                SELECT t.id AS task_id, t.scene, r.summary, r.keypoints, r.todos, r.scene_output,
+                SELECT t.id AS task_id, t.scene, r.summary, r.keypoints, r.scene_output,
                        t.created_at
                 FROM task t
                 LEFT JOIN task_result r ON r.task_id = t.id
@@ -222,7 +207,7 @@ public class AgentInternalController {
                 """,
                 (rs, i) -> new TaskResultView(rs.getLong("task_id"), rs.getString("scene"),
                         rs.getString("summary"), keypoints(rs.getString("keypoints")),
-                        todos(rs.getString("todos")), jsonOrNull(rs.getString("scene_output")),
+                        jsonOrNull(rs.getString("scene_output")),
                         rs.getObject("created_at", OffsetDateTime.class)),
                 taskId, userId);
         if (rows.isEmpty()) {
@@ -232,47 +217,18 @@ public class AgentInternalController {
     }
 
     /**
-     * 同 {@code scene} 的该用户最近 N 条（排除自身，按 created_at desc, id desc）。
-     * 参考任务不存在/不属于该用户 → 404；{@code scene} 为空（旧任务/未识别）→ 空数组（没有"同标签"）。
-     */
-    public List<SiblingView> siblings(long taskId, long userId, int limit) {
-        List<String> scenes = jdbc.query(
-                "SELECT t.scene FROM task t WHERE t.id = ? AND t.user_id = ? AND t.deleted_at IS NULL",
-                (rs, i) -> rs.getString("scene"), taskId, userId);
-        if (scenes.isEmpty()) {
-            throw taskNotFound(taskId);
-        }
-        String scene = scenes.get(0);
-        if (scene == null || scene.isBlank()) {
-            return List.of();
-        }
-        return jdbc.query("""
-                SELECT t.id AS task_id, t.scene, r.summary, r.todos, t.created_at
-                FROM task t
-                LEFT JOIN task_result r ON r.task_id = t.id
-                WHERE t.user_id = ? AND t.deleted_at IS NULL AND t.scene = ? AND t.id <> ?
-                ORDER BY t.created_at DESC, t.id DESC
-                LIMIT ?
-                """,
-                (rs, i) -> new SiblingView(rs.getLong("task_id"), rs.getString("scene"),
-                        rs.getString("summary"), todos(rs.getString("todos")),
-                        rs.getObject("created_at", OffsetDateTime.class)),
-                userId, scene, taskId, limit);
-    }
-
-    /**
      * P6-C1：该用户的 **DONE** 材料列表（跨场景，可选 scene 过滤），按 {@code updated_at DESC, id DESC}。
      *
      * <p>隐私边界：不原样返回 transcript/transcript_punctuated/raw_text；{@code snippets} 优先取既有
      * {@code task_result.segments}（句子级结构化片段 text/start/end）。PASTE 任务 segments 为 null/空数组时，
      * 读 transcript 仅用于**派生**行级片段（text/speaker/line，时间 null），派生结果只进响应、不写库。
-     * 结果行缺失（LEFT JOIN 无 task_result）→ summary null、keypoints/snippets/todos 空数组，不 500。
+     * 结果行缺失（LEFT JOIN 无 task_result）→ summary null、keypoints/snippets 空数组，不 500。
      *
      * @param scene 已由过滤器校验并归一化；null = 全部场景
      */
     public MaterialsView materials(long userId, String scene, int limit) {
         StringBuilder sql = new StringBuilder("""
-                SELECT t.id AS task_id, t.scene, r.summary, r.keypoints, r.segments, r.transcript, r.todos,
+                SELECT t.id AS task_id, t.scene, r.summary, r.keypoints, r.segments, r.transcript,
                        t.updated_at
                 FROM task t
                 LEFT JOIN task_result r ON r.task_id = t.id
@@ -293,7 +249,6 @@ public class AgentInternalController {
                         rs.getString("summary"),
                         emptyIfNull(keypoints(rs.getString("keypoints"))),
                         snippets(rs.getString("segments"), rs.getString("transcript")),
-                        emptyIfNull(todos(rs.getString("todos"))),
                         rs.getObject("updated_at", OffsetDateTime.class)),
                 args.toArray());
         return new MaterialsView(items);
@@ -316,11 +271,6 @@ public class AgentInternalController {
 
     private static String stringOrNull(Object value) {
         return value == null ? null : value.toString();
-    }
-
-    private List<TodoItemView> todos(String raw) {
-        JsonNode node = jsonOrNull(raw);
-        return node != null && node.isArray() ? TodoItemView.listFrom(node) : null;
     }
 
     private List<KeypointView> keypoints(String raw) {

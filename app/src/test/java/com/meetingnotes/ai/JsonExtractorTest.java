@@ -13,7 +13,7 @@ class JsonExtractorTest {
     @Test
     void pureObjectIsReturnedAsIs() {
         // 纯 JSON：无需容错，抽取结果应与原文完全一致
-        String json = "{\"summary\":\"周会结论\",\"keywords\":[\"发布\"],\"todos\":[]}";
+        String json = "{\"summary\":\"周会结论\",\"keywords\":[\"发布\"]}";
         assertEquals(json, JsonExtractor.extract(json));
     }
 
@@ -27,8 +27,8 @@ class JsonExtractorTest {
     @Test
     void fencedJsonIsExtracted() {
         // ```json 围栏：先取围栏内容，围栏外的散文不干扰
-        String raw = "分析如下\n```json\n{\"summary\":\"要点\",\"todos\":[]}\n```\n完毕";
-        assertEquals("{\"summary\":\"要点\",\"todos\":[]}", JsonExtractor.extract(raw));
+        String raw = "分析如下\n```json\n{\"summary\":\"要点\"}\n```\n完毕";
+        assertEquals("{\"summary\":\"要点\"}", JsonExtractor.extract(raw));
     }
 
     @Test
@@ -48,7 +48,7 @@ class JsonExtractorTest {
     @Test
     void closingBraceInsideStringDoesNotCloseObject() {
         // 字符串字面量里含 } ：不是结构符，对象在真正的末尾 } 才闭合
-        String raw = "{\"summary\":\"他说：}这个不对\",\"todos\":[]}";
+        String raw = "{\"summary\":\"他说：}这个不对\"}";
         assertEquals(raw, JsonExtractor.extract(raw));
     }
 
@@ -62,14 +62,14 @@ class JsonExtractorTest {
     @Test
     void openBraceInsideStringIsNotCounted() {
         // 字符串里含 { ：不增加深度，否则深度多 1 导致匹配外层错位
-        String raw = "{\"summary\":\"集合{a,b}\",\"todos\":[]}extra";
-        assertEquals("{\"summary\":\"集合{a,b}\",\"todos\":[]}", JsonExtractor.extract(raw));
+        String raw = "{\"summary\":\"集合{a,b}\"}extra";
+        assertEquals("{\"summary\":\"集合{a,b}\"}", JsonExtractor.extract(raw));
     }
 
     @Test
     void nestedObjectsAndArraysAreBalanced() {
         // 嵌套 {}/[]：深度计数必须回到 0 才算闭合，输出须是完整外层对象
-        String raw = "{\"summary\":\"S\",\"keywords\":[\"k1\",\"k2\"],\"todos\":[{\"action\":\"a\"}]}";
+        String raw = "{\"summary\":\"S\",\"keywords\":[\"k1\",\"k2\"],\"keypoints\":[{\"title\":\"a\"}]}";
         assertEquals(raw, JsonExtractor.extract("前缀：" + raw + "：后缀"));
     }
 

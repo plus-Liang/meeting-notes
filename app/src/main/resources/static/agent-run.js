@@ -1,7 +1,7 @@
-/* 运行时层：单材料 / 多选 / 集合提问、轮询、结果渲染、历史与合并
- * 由 agent-preview.html 原内联脚本按职责拆分（P6 技术债）。2026-12-16 二次拆分：
- * 渲染构件 → agent-artifact.js，导出 Markdown → agent-export.js，历史/合并 → agent-history.js。
- * 未改任何 API/文案/DOM/样式/事件逻辑；跨文件调用统一经 window.AgentPage 挂载。
+/* 运行时层：单材料 / 多选 / 集合提问、轮询、结果渲染（P6 技术债拆分）
+ * 2026-12-16 二次拆分：渲染构件 → agent-artifact.js，导出 Markdown → agent-export.js，历史/合并 → agent-history.js。
+ * 2026-12-18（B 契约变更）：请求只发 question + material_ids/task_id + conversation_id，不再有 goal；
+ * 页面只保留「问材料」（输入问题 + 可选选材），不再有固定目标按钮。
  */
 
 (function (AP) {
@@ -41,68 +41,67 @@
   function scrollStage() { return AP.scrollStage.apply(this, arguments); }
   function setBody() { return AP.setBody.apply(this, arguments); }
   function setChip() { return AP.setChip.apply(this, arguments); }
-  function setGoalEnabled() { return AP.setGoalEnabled.apply(this, arguments); }
   function setMeta() { return AP.setMeta.apply(this, arguments); }
   function setMode() { return AP.setMode.apply(this, arguments); }
   function statsText() { return AP.statsText.apply(this, arguments); }
   function terminal() { return AP.terminal.apply(this, arguments); }
   function toast() { return AP.toast.apply(this, arguments); }
   function updateComposer() { return AP.updateComposer.apply(this, arguments); }
-  var GOAL_LABEL = AP.GOAL_LABEL;
   var NO_RETRY_CODES = AP.NO_RETRY_CODES;
   var POLL_MS = AP.POLL_MS;
   var POLL_TIMEOUT_MS = AP.POLL_TIMEOUT_MS;
   var STATUS_LABEL = AP.STATUS_LABEL;
   var chatEl = AP.chatEl;
   var emptyEl = AP.emptyEl;
-  var goalNoteTextEl = AP.goalNoteTextEl;
+  var noteTextEl = AP.materialNoteTextEl;
   var inputEl = AP.inputEl;
   var reloadEl = AP.reloadEl;
   var state = AP.state;
 
   /* ---------- 发起 / 轮询 / 重试 / 刷新 ---------- */
-  function start(goal, label, taskIdOverride, silent) {
-    if (state.busy) { toast('本次分析还在进行，完成后可再发起'); return; }
+
+  /** 单材料提问：{task_id, question, conversation_id}。 */
+  function startSingle(question, taskIdOverride, silent) {
+    if (state.busy) { toast('本次提问还在进行，完成后可再发起'); return; }
     var taskId = isNum(taskIdOverride) ? taskIdOverride : state.materialId;
     if (!taskId) { toast('先选一条处理完成的材料'); return; }
+    if (!question) { toast('请输入你的问题'); if (inputEl) inputEl.focus(); return; }
+    if (question.length > 500) { toast('问题最多 500 字'); return; }
 
     state.busy = true;
-    setGoalEnabled(false);
     reloadEl.hidden = true;
-    goalNoteTextEl.textContent = '本次分析进行中，完成后可再发起';
+    noteTextEl.textContent = '本次提问进行中，完成后可再发起';
     emptyEl.classList.add('hide');
     chatEl.classList.add('on');
-    if (!silent) addUserBubble(label, taskId);
+    if (!silent) addUserBubble(question, taskId);
 
     var ui = addAgentBubble();
-    ui.dataset.goal = goal;
-    ui.dataset.label = label;
+    ui.dataset.label = '问材料';
     ui.dataset.mode = 'single';
+    ui.dataset.question = question;
     ui.dataset.taskId = String(taskId);
-    setMeta(ui, materialName(taskId) + ' · ' + label);
+    setMeta(ui, materialName(taskId) + ' · 问材料');
     setBody(ui, loadingBody('正在提交…'));
 
     reqJson('POST', 'api/v1/agent/sessions', {
-      task_id: Number(taskId), goal: goal, conversation_id: conversationId
+      task_id: Number(taskId), question: question, conversation_id: conversationId
     }).then(function (data) {
       if ((data.__httpStatus === 202 || data.__httpStatus === 200) && data.session_id) {
-        beginSession(ui, data, taskId, goal, label);
+        beginSession(ui, data, taskId, '问材料', { mode: 'single', question: question });
       } else {
-        renderRequestError(ui, data, taskId, goal, label);
+        renderRequestError(ui, data, taskId, '问材料');
         finishBusy();
       }
     });
   }
 
-  function beginSession(ui, view, taskId, goal, label, extra) {
+  function beginSession(ui, view, taskId, label, extra) {
     stopPolling();
     state.busy = true;
-    setGoalEnabled(false);
     var mode = extra && (extra.mode === 'multi' || extra.mode === 'collection') ? 'multi' : 'single';
     state.active = {
       id: view.session_id,
       taskId: taskId,
-      goal: goal,
       label: label,
       mode: mode,
       question: extra && typeof extra.question === 'string' ? extra.question : '',
@@ -148,7 +147,7 @@
         schedulePoll(ui);
         return;
       }
-      renderRequestError(ui, data, active.taskId, active.goal, active.label);
+      renderRequestError(ui, data, active.taskId, active.label);
       finishBusy();
     });
   }
@@ -209,7 +208,7 @@
     var btn = ui.querySelector('[data-act="retry"]');
     if (btn) {
       btn.addEventListener('click', function () {
-        retrySession(ui, view.session_id, taskId, ui.dataset.goal, ui.dataset.label);
+        retrySession(ui, view.session_id, taskId, ui.dataset.label);
       });
     }
     var repick = ui.querySelector('[data-act="repick"]');
@@ -234,18 +233,17 @@
     };
   }
 
-  function retrySession(ui, sessionId, taskId, goal, label) {
-    if (state.busy) { toast('本次分析还在进行，完成后可再重试'); return; }
+  function retrySession(ui, sessionId, taskId, label) {
+    if (state.busy) { toast('本次提问还在进行，完成后可再重试'); return; }
     state.busy = true;
-    setGoalEnabled(false);
-    goalNoteTextEl.textContent = '正在重试…';
+    noteTextEl.textContent = '正在重试…';
     setChip(ui, 'queued', '提交中');
     setBody(ui, loadingBody('正在重试…'));
     reqJson('POST', 'api/v1/agent/sessions/' + encodeURIComponent(sessionId) + '/retry').then(function (data) {
       if (data.__httpStatus === 202 && data.session_id) {
-        beginSession(ui, data, taskId, goal, label, uiExtra(ui));
+        beginSession(ui, data, taskId, label, uiExtra(ui));
       } else {
-        renderRequestError(ui, data, taskId, goal, label);
+        renderRequestError(ui, data, taskId, label);
         finishBusy();
       }
     });
@@ -260,12 +258,12 @@
       btn.addEventListener('click', function () {
         btn.disabled = true;
         btn.textContent = '刷新中…';
-        refreshSession(ui, active.id, active.taskId, active.goal, active.label);
+        refreshSession(ui, active.id, active.taskId, active.label);
       });
     }
   }
 
-  function refreshSession(ui, id, taskId, goal, label) {
+  function refreshSession(ui, id, taskId, label) {
     setBody(ui, loadingBody('正在刷新状态…'));
     reqJson('GET', 'api/v1/agent/sessions/' + encodeURIComponent(id)).then(function (data) {
       if (data.__httpStatus === 200 && data.session_id) {
@@ -273,20 +271,19 @@
         if (state.active && state.active.id !== id) {
           renderSession(ui, data);
           if (!terminal(data.status)) {
-            renderStalled(ui, { id: id, taskId: taskId, goal: goal, label: label });
+            renderStalled(ui, { id: id, taskId: taskId, label: label });
           }
           return;
         }
         if (!state.active) {
           var extra = uiExtra(ui);
           state.active = {
-            id: id, taskId: taskId, goal: goal, label: label,
+            id: id, taskId: taskId, label: label,
             mode: extra.mode, question: extra.question, materialIds: extra.materialIds,
             attempt: isNum(data.attempt) ? data.attempt : 1,
             deadline: Date.now() + POLL_TIMEOUT_MS, timer: null
           };
           state.busy = true;
-          setGoalEnabled(false);
         } else {
           state.active.deadline = Date.now() + POLL_TIMEOUT_MS;
         }
@@ -294,7 +291,7 @@
         if (terminal(data.status)) { finishBusy(); loadQuota(); }
         else schedulePoll(ui);
       } else {
-        renderRequestError(ui, data, taskId, goal, label);
+        renderRequestError(ui, data, taskId, label);
         finishBusy();
       }
     });
@@ -312,7 +309,7 @@
     return '请求失败，请稍后重试';
   }
 
-  function renderRequestError(ui, data, taskId, goal, label) {
+  function renderRequestError(ui, data, taskId, label) {
     var status = data.__httpStatus || 0;
     setChip(ui, 'failed', status === 0 ? '连接失败' : '未发起');
     var code = typeof data.code === 'string' && data.code.trim() ? data.code : (status === 0 ? 'NETWORK' : '');
@@ -343,12 +340,15 @@
             return;
           }
           state.busy = true;
-          setGoalEnabled(false);
           submitMulti(ui, extra.question, extra.materialIds);
           return;
         }
         var tid = Number(ui.dataset.taskId);
-        start(goal, label, isFinite(tid) && tid > 0 ? tid : null, true);
+        if (isFinite(tid) && tid > 0 && extra.question) {
+          startSingle(extra.question, tid, true);
+          return;
+        }
+        if (extra.question) submitAuto(extra.question);
       });
     }
   }
@@ -357,9 +357,8 @@
     stopPolling();
     state.active = null;
     state.busy = false;
-    setGoalEnabled(state.materials.length > 0);
-    goalNoteTextEl.textContent = state.materials.length
-      ? '在底部选材料，再点上面任意目标' : '还没有可用的材料';
+    noteTextEl.textContent = state.materials.length
+      ? '在底部选材料后，输入问题提问' : '还没有可用的材料';
     updateComposer();
     loadHistory();
   }
@@ -376,17 +375,11 @@
     chatEl.innerHTML = '';
     chatEl.classList.remove('on');
     emptyEl.classList.remove('hide');
-    setGoalEnabled(state.materials.length > 0);
-    goalNoteTextEl.textContent = state.materials.length
-      ? '在底部选材料，再点上面任意目标' : '还没有可用的材料';
+    noteTextEl.textContent = state.materials.length
+      ? '在底部选材料后，输入问题提问' : '还没有可用的材料';
     inputEl.value = '';
     updateComposer();
     scrollStage();
-  }
-
-  /* ---------- P1a：回答历史（列表 / 恢复 / 勾选两条合并） ---------- */
-  function goalLabel(goal) {
-    return GOAL_LABEL[goal] || '历史回答';
   }
 
   function confirmPickerCollection() {
@@ -419,11 +412,10 @@
     reqJson('POST', 'api/v1/agent/sessions', {
       collection_id: Number(collection.id),
       question: question,
-      goal: 'ask',
       conversation_id: conversationId
     }).then(function (data) {
       if ((data.__httpStatus === 202 || data.__httpStatus === 200) && data.session_id) {
-        beginSession(ui, data, null, 'ask', '笔记集提问', {
+        beginSession(ui, data, null, '笔记集提问', {
           mode: 'collection',
           collectionId: Number(collection.id),
           collectionName: collection.name,
@@ -432,7 +424,7 @@
           materialIds: []
         });
       } else {
-        renderRequestError(ui, data, null, 'ask', '笔记集提问');
+        renderRequestError(ui, data, null, '笔记集提问');
         finishBusy();
       }
     });
@@ -458,34 +450,31 @@
   }
 
   function submitAuto(question) {
-    if (state.busy) { toast('本次分析还在进行，完成后可再发起'); return; }
+    if (state.busy) { toast('本次提问还在进行，完成后可再发起'); return; }
     if (question.length > 500) { toast('问题最多 500 字'); return; }
     state.busy = true;
-    setGoalEnabled(false);
     reloadEl.hidden = true;
-    goalNoteTextEl.textContent = '本次自动检索材料并进行中，完成后可再发起';
+    noteTextEl.textContent = '本次自动检索材料并进行中，完成后可再发起';
     emptyEl.classList.add('hide');
     chatEl.classList.add('on');
     updateComposer();
     addUserBubbleAuto(question);
     var ui = addAgentBubble();
     ui.dataset.mode = 'auto';
-    ui.dataset.goal = 'ask';
     ui.dataset.label = '自动检索提问';
     ui.dataset.question = question;
     ui.dataset.materialIds = '[]';
     ui.dataset.taskId = '';
     reqJson('POST', 'api/v1/agent/sessions', {
       question: question,
-      goal: 'ask',
       conversation_id: conversationId
     }).then(function (data) {
       if ((data.__httpStatus === 202 || data.__httpStatus === 200) && data.session_id) {
-        beginSession(ui, data, null, 'ask', '自动检索提问', {
+        beginSession(ui, data, null, '自动检索提问', {
           mode: 'auto', question: question, materialIds: []
         });
       } else {
-        renderRequestError(ui, data, null, 'ask', '自动检索提问');
+        renderRequestError(ui, data, null, '自动检索提问');
         finishBusy();
       }
     });
@@ -498,27 +487,28 @@
     reqJson('POST', 'api/v1/agent/sessions', {
       material_ids: ids,
       question: question,
-      goal: 'ask',
       conversation_id: conversationId
     }).then(function (data) {
       if ((data.__httpStatus === 202 || data.__httpStatus === 200) && data.session_id) {
-        beginSession(ui, data, null, 'ask', '多材料提问', {
+        beginSession(ui, data, null, '多材料提问', {
           mode: 'multi', question: question, materialIds: ids
         });
       } else {
-        renderRequestError(ui, data, null, 'ask', '多材料提问');
+        renderRequestError(ui, data, null, '多材料提问');
         finishBusy();
       }
     });
   }
 
   function startMulti() {
-    if (state.busy) { toast('本次分析还在进行，完成后可再发起'); return; }
+    if (state.busy) { toast('本次提问还在进行，完成后可再发起'); return; }
     var question = inputEl.value.trim();
     var collection = state.pickedCollection;
     if (!state.picked.length && !collection) {
       if (!question) { toast('先输入你的问题，或选择 1–5 条笔记'); openPicker(); return; }
-      // D-381：不选材料 → 自动检索材料
+      if (question.length > 500) { toast('问题最多 500 字'); return; }
+      // 只选了单条材料：按单材料提问；未选材料：自动检索
+      if (state.materialId) { startSingle(question, state.materialId, false); return; }
       submitAuto(question);
       return;
     }
@@ -527,9 +517,8 @@
     var ids = state.picked.map(function (p) { return Number(p.id); });
 
     state.busy = true;
-    setGoalEnabled(false);
     reloadEl.hidden = true;
-    goalNoteTextEl.textContent = collection
+    noteTextEl.textContent = collection
       ? '本次笔记集提问进行中，完成后可再发起'
       : '本次多材料提问进行中，完成后可再发起';
     emptyEl.classList.add('hide');
@@ -540,7 +529,6 @@
     else addUserBubbleMulti(question, ids);
     var ui = addAgentBubble();
     ui.dataset.mode = collection ? 'collection' : 'multi';
-    ui.dataset.goal = 'ask';
     ui.dataset.label = collection ? '笔记集提问' : '多材料提问';
     ui.dataset.question = question;
     ui.dataset.materialIds = JSON.stringify(ids);
@@ -553,7 +541,7 @@
   }
 
   /* ---- 挂载点：供其他脚本调用 ---- */
-  AP.start = start;
+  AP.startSingle = startSingle;
   AP.beginSession = beginSession;
   AP.schedulePoll = schedulePoll;
   AP.stopPolling = stopPolling;
@@ -568,11 +556,11 @@
   AP.renderRequestError = renderRequestError;
   AP.finishBusy = finishBusy;
   AP.newChat = newChat;
-  AP.goalLabel = goalLabel;
   AP.confirmPickerCollection = confirmPickerCollection;
   AP.addUserBubbleCollection = addUserBubbleCollection;
   AP.submitCollectionAsk = submitCollectionAsk;
   AP.addUserBubbleMulti = addUserBubbleMulti;
+  AP.submitAuto = submitAuto;
   AP.submitMulti = submitMulti;
   AP.startMulti = startMulti;
 })(window.AgentPage = window.AgentPage || {});

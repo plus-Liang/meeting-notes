@@ -44,7 +44,7 @@ class TaskZipExportControllerTest {
     private TaskExportController.ExportRow exportableRow(long id, String sourceUri, String displayName) {
         return new TaskExportController.ExportRow("DONE",
                 "由张三负责整理材料，下周三截止。", "会议讨论了材料整理",
-                "[\"材料整理\"]", "[]", null, null, sourceUri, displayName);
+                "[\"材料整理\"]", null, null, sourceUri, displayName);
     }
 
     /* ===== parseIds 400 矩阵 ===== */
@@ -198,7 +198,7 @@ class TaskZipExportControllerTest {
     void renderBlankTranscriptReturnsNoContentSkipReason() {
         when(jdbc.query(contains("FROM task t"), ArgumentMatchers.<RowMapper<TaskExportController.ExportRow>>any(),
                 eq(9L), eq(1L)))
-                .thenReturn(List.of(new TaskExportController.ExportRow("DONE", "   ", "s", "[]", "[]",
+                .thenReturn(List.of(new TaskExportController.ExportRow("DONE", "   ", "s", "[]",
                         null, null, "s3://meetingnotes/tasks/9/a.mp3", null)));
 
         TaskExportController.RenderedExport r =

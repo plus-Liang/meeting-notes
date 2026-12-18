@@ -11,7 +11,7 @@ import org.springframework.jdbc.core.JdbcTemplate;
  *
  * <p>口径（沿用 T3.3/P3-C2/P6 卡片，不改列、不改条件）：
  * <ul>
- *   <li>{@code task_result} 写入 summary/keywords/todos/keypoints/ai_tier/template；</li>
+ *   <li>{@code task_result} 写入 summary/keywords/keypoints/ai_tier/template；</li>
  *   <li>只有 {@code task.scene} 已知（{@code binding != null}）时才写 {@code scene_output}——旧任务行为完全不变；</li>
  *   <li>AI 标题**只写一次**：判空条件在 UPDATE 的 WHERE 里，重跑/重生成不覆盖首值；</li>
  *   <li>结构化成功/重跑属于「任务内容变化」→ 刷新 {@code task.updated_at}（V1 已有列，不新增）。</li>
@@ -38,10 +38,10 @@ final class StructuringResultWriter {
     /** 落库（模板/场景输出/AI 标题/updated_at 全在这一步收口）。 */
     void persist(long taskId, StructuringResult result, String template, SceneTemplateRouter.Binding binding) {
         jdbc.update("""
-                UPDATE task_result SET summary = ?, keywords = ?::jsonb, todos = ?::jsonb, keypoints = ?::jsonb,
+                UPDATE task_result SET summary = ?, keywords = ?::jsonb, keypoints = ?::jsonb,
                        ai_tier = ?, template = ?
                 WHERE task_id = ?
-                """, result.summary(), toJson(result.keywords()), toJson(result.todos()),
+                """, result.summary(), toJson(result.keywords()),
                 result.keypoints() == null ? null : toJson(result.keypoints()),
                 result.aiTier().name(), template, taskId);
         // P3-C2：只有 task.scene 已知时才写这一列——旧任务（scene=NULL）行为完全不变；
@@ -57,9 +57,9 @@ final class StructuringResultWriter {
         }
         // P6 卡片：结构化成功/重跑属于「任务内容变化」→ 刷新 task.updated_at（V1 已有列，不新增）。
         touchTask(taskId);
-        log.info("结构化已落库（ai_tier={}，template={}，summary {} 字，keywords {} 个，todos {} 条，keypoints {}，scene_output {}）",
+        log.info("结构化已落库（ai_tier={}，template={}，summary {} 字，keywords {} 个，keypoints {}，scene_output {}）",
                 result.aiTier().name(), template, result.summary().length(), result.keywords().size(),
-                result.todos().size(), result.keypoints() == null ? "未生成" : result.keypoints().size() + " 条",
+                result.keypoints() == null ? "未生成" : result.keypoints().size() + " 条",
                 result.sceneOutput() == null ? "未生成" : "已生成");
     }
 

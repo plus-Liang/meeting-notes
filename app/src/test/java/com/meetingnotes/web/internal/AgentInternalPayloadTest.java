@@ -5,7 +5,6 @@ import ch.qos.logback.classic.spi.ILoggingEvent;
 import ch.qos.logback.core.read.ListAppender;
 import com.meetingnotes.web.ApiTokenFilter;
 import com.meetingnotes.web.KeypointView;
-import com.meetingnotes.web.TodoItemView;
 import org.junit.jupiter.api.Test;
 import org.mockito.Mockito;
 import org.slf4j.LoggerFactory;
@@ -56,34 +55,16 @@ class AgentInternalPayloadTest extends AgentFilterTestSupport {
         var sceneOutput = mapper.readTree("{\"outline\":[\"一\"]}");
         when(controller.result(TASK_ID, USER_ID)).thenReturn(new AgentInternalController.TaskResultView(
                 9, "meeting", "摘要", List.of(new KeypointView("要点", "说明")),
-                List.of(new TodoItemView("待办", "张三", "周五", false)), sceneOutput, time()));
+                sceneOutput, time()));
         mvc.perform(authedGet("/api/v1/internal/agent/tasks/9/result"))
                 .andExpect(status().isOk())
                 .andExpect(jsonPath("$.task_id").value(9))
                 .andExpect(jsonPath("$.scene").value("meeting"))
                 .andExpect(jsonPath("$.summary").value("摘要"))
                 .andExpect(jsonPath("$.keypoints[0].title").value("要点"))
-                .andExpect(jsonPath("$.todos[0].action").value("待办"))
-                .andExpect(jsonPath("$.todos[0].done").value(false))
                 .andExpect(jsonPath("$.scene_output.outline[0]").value("一"))
                 .andExpect(jsonPath("$.created_at").exists())
                 .andExpect(jsonPath("$.transcript").doesNotExist())
-                .andExpect(content().string(not(containsString("transcript"))));
-    }
-
-    @Test
-    void siblingsResponseFieldsWithoutTranscript() throws Exception {
-        when(controller.siblings(TASK_ID, USER_ID, 5)).thenReturn(List.of(
-                new AgentInternalController.SiblingView(7, "meeting", "上次摘要",
-                        List.of(new TodoItemView("跟进", null, null, true)), time())));
-        mvc.perform(authedGet("/api/v1/internal/agent/tasks/9/siblings"))
-                .andExpect(status().isOk())
-                .andExpect(jsonPath("$[0].task_id").value(7))
-                .andExpect(jsonPath("$[0].scene").value("meeting"))
-                .andExpect(jsonPath("$[0].summary").value("上次摘要"))
-                .andExpect(jsonPath("$[0].todos[0].action").value("跟进"))
-                .andExpect(jsonPath("$[0].created_at").exists())
-                .andExpect(jsonPath("$[0].transcript").doesNotExist())
                 .andExpect(content().string(not(containsString("transcript"))));
     }
 
@@ -94,7 +75,7 @@ class AgentInternalPayloadTest extends AgentFilterTestSupport {
         JdbcTemplate jdbc = Mockito.mock(JdbcTemplate.class);
         MockMvc both = MockMvcBuilders.standaloneSetup()
                 .addFilters(new AgentAuthFilter(properties, controller, recentMaterials,
-                                llmController, todoController, mapper),
+                                llmController, mapper),
                         new ApiTokenFilter("public-token", jdbc, mapper))
                 .build();
         // internal 无 token：必须是 Agent 的 401 码（若穿透到公开过滤器会是 UNAUTHORIZED）

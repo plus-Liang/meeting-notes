@@ -7,7 +7,7 @@ import org.springframework.scheduling.annotation.EnableScheduling;
 /**
  * MeetingNotes 应用入口。
  *
- * <p>定位：自托管「录音/网课 → 结构化纪要 + 待办」Web 应用。
+ * <p>定位：自托管「录音/网课 → 结构化纪要 + 要点」Web 应用。
  * <p>权威文档：仓库 docs/项目/录音纪要平台/（生成副本）；源文档在工作区 docs/ 目录（见 AGENT.md §1）
  * <p>硬约束：
  * <ul>

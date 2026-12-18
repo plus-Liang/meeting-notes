@@ -66,13 +66,13 @@ public class ShareController {
      *  T4.43 只增末尾 {@code display_name}（用户展示名，未命名/旧任务 null；share.html 优先展示，回退 original_name）。 */
     public record SharedTaskView(long task_id, String original_name, Long duration_sec, OffsetDateTime created_at,
                                  String summary, List<String> keywords, List<KeypointView> keypoints,
-                                 List<TodoItemView> todos, String transcript, String transcript_punctuated,
+                                 String transcript, String transcript_punctuated,
                                  String ai_tier, String template, String display_name) {
     }
 
     /** 匿名查询行（T4.28 提升为类级：测试可构造）。 */
     record SharedRow(long taskId, String sourceUri, Long durationSec, OffsetDateTime createdAt,
-                     String summary, String keywords, String todos, String keypoints,
+                     String summary, String keywords, String keypoints,
                      String transcript, String transcriptPunctuated, String aiTier, String template,
                      String displayName) {
     }
@@ -122,7 +122,7 @@ public class ShareController {
         }
         List<SharedRow> rows = jdbc.query("""
                 SELECT t.id AS task_id, t.source_uri, t.duration_sec, t.created_at,
-                       r.summary, r.keywords::text AS keywords, r.todos::text AS todos,
+                       r.summary, r.keywords::text AS keywords,
                        r.keypoints::text AS keypoints, r.transcript, r.transcript_punctuated,
                        r.ai_tier, r.template, t.display_name
                 FROM share_link s
@@ -132,7 +132,7 @@ public class ShareController {
                 """, (rs, i) -> new SharedRow(rs.getLong("task_id"), rs.getString("source_uri"),
                 rs.getObject("duration_sec") == null ? null : rs.getLong("duration_sec"),
                 rs.getObject("created_at", OffsetDateTime.class), rs.getString("summary"),
-                rs.getString("keywords"), rs.getString("todos"), rs.getString("keypoints"),
+                rs.getString("keywords"), rs.getString("keypoints"),
                 rs.getString("transcript"), rs.getString("transcript_punctuated"),
                 rs.getString("ai_tier"), rs.getString("template"), rs.getString("display_name")), hash);
         if (rows.isEmpty()) {
@@ -141,17 +141,11 @@ public class ShareController {
         SharedRow row = rows.get(0);
         /* JSONB 解析容错口径同详情/导出：坏 JSON → 空集合，不炸匿名接口 */
         List<String> keywords = List.of();
-        List<TodoItemView> todos = List.of();
         List<KeypointView> keypoints = List.of();
         try {
             if (row.keywords() != null && !row.keywords().isBlank()) {
                 List<String> parsed = mapper.readValue(row.keywords(), new TypeReference<List<String>>() { });
                 if (parsed != null) keywords = parsed;
-            }
-            JsonNode todosNode = row.todos() == null || row.todos().isBlank() ? null : mapper.readTree(row.todos());
-            if (todosNode != null && todosNode.isArray()) {
-                List<TodoItemView> parsedTodos = TodoItemView.listFrom(todosNode);
-                if (parsedTodos != null) todos = parsedTodos;
             }
             JsonNode kpNode = row.keypoints() == null || row.keypoints().isBlank() ? null : mapper.readTree(row.keypoints());
             if (kpNode != null && kpNode.isArray()) {
@@ -160,7 +154,6 @@ public class ShareController {
             }
         } catch (Exception e) {
             keywords = List.of();
-            todos = List.of();
             keypoints = List.of();
         }
         String sourceUri = row.sourceUri();
@@ -170,7 +163,7 @@ public class ShareController {
         }
         shareService.recordView(hash); /* T4.113：匿名读取成功即计数（服务内吞异常，失败不影响本次读取） */
         return new SharedTaskView(row.taskId(), originalName, row.durationSec(), row.createdAt(),
-                row.summary(), keywords, keypoints, todos, row.transcript(), row.transcriptPunctuated(),
+                row.summary(), keywords, keypoints, row.transcript(), row.transcriptPunctuated(),
                 row.aiTier(), row.template(), row.displayName());
     }
 }

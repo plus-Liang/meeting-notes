@@ -3,7 +3,6 @@ package com.meetingnotes.web.internal;
 import com.fasterxml.jackson.databind.JsonNode;
 import com.fasterxml.jackson.databind.ObjectMapper;
 import com.meetingnotes.web.KeypointView;
-import com.meetingnotes.web.TodoItemView;
 import org.springframework.jdbc.core.JdbcTemplate;
 import org.springframework.stereotype.Component;
 
@@ -21,7 +20,7 @@ import java.util.Locale;
  * <p>口径（写死）：
  * <ul>
  *   <li>当前用户 + {@code status='DONE'} + 未软删，按 {@code updated_at DESC, id DESC}；limit 1..50；</li>
- *   <li>白名单：{@code task_id/title/summary/keypoints/todos/snippets}，**不返回 scene/updated_at/transcript**；</li>
+ *   <li>白名单：{@code task_id/title/summary/keypoints/snippets}，**不返回 scene/updated_at/transcript**；</li>
  *   <li>snippets **只取**既有 {@code task_result.segments}（缺失即空数组），不读 transcript、不做全文派生；</li>
  *   <li>{@code q} 只过滤标题/摘要（参数化 ILIKE），与公开材料弹窗同口径。</li>
  * </ul>
@@ -49,7 +48,6 @@ public class AgentRecentMaterialsController {
             String title,
             String summary,
             List<KeypointView> keypoints,
-            List<TodoItemView> todos,
             List<AgentInternalController.SnippetView> snippets) {
     }
 
@@ -70,7 +68,7 @@ public class AgentRecentMaterialsController {
     public RecentMaterialsView recent(long userId, String q, int limit, int offset) {
         StringBuilder sql = new StringBuilder("""
                 SELECT t.id AS task_id, t.display_name, r.ai_title, t.source_uri,
-                       r.summary, r.keypoints, r.todos, r.segments
+                       r.summary, r.keypoints, r.segments
                 FROM task t
                 LEFT JOIN task_result r ON r.task_id = t.id
                 WHERE t.user_id = ? AND t.status = 'DONE' AND t.deleted_at IS NULL
@@ -99,7 +97,6 @@ public class AgentRecentMaterialsController {
                                     rs.getString("source_uri"), taskId),
                             rs.getString("summary"),
                             keypoints(rs.getString("keypoints")),
-                            todos(rs.getString("todos")),
                             snippets(rs.getString("segments")));
                 },
                 args.toArray());
@@ -147,11 +144,6 @@ public class AgentRecentMaterialsController {
     private List<KeypointView> keypoints(String raw) {
         JsonNode node = jsonOrNull(raw);
         return node != null && node.isArray() ? KeypointView.listFrom(node) : List.of();
-    }
-
-    private List<TodoItemView> todos(String raw) {
-        JsonNode node = jsonOrNull(raw);
-        return node != null && node.isArray() ? TodoItemView.listFrom(node) : List.of();
     }
 
     private JsonNode jsonOrNull(String raw) {

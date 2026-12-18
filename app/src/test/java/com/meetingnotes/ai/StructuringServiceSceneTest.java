@@ -66,8 +66,7 @@ class StructuringServiceSceneTest {
     private static final String GENERIC_SCHEMA = """
             {"type":"object","properties":{
               "summary":{"type":"string"},
-              "keypoints":{"type":"array","items":{"type":"string"}},
-              "todos":{"type":"array","items":{"type":"string"}}}}
+              "keypoints":{"type":"array","items":{"type":"string"}}}}
             """;
 
     @Mock
@@ -85,7 +84,7 @@ class StructuringServiceSceneTest {
 
     private StructuringService newService() {
         AiStructuringRouter router = new AiStructuringRouter(true, false, false, "", probe);
-        return new StructuringService(cloudProvider, localProvider, router, new TodoService(), termSource, jdbc,
+        return new StructuringService(cloudProvider, localProvider, router, termSource, jdbc,
                 true, 8000, null);
     }
 
@@ -143,7 +142,7 @@ class StructuringServiceSceneTest {
         stubContext("course", "meeting");
         stubSchema("course", COURSE_SCHEMA);
         when(cloudModel.call(any(Prompt.class))).thenReturn(response("""
-                {"summary":"这一节讲一元二次方程。","keywords":["判别式"],"todos":[],
+                {"summary":"这一节讲一元二次方程。","keywords":["判别式"],
                  "keypoints":[{"title":"判别式","detail":"用于判断根的情况。"}],
                  "scene_output":{"outline":["定义","判别式"],"keypoints":["判别式"],
                    "definitions":["ax²+bx+c=0"],"examples":["x²-2x-3=0"],"glossary":["判别式：b²-4ac"],
@@ -172,7 +171,7 @@ class StructuringServiceSceneTest {
         stubContext("shortvideo", "meeting");
         stubSchema("shortvideo", SHORTVIDEO_SCHEMA);
         when(cloudModel.call(any(Prompt.class))).thenReturn(response("""
-                {"summary":"这个视频值得收藏，观点清晰。","keywords":["值得收藏"],"todos":[],
+                {"summary":"这个视频值得收藏，观点清晰。","keywords":["值得收藏"],
                  "keypoints":[{"title":"值得一看","detail":"这个内容不值得收藏。"}],
                  "scene_output":{"core_viewpoints":["我觉得值得收藏"],"arguments":["举例说明"],
                    "actions":["可以马上试试"],"one_line_summary":"值得收藏的视频"}}
@@ -196,7 +195,7 @@ class StructuringServiceSceneTest {
         assertFalse(summary.contains("值得"), "D-268：summary 也不得出现「值得」：" + summary);
         String keywords = mainArg(1);
         assertFalse(keywords.contains("值得"), "D-268：keywords 也不得出现「值得」：" + keywords);
-        String keypoints = mainArg(3);
+        String keypoints = mainArg(2);
         assertFalse(keypoints.contains("值得"), "D-268：keypoints 也不得出现「值得」：" + keypoints);
     }
 
@@ -205,7 +204,7 @@ class StructuringServiceSceneTest {
         stubContext("generic", "meeting");
         stubSchema("generic", GENERIC_SCHEMA);
         when(cloudModel.call(any(Prompt.class))).thenReturn(response("""
-                {"summary":"材料整理讨论。","keywords":["材料"],"todos":[{"action":"整理材料"}],
+                {"summary":"材料整理讨论。","keywords":["材料"],
                  "keypoints":[{"title":"材料整理","detail":"由张三负责整理材料。"}]}
                 """));
 
@@ -214,13 +213,12 @@ class StructuringServiceSceneTest {
         ArgumentCaptor<Prompt> promptCaptor = ArgumentCaptor.forClass(Prompt.class);
         verify(cloudModel).call(promptCaptor.capture());
         assertFalse(promptCaptor.getValue().getContents().contains("scene_output"),
-                "generic 不额外要求模型输出（由既有四字段派生）");
+                "generic 不额外要求模型输出（由既有字段派生）");
 
         JsonNode scene = MAPPER.readTree(sceneOutputJson());
-        assertEquals(List.of("summary", "keypoints", "todos"), fieldNames(scene));
+        assertEquals(List.of("summary", "keypoints"), fieldNames(scene));
         assertEquals("材料整理讨论。", scene.get("summary").asText());
         assertEquals("材料整理", scene.get("keypoints").get(0).asText());
-        assertEquals("整理材料", scene.get("todos").get(0).asText());
     }
 
     @Test
@@ -228,7 +226,6 @@ class StructuringServiceSceneTest {
         stubContext("meeting", "meeting");
         when(cloudModel.call(any(Prompt.class))).thenReturn(response("""
                 {"summary":"会议讨论了材料整理。","keywords":["材料整理"],
-                 "todos":[{"action":"整理材料","owner":"张三","deadline":"下周三"}],
                  "keypoints":[{"title":"材料整理","detail":"由张三负责整理材料，下周三截止。"}]}
                 """));
 
@@ -253,7 +250,7 @@ class StructuringServiceSceneTest {
                 ArgumentMatchers.<RowMapper<Long>>any(), eq(TASK_ID))).thenReturn(List.of(1L));
         when(cloudProvider.getIfAvailable()).thenReturn(cloudModel);
         when(cloudModel.call(any(Prompt.class))).thenReturn(response("""
-                {"summary":"按内容整理的核心结论。","keywords":["结论"],"todos":[],
+                {"summary":"按内容整理的核心结论。","keywords":["结论"],
                  "keypoints":[{"title":"核心结论","detail":"只提炼内容本身。"}]}
                 """));
 
@@ -279,7 +276,7 @@ class StructuringServiceSceneTest {
         }
         assertTrue(mainIdx >= 0, "persist 主 UPDATE 必须存在");
         assertFalse(sql.getAllValues().get(mainIdx).contains("SET scene_output"), "content 首次不得写 scene_output");
-        assertEquals("content", args.getAllValues().get(mainIdx)[5], "落库模板仍是 content");
+        assertEquals("content", args.getAllValues().get(mainIdx)[4], "落库模板仍是 content");
     }
 
     @Test
@@ -292,7 +289,7 @@ class StructuringServiceSceneTest {
         stubSchema("course", COURSE_SCHEMA);
         when(cloudProvider.getIfAvailable()).thenReturn(cloudModel);
         when(cloudModel.call(any(Prompt.class))).thenReturn(response("""
-                {"summary":"课程化的核心结论。","keywords":["判别式"],"todos":[],
+                {"summary":"课程化的核心结论。","keywords":["判别式"],
                  "keypoints":[{"title":"判别式","detail":"用于判断根的情况。"}],
                  "scene_output":{"outline":["定义"],"keypoints":["判别式"],"definitions":[],
                    "examples":[],"glossary":[]}}
@@ -304,7 +301,7 @@ class StructuringServiceSceneTest {
         verify(cloudModel).call(promptCaptor.capture());
         assertTrue(promptCaptor.getValue().getContents().contains("课程笔记助手"), "显式 course 必须用课程提示词");
         assertNotNull(sceneOutputJson(), "显式重跑仍按 scene 产 scene_output");
-        assertEquals("course", mainArg(5), "persist 落的是用户选择的 course");
+        assertEquals("course", mainArg(4), "persist 落的是用户选择的 course");
         assertEquals("课程化的核心结论。", mainArg(0), "重跑后 summary 以新输出覆盖旧值（不是原样不动）");
     }
 

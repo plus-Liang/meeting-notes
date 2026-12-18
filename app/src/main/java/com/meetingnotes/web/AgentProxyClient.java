@@ -90,16 +90,16 @@ public class AgentProxyClient {
      *
      * @throws ApiException 400/404/409/429/502/503/504（见 §5.1）
      */
-    public AgentSessionView create(long userId, long taskId, String goal) {
-        return create(userId, taskId, goal, null);
+    public AgentSessionView create(long userId, long taskId, String question) {
+        return create(userId, taskId, question, null);
     }
 
     /** D-376：带会话 id 的单材料创建；conversationId 为空时行为与旧版逐字节一致。 */
-    public AgentSessionView create(long userId, long taskId, String goal, String conversationId) {
+    public AgentSessionView create(long userId, long taskId, String question, String conversationId) {
         ObjectNode body = mapper.createObjectNode();
         body.put("user_id", userId);
         body.put("task_id", taskId);
-        body.put("goal", goal);
+        body.put("question", question);
         if (conversationId != null && !conversationId.isBlank()) {
             body.put("conversation_id", conversationId);
         }
@@ -107,10 +107,10 @@ public class AgentProxyClient {
     }
 
     /**
-     * P0 多选：1..5 条材料 + 自由问题（goal 固定 {@code ask}）。
+     * P0 多选：1..5 条材料 + 自由问题。
      *
      * <p>与单材料 {@link #create} 并列、互不覆盖：语义差别只在请求体三键（{@code material_ids} /
-     * {@code question} / {@code goal=ask}），错误码映射、超时语义与响应白名单完全复用同一跳。
+     * {@code question}），错误码映射、超时语义与响应白名单完全复用同一跳。
      */
     public AgentSessionView createMulti(long userId, List<Long> materialIds, String question) {
         return createMulti(userId, materialIds, question, null);
@@ -126,7 +126,6 @@ public class AgentProxyClient {
             array.add(id);
         }
         body.put("question", question);
-        body.put("goal", AgentSessionContract.GOAL_ASK);
         if (conversationId != null && !conversationId.isBlank()) {
             body.put("conversation_id", conversationId);
         }
@@ -138,27 +137,6 @@ public class AgentProxyClient {
         ObjectNode body = mapper.createObjectNode();
         body.put("user_id", userId);
         body.put("question", question);
-        body.put("goal", AgentSessionContract.GOAL_ASK);
-        if (conversationId != null && !conversationId.isBlank()) {
-            body.put("conversation_id", conversationId);
-        }
-        return send(HttpMethod.POST, PATH_SESSIONS, body, userId, Operation.CREATE);
-    }
-
-    /** D-382：自动检索 + 材料提示（选的材料只是"先在这几条里找"）。 */
-    public AgentSessionView createAutoHints(long userId, String question,
-                                            List<Long> materialIds, String conversationId) {
-        ObjectNode body = mapper.createObjectNode();
-        body.put("user_id", userId);
-        body.put("question", question);
-        body.put("goal", AgentSessionContract.GOAL_ASK);
-        body.put("hint_mode", true);
-        if (materialIds != null && !materialIds.isEmpty()) {
-            var array = body.putArray("material_ids");
-            for (Long id : materialIds) {
-                array.add(id);
-            }
-        }
         if (conversationId != null && !conversationId.isBlank()) {
             body.put("conversation_id", conversationId);
         }
@@ -176,7 +154,7 @@ public class AgentProxyClient {
     }
 
     /**
-     * P1a 回答历史：B 只回白名单字段（summary<=120 / has_action_items），A 再按
+     * P1a 回答历史：B 只回白名单字段（summary<=120），A 再按
      * {@link AgentSessionList} 重建。列表是只读操作，不占额度、不建会话。
      */
     public AgentSessionList list(long userId, int limit) {

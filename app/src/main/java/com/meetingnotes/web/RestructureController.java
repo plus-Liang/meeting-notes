@@ -20,7 +20,7 @@ import org.springframework.web.bind.annotation.RestController;
  *   <li>{@code POST /api/v1/tasks/{id}/restructure}，body {@code {"template":"course"}}；</li>
  *   <li>{@code POST /api/v1/tasks/{id}/scene}，body {@code {"scene":"meeting|course|shortvideo|generic"}}。</li>
  * </ul>
- * 两者都只重跑结构化：不重跑 ASR、不新建任务、不扣任务配额；成功覆盖 summary/keywords/todos/keypoints/ai_tier/template，
+ * 两者都只重跑结构化：不重跑 ASR、不新建任务、不扣任务配额；成功覆盖 summary/keywords/keypoints/ai_tier/template，
  * 失败保留旧值不写半截；并发第二个请求 409 {@code TASK_BUSY}（NOWAIT 行锁）。
  * 模板 / 场景非法 → 400 {@code INVALID_PARAM}（模板 message 沿用 D-085 固定文案，不静默回落）。
  * P6 内容优先：重新生成只接受 5 个场景模板（meeting/course/interview/podcast/shortvideo）；

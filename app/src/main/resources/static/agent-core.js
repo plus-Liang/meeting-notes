@@ -7,16 +7,14 @@
   'use strict';
 
   /* ---- 跨文件共享符号（拆分用挂载点，逻辑未改） ---- */
-  function loadCards() { return AP.loadCards.apply(this, arguments); }
   function loadHistory() { return AP.loadHistory.apply(this, arguments); }
   function newChat() { return AP.newChat.apply(this, arguments); }
-  function start() { return AP.start.apply(this, arguments); }
   function updateComposer() { return AP.updateComposer.apply(this, arguments); }
 
 /* P6-C2（t4）：Agent 页接真实数据。
  * 数据来源只有 A 的三个代理端点（POST/GET/retry /api/v1/agent/sessions）+ 既有只读端点：
  *   GET api/v1/tasks?status=DONE&limit=20（材料下拉）、GET api/v1/quota（侧栏额度）。
- * 纪律：不调任何写接口（不写回待办）；所有数字取自接口，取不到一律「—」，不回落演示数据；
+ * 纪律：不调任何写接口；所有数字取自接口，取不到一律「—」，不回落演示数据；
  *       轮询 3 秒、终态即停、超过 150 秒停止自动轮询（契约 §5.3）；失败文案逐字用接口返回的 message。
  */
 
@@ -25,7 +23,7 @@
   var POLL_TIMEOUT_MS = 150000;
   /* 这些请求层错误再点一次也不会成功（契约 §5.1「可重试」列为否的项） */
   var NO_RETRY_CODES = {
-    INVALID_PARAM: 1, UNSUPPORTED_GOAL: 1, TASK_NOT_FOUND: 1,
+    INVALID_PARAM: 1, TASK_NOT_FOUND: 1,
     SESSION_NOT_FOUND: 1, AGENT_QUOTA_EXCEEDED: 1
   };
 
@@ -37,11 +35,6 @@
     /* P1a：回答历史（列表 / 勾选两条合并） */
   history: { items: [], loading: false, error: '', selected: [], open: false },
     merging: false,
-    /* P2b：汇总卡（列表 / 详情弹窗 / 软删） */
-    cards: { items: [], loading: false, error: '', openId: null, detail: null, deleting: false, confirmTimer: null },
-    /* P6-WRITEBACK：汇总卡 → 指定任务待办（默认不勾选；只追加，不覆盖） */
-    wb: { open: false, card: null, items: [], selected: [], tasks: [], taskId: null,
-          loading: false, submitting: false, step: 'pick', error: '', ok: '', q: '' },
     /* P0 多选：已选笔记（{id,title,type}）+ 弹窗临时状态 */
     picked: [],
     /* P3a：已选笔记集（{id,name,item_count}）；与 picked 互斥 */
@@ -64,7 +57,7 @@
   var toastEl = $('toast');
   var selectEl = $('materialSelect');
   var materialHintEl = $('materialHint');
-  var goalNoteTextEl = $('goalNoteText');
+  var materialNoteTextEl = $('materialNoteText');
   var reloadEl = $('reloadMaterials');
   var emptyTipEl = $('emptyTip');
   var quotaCountEl = $('quotaCount');
@@ -73,12 +66,6 @@
   var userNameEl = $('userName');
   var userAvatarEl = $('userAvatar');
   var userRoleEl = $('userRole');
-  var goalButtons = Array.prototype.slice.call(document.querySelectorAll('#suggest button'));
-
-  var GOAL_LABEL = {
-    action_items: '整理待办', weekly: '本周回顾', study_plan: '复习计划', ask: '多材料提问'
-  };
-
   var toastTimer = null;
   function toast(msg) {
     toastEl.textContent = msg;
@@ -92,6 +79,14 @@
       .replace(/[&<>"']/g, function (c) {
         return { '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c];
       });
+  }
+  /* 统一错误文案：401 先提示重新登录；其余优先用服务端 message，网络失败给固定话术。 */
+  function apiErrorText(data, fallback) {
+    var status = data && data.__httpStatus ? data.__httpStatus : 0;
+    if (status === 401) return '登录已失效，请刷新页面重新登录。';
+    if (data && typeof data.message === 'string' && data.message.trim()) return data.message.trim();
+    if (status === 0) return '无法连接服务，请检查网络后重试';
+    return fallback;
   }
   function isNum(v) { return typeof v === 'number' && isFinite(v); }
   function intText(v) { return isNum(v) ? String(Math.trunc(v)) : '—'; }
@@ -195,13 +190,9 @@
     return '材料 #' + id;
   }
 
-  function setGoalEnabled(on) {
-    goalButtons.forEach(function (btn) { btn.disabled = !on; });
-  }
-
   function renderMaterials(items) {
     state.materials = items;
-    selectEl.innerHTML = '';
+    selectEl.innerHTML = '<option value="">自动检索（不指定材料）</option>';
     items.forEach(function (item) {
       var opt = document.createElement('option');
       opt.value = String(item.id);
@@ -209,13 +200,12 @@
       selectEl.appendChild(opt);
     });
     selectEl.disabled = false;
-    state.materialId = Number(items[0].id);
-    selectEl.value = String(state.materialId);
+    state.materialId = null;
+    selectEl.value = '';
     materialHintEl.textContent = '共 ' + items.length + ' 条已完成材料';
     emptyTipEl.hidden = true;
     reloadEl.hidden = true;
-    goalNoteTextEl.textContent = '在底部选材料，再点上面任意目标';
-    setGoalEnabled(!state.busy);
+    materialNoteTextEl.textContent = '在底部选材料后，输入问题提问';
   }
 
   function materialsEmpty() {
@@ -226,8 +216,7 @@
     materialHintEl.textContent = '没有处理完成的材料';
     emptyTipEl.hidden = false;
     reloadEl.hidden = true;
-    goalNoteTextEl.textContent = '还没有可用的材料';
-    setGoalEnabled(false);
+    materialNoteTextEl.textContent = '还没有可用的材料';
   }
 
   function materialsFailed() {
@@ -238,22 +227,20 @@
     materialHintEl.textContent = '材料加载失败（显示 —，不估算）';
     emptyTipEl.hidden = true;
     reloadEl.hidden = false;
-    goalNoteTextEl.textContent = '材料列表加载失败';
-    setGoalEnabled(false);
+    materialNoteTextEl.textContent = '材料列表加载失败';
   }
 
   function loadMaterials() {
-    setGoalEnabled(false);
     emptyTipEl.hidden = true;
     reloadEl.hidden = true;
-    goalNoteTextEl.textContent = '正在加载材料…';
+    materialNoteTextEl.textContent = '正在加载材料…';
     materialHintEl.textContent = '材料加载中…';
     return reqJson('GET', 'api/v1/tasks?status=DONE&limit=20').then(function (data) {
       if (data.__httpStatus === 200 && Array.isArray(data.items)) {
         if (data.items.length) renderMaterials(data.items);
         else materialsEmpty();
       } else if (data.__httpStatus === 401) {
-        goalNoteTextEl.textContent = '登录已失效，正在返回登录页…';
+        materialNoteTextEl.textContent = '登录已失效，正在返回登录页…';
       } else {
         materialsFailed();
       }
@@ -295,18 +282,14 @@
 
   /* ---------- 页面壳事件 + 启动 ----------
    * 原脚本里这些语句位于所有声明之后顺序执行；拆分后仍由最后加载的脚本在末尾调用 boot()，
-   * 因此事件绑定顺序（picker → 历史 → 汇总卡/写回 → 知识库 → 页面壳）与原脚本完全一致。 */
+ * 因此事件绑定顺序（picker → 历史 → 知识库 → 页面壳）与原脚本完全一致。 */
   function bindShell() {
     /* ---------- 事件 ---------- */
-    goalButtons.forEach(function (btn) {
-      btn.addEventListener('click', function () {
-        start(btn.getAttribute('data-goal'), btn.getAttribute('data-label'), null, false);
-      });
-    });
     selectEl.addEventListener('change', function () {
       var value = Number(selectEl.value);
       state.materialId = isFinite(value) && value > 0 ? value : null;
-      if (state.materialId) goalNoteTextEl.textContent = '已选：' + materialName(state.materialId) + ' · 再点上面任意目标';
+      if (state.materialId) materialNoteTextEl.textContent = '已选：' + materialName(state.materialId);
+      updateComposer();
     });
     reloadEl.addEventListener('click', loadMaterials);
     $('newChat').addEventListener('click', function () {
@@ -354,27 +337,25 @@
     loadQuota();
     loadMaterials();
     loadHistory();
-    loadCards();
     updateComposer();
   }
 
   /* ---- 挂载点：供其他脚本调用 ---- */
   AP.$ = $;
-  AP.GOAL_LABEL = GOAL_LABEL;
   AP.NO_RETRY_CODES = NO_RETRY_CODES;
   AP.POLL_MS = POLL_MS;
   AP.POLL_TIMEOUT_MS = POLL_TIMEOUT_MS;
   AP.STATUS_LABEL = STATUS_LABEL;
   AP.addAgentBubble = addAgentBubble;
   AP.addUserBubble = addUserBubble;
+  AP.apiErrorText = apiErrorText;
   AP.bindShell = bindShell;
   AP.boot = boot;
   AP.chatEl = chatEl;
   AP.emptyEl = emptyEl;
   AP.emptyTipEl = emptyTipEl;
   AP.esc = esc;
-  AP.goalButtons = goalButtons;
-  AP.goalNoteTextEl = goalNoteTextEl;
+  AP.materialNoteTextEl = materialNoteTextEl;
   AP.intText = intText;
   AP.isNum = isNum;
   AP.loadMaterials = loadMaterials;
@@ -400,7 +381,6 @@
   AP.selectEl = selectEl;
   AP.setBody = setBody;
   AP.setChip = setChip;
-  AP.setGoalEnabled = setGoalEnabled;
   AP.setMeta = setMeta;
   AP.stageEl = stageEl;
   AP.state = state;

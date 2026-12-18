@@ -38,9 +38,6 @@ import java.util.regex.Pattern;
  *   <li>P5-C2：{@code POST /api/v1/internal/agent/chat} 复用同一道 token/CIDR/X-User-Id 闸，
  *       鉴权后读 JSON body 交 {@link AgentLlmController}；body 里的 {@code user_id} 必须与
  *       {@code X-User-Id} 一致（否则 400）；</li>
- *   <li>P5-C6：{@code POST /api/v1/internal/agent/candidates}（存候选）与
- *       {@code POST /api/v1/internal/agent/todos}（人工确认后幂等写回）复用同一道闸，
- *       body 里的 {@code user_id} 必须与 {@code X-User-Id} 一致；**其它 internal 路径仍只接受 GET**；</li>
  *   <li>P6-C1：{@code GET /api/v1/internal/agent/materials?scene=&limit=} 复用同一道闸，只回本用户 DONE 材料；</li>
  *   <li>只作用于 {@code /api/v1/internal/**}，**短路**在公开过滤器链之前：internal 请求不会流进
  *       {@code ApiTokenFilter}（公开面零改动、零放行名单），公开端点也不经过本过滤器；</li>
@@ -69,13 +66,8 @@ public class AgentAuthFilter extends OncePerRequestFilter {
     private static final Logger log = LoggerFactory.getLogger(AgentAuthFilter.class);
 
     private static final Pattern CHAT = Pattern.compile("^/api/v1/internal/agent/chat$");
-    /** P5-C6：B → A 存候选行动项（POST）。 */
-    private static final Pattern CANDIDATES = Pattern.compile("^/api/v1/internal/agent/candidates$");
-    /** P5-C6：服务间人工确认后的待办写回（POST，幂等）。 */
-    private static final Pattern TODOS = Pattern.compile("^/api/v1/internal/agent/todos$");
     private static final Pattern TASK = Pattern.compile("^/api/v1/internal/agent/tasks/([^/]+)$");
     private static final Pattern RESULT = Pattern.compile("^/api/v1/internal/agent/tasks/([^/]+)/result$");
-    private static final Pattern SIBLINGS = Pattern.compile("^/api/v1/internal/agent/tasks/([^/]+)/siblings$");
     /** D-370：受控读原文片段窗口（GET，from/count 可选，单次 ≤20 段 / 4KB）。 */
     private static final Pattern SEGMENTS =
             Pattern.compile("^/api/v1/internal/agent/tasks/([^/]+)/segments$");
@@ -89,20 +81,17 @@ public class AgentAuthFilter extends OncePerRequestFilter {
     private final AgentInternalController controller;
     private final AgentRecentMaterialsController recentMaterials;
     private final AgentLlmController llmController;
-    private final AgentTodoController todoController;
     private final ObjectMapper mapper;
 
     public AgentAuthFilter(AgentInternalProperties properties,
                            AgentInternalController controller,
                            AgentRecentMaterialsController recentMaterials,
                            AgentLlmController llmController,
-                           AgentTodoController todoController,
                            ObjectMapper mapper) {
         this.properties = properties;
         this.controller = controller;
         this.recentMaterials = recentMaterials;
         this.llmController = llmController;
-        this.todoController = todoController;
         this.mapper = mapper;
     }
 
@@ -146,9 +135,7 @@ public class AgentAuthFilter extends OncePerRequestFilter {
             return;
         }
         boolean chat = CHAT.matcher(request.getRequestURI()).matches();
-        boolean candidates = CANDIDATES.matcher(request.getRequestURI()).matches();
-        boolean todos = TODOS.matcher(request.getRequestURI()).matches();
-        if (chat || candidates || todos) {
+        if (chat) {
             if (!"POST".equalsIgnoreCase(request.getMethod())) {
                 writeError(response, 405, CODE_METHOD_NOT_ALLOWED, "该 internal 接口只接受 POST");
                 return;
@@ -161,14 +148,6 @@ public class AgentAuthFilter extends OncePerRequestFilter {
         controller.requireUser(userId);
         if (chat) {
             writeJson(response, 200, llmController.chat(userId, readJsonBody(request)));
-            return;
-        }
-        if (candidates) {
-            writeJson(response, 200, todoController.storeCandidates(userId, readJsonBody(request)));
-            return;
-        }
-        if (todos) {
-            writeJson(response, 200, todoController.writeTodosInternal(userId, readJsonBody(request)));
             return;
         }
         dispatch(request, response, userId);
@@ -207,13 +186,6 @@ public class AgentAuthFilter extends OncePerRequestFilter {
         matcher = RESULT.matcher(uri);
         if (matcher.matches()) {
             writeJson(response, 200, controller.result(AgentInternalParams.parseId(matcher.group(1), "任务 id"), userId));
-            return;
-        }
-        matcher = SIBLINGS.matcher(uri);
-        if (matcher.matches()) {
-            int limit = AgentInternalParams.parseSiblingsLimit(request.getParameter("limit"));
-            writeJson(response, 200, controller.siblings(
-                    AgentInternalParams.parseId(matcher.group(1), "任务 id"), userId, limit));
             return;
         }
         matcher = SEGMENTS.matcher(uri);

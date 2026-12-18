@@ -21,9 +21,9 @@ import java.util.Set;
 
 /**
  * 导出 Markdown（T3.7 / US-2；T3.9 从 {@link TaskController} 整体抽出；T4.17 增「要点」节；
- * T4.18 增 include 选择）：节顺序固定（摘要/关键词/要点/转写/待办），只输出被选中的节。
- * include 合法值固定 5 个；未知值 → 400 INVALID_PARAM（消息列合法值）；省略 → 默认
- * 全部五节 summary,keywords,keypoints,transcript,todos（T4.102 起默认含待办）；include 为空/全空 → 400。
+ * T4.18 增 include 选择）：节顺序固定（摘要/关键词/要点/转写），只输出被选中的节。
+ * include 合法值固定 4 个；未知值 → 400 INVALID_PARAM（消息列合法值）；省略 → 默认
+ * 全部四节 summary,keywords,keypoints,transcript；include 为空/全空 → 400。
  * format 目前只支持 md；任务不存在 → 404；无内容（未 DONE/transcript 空）→ 400。
  *
  * <p>T4.27：单条渲染抽为 {@link #render}（静态、无状态），{@link TaskZipExportController} 的
@@ -37,7 +37,7 @@ public class TaskExportController {
     /** include 合法值（固定节序）；由 {@link TaskMarkdownExporter} 的节常量派生，防两处漂移。 */
     private static final List<String> VALID_INCLUDE = List.of(TaskMarkdownExporter.SECTION_SUMMARY,
             TaskMarkdownExporter.SECTION_KEYWORDS, TaskMarkdownExporter.SECTION_KEYPOINTS,
-            TaskMarkdownExporter.SECTION_TRANSCRIPT, TaskMarkdownExporter.SECTION_TODOS);
+            TaskMarkdownExporter.SECTION_TRANSCRIPT);
 
     private final JdbcTemplate jdbc;
     /** F-10：导出解析用的单例 ObjectMapper（此前每行 new，属技术债）。 */
@@ -90,7 +90,7 @@ public class TaskExportController {
     /** 导出行（T4.27 提升为类级：zip 测试可构造；source_uri 供 zip 条目名；T4.43 增 display_name）。
      *  display_name 是 task 列（用户展示名，T4.43/V9），与 source_uri 溯源无关。 */
     record ExportRow(String status, String transcript, String summary,
-                     String keywords, String todos, String keypoints,
+                     String keywords, String keypoints,
                      String transcriptPunctuated, String sourceUri, String displayName) {
     }
 
@@ -102,14 +102,14 @@ public class TaskExportController {
         List<ExportRow> rows = jdbc.query("""
                 SELECT t.status,
                        CASE WHEN t.status = 'DONE' THEN r.transcript END AS transcript,
-                       r.summary, r.keywords::text AS keywords, r.todos::text AS todos,
+                       r.summary, r.keywords::text AS keywords,
                        r.keypoints::text AS keypoints, r.transcript_punctuated, t.source_uri,
                        t.display_name
                 FROM task t
                 LEFT JOIN task_result r ON r.task_id = t.id
                 WHERE t.id = ? AND t.user_id = ? AND t.deleted_at IS NULL
                 """, (rs, i) -> new ExportRow(rs.getString("status"), rs.getString("transcript"),
-                rs.getString("summary"), rs.getString("keywords"), rs.getString("todos"),
+                rs.getString("summary"), rs.getString("keywords"),
                 rs.getString("keypoints"), rs.getString("transcript_punctuated"), rs.getString("source_uri"),
                 rs.getString("display_name")),
                 id, userId);
@@ -121,16 +121,10 @@ public class TaskExportController {
             return new RenderedExport(null, null, "NO_CONTENT", null);
         }
         List<String> keywords = null;
-        List<TodoItemView> todos = null;
         List<KeypointView> keypoints = null;
         try {
             if (row.keywords() != null && !row.keywords().isBlank()) {
                 keywords = mapper.readValue(row.keywords(), new TypeReference<List<String>>() { });
-            }
-            JsonNode todosNode = row.todos() == null || row.todos().isBlank()
-                    ? null : mapper.readTree(row.todos());
-            if (todosNode != null && todosNode.isArray()) {
-                todos = TodoItemView.listFrom(todosNode);
             }
             JsonNode kpNode = row.keypoints() == null || row.keypoints().isBlank()
                     ? null : mapper.readTree(row.keypoints());
@@ -139,11 +133,10 @@ public class TaskExportController {
             }
         } catch (Exception e) {
             keywords = null;
-            todos = null;
             keypoints = null;
         }
         String markdown = TaskMarkdownExporter.export(sections, row.summary(), keywords, keypoints,
-                transcriptForExport(row.transcriptPunctuated(), row.transcript()), todos);
+                transcriptForExport(row.transcriptPunctuated(), row.transcript()));
         return new RenderedExport(markdown,
                 TaskZipExportController.zipEntryName(id, row.sourceUri(), row.displayName()),
                 null, row.displayName());
@@ -157,7 +150,7 @@ public class TaskExportController {
     }
 
     /**
-     * include 解析（T4.18）：参数**省略**（null） → 默认全部五节（T4.102 起含待办，观察期结束）；
+     * include 解析（T4.18）：参数**省略**（null） → 默认全部四节；
      * **传了但为空/全空（逗号/空白）** → 400；未知值 → 400（消息列合法值）。
      * 返回按**固定节序**排列的选择集。
      */
@@ -165,7 +158,7 @@ public class TaskExportController {
         if (include == null) {
             return new LinkedHashSet<>(List.of(TaskMarkdownExporter.SECTION_SUMMARY,
                     TaskMarkdownExporter.SECTION_KEYWORDS, TaskMarkdownExporter.SECTION_KEYPOINTS,
-                    TaskMarkdownExporter.SECTION_TRANSCRIPT, TaskMarkdownExporter.SECTION_TODOS));
+                    TaskMarkdownExporter.SECTION_TRANSCRIPT));
         }
         Set<String> picked = new LinkedHashSet<>();
         for (String part : include.split(",")) {

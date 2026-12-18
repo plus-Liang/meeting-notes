@@ -13,7 +13,7 @@ import java.util.Locale;
 /**
  * Agent 会话代理面的**请求体白名单校验**（从 {@link AgentSessionController} 拆出，顺序/文案/错误码不变）。
  *
- * <p>三种形态三选一：单材料（task_id + goal）、多选（material_ids + question）、
+ * <p>三种形态三选一：单材料（task_id + question）、多选（material_ids + question）、
  * 集合（collection_id + question）；混用或出现其它键（含 user_id）一律 400。
  */
 final class AgentSessionRequestValidator {
@@ -23,9 +23,9 @@ final class AgentSessionRequestValidator {
     private AgentSessionRequestValidator() {
     }
 
-    /** 校验后的入参：单材料（taskId+goal）、多选（materialIds+question）或集合（collectionId+question），三选一。 */
+    /** 校验后的入参：单材料（taskId+question）、多选（materialIds+question）或集合（collectionId+question），三选一。 */
     record ValidatedInput(Long taskId, List<Long> materialIds, Long collectionId,
-    String question, String goal, String conversationId) {
+    String question, String conversationId) {
 
         boolean multi() {
             return materialIds != null;
@@ -121,9 +121,9 @@ final class AgentSessionRequestValidator {
     }
 
     /**
-     * 请求体白名单校验：单材料只认 {@code task_id} + {@code goal}；多选只认
-     * {@code material_ids} + {@code question}（+ 可省略的 {@code goal=ask}）；集合只认
-     * {@code collection_id} + {@code question}（+ 可省略的 {@code goal=ask}）。三种形态混用 → 400。
+     * 请求体白名单校验：单材料只认 {@code task_id} + {@code question}；多选只认
+     * {@code material_ids} + {@code question}；集合只认 {@code collection_id} + {@code question}。
+     * 三种形态混用 → 400。
      * 出现任何其它键（含 {@code user_id}）→ 400。
      */
     static ValidatedInput validate(JsonNode body) {
@@ -151,63 +151,41 @@ final class AgentSessionRequestValidator {
         if (hasMaterials) {
             return validateMulti(body, conversationId);
         }
-        if (body.has("question")) {
-            if (hasTask) {
-                throw invalid("单材料模式不接受 question");
-            }
-            // D-381：不选材料的自由提问 → 自动检索材料
-            return validateAuto(body, conversationId);
+        if (hasTask) {
+            return validateTask(body, conversationId);
         }
-        long taskId = parseTaskId(body.get("task_id"));
-        String goal = parseGoal(body.get("goal"));
-        return new ValidatedInput(taskId, null, null, null, goal, conversationId);
+        // D-381：不选材料的自由提问 → 自动检索材料
+        return validateAuto(body, conversationId);
     }
 
-    /** 多选形态：material_ids（1..5、去重、正整数）+ question（非空、≤500）+ goal 固定 ask。 */
+    /** 单材料形态：task_id（正整数）+ question（非空、≤500）。 */
+    private static ValidatedInput validateTask(JsonNode body, String conversationId) {
+        long taskId = parseTaskId(body.get("task_id"));
+        String question = parseQuestion(body.get("question"));
+        return new ValidatedInput(taskId, null, null, question, conversationId);
+    }
+
+    /** 多选形态：material_ids（1..5、去重、正整数）+ question（非空、≤500）。 */
     private static ValidatedInput validateMulti(JsonNode body, String conversationId) {
         List<Long> materialIds = parseMaterialIds(body.get("material_ids"));
         String question = parseQuestion(body.get("question"));
-        JsonNode goalNode = body.get("goal");
-        if (goalNode != null && !goalNode.isNull()) {
-            String goal = goalNode.isTextual() ? goalNode.asText().trim() : "";
-            if (!AgentSessionContract.GOAL_ASK.equals(goal)) {
-                throw invalid("多选模式的 goal 只支持 ask");
-            }
-        }
-        return new ValidatedInput(null, materialIds, null, question, AgentSessionContract.GOAL_ASK,
-                conversationId);
+        return new ValidatedInput(null, materialIds, null, question, conversationId);
     }
 
     /**
-     * P3a 集合形态：{@code collection_id}（正整数）+ {@code question}（非空、≤500）+ goal 固定 ask。
+     * P3a 集合形态：{@code collection_id}（正整数）+ {@code question}（非空、≤500）。
      * 成员解析放在 controller 的预检（先归属 404、再空集合 409）。
      */
     private static ValidatedInput validateCollection(JsonNode body, String conversationId) {
         long collectionId = parseCollectionId(body.get("collection_id"));
         String question = parseQuestion(body.get("question"));
-        JsonNode goalNode = body.get("goal");
-        if (goalNode != null && !goalNode.isNull()) {
-            String goal = goalNode.isTextual() ? goalNode.asText().trim() : "";
-            if (!AgentSessionContract.GOAL_ASK.equals(goal)) {
-                throw invalid("集合模式的 goal 只支持 ask");
-            }
-        }
-        return new ValidatedInput(null, null, collectionId, question, AgentSessionContract.GOAL_ASK,
-                conversationId);
+        return new ValidatedInput(null, null, collectionId, question, conversationId);
     }
 
-    /** D-381 自动检索形态：只认 {@code question}（+ 可选 goal=ask / conversation_id）。 */
+    /** D-381 自动检索形态：只认 {@code question}（+ 可选 conversation_id）。 */
     private static ValidatedInput validateAuto(JsonNode body, String conversationId) {
         String question = parseQuestion(body.get("question"));
-        JsonNode goalNode = body.get("goal");
-        if (goalNode != null && !goalNode.isNull()) {
-            String goal = goalNode.isTextual() ? goalNode.asText().trim() : "";
-            if (!AgentSessionContract.GOAL_ASK.equals(goal)) {
-                throw invalid("自动检索模式的 goal 只支持 ask");
-            }
-        }
-        return new ValidatedInput(null, null, null, question, AgentSessionContract.GOAL_ASK,
-                conversationId);
+        return new ValidatedInput(null, null, null, question, conversationId);
     }
 
     private static long parseCollectionId(JsonNode node) {
@@ -309,19 +287,6 @@ final class AgentSessionRequestValidator {
             throw invalid("task_id 必须是正整数");
         }
         return value;
-    }
-
-    private static String parseGoal(JsonNode node) {
-        String goal = node != null && node.isTextual() ? node.asText().trim() : "";
-        if (goal.isEmpty()) {
-            throw invalid("goal 缺失");
-        }
-        if (!AgentSessionContract.GOALS.contains(goal)) {
-            log.info("agent session 被拒：goal 不在白名单（{}）", abbreviate(goal));
-            throw new ApiException(400, AgentSessionContract.CODE_UNSUPPORTED_GOAL,
-                    AgentSessionContract.MSG_UNSUPPORTED_GOAL);
-        }
-        return goal;
     }
 
     /** 400 INVALID_PARAM：对外固定文案，具体原因只进日志（截断，不反射用户输入全文）。 */

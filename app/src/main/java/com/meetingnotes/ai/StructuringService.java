@@ -17,7 +17,7 @@ import java.util.ArrayList;
 import java.util.List;
 
 /**
- * 结构化编排（T3.3）：摘要 + 关键词 + 待办 + 要点（T4.17）**一次 LLM 调用**（F-7），三档**级联降级**（D-075）：
+ * 结构化编排（T3.3）：摘要 + 关键词 + 要点（T4.17）**一次 LLM 调用**（F-7），三档**级联降级**（D-075）：
  * 首选档由 {@link AiStructuringRouter} 判定 → 异常/空 content/length/解析失败降一档再试（CLOUD → LOCAL → EXTRACTIVE）；
  * {@code ai_tier} 落实际产出那一档（D-020）；EXTRACTIVE 零依赖兜底：transcript 非空必有产出；空 transcript 跳过（D-048）；
  * 不重试同一档（D-068/D-071），失败诊断写 WARN，阈值由代码层再截断（⑦ 预算兜底）。
@@ -60,7 +60,7 @@ public class StructuringService {
 
     public StructuringService(@Qualifier("openAiChatModel") ObjectProvider<ChatModel> cloudModel,
                               @Qualifier("localOllamaChatModel") ObjectProvider<ChatModel> localModel,
-                              AiStructuringRouter router, TodoService todoService, GlossaryTermSource termSource,
+                              AiStructuringRouter router, GlossaryTermSource termSource,
                               JdbcTemplate jdbc,
                               @Value("${app.llm.fallback-extractive:true}") boolean extractiveEnabled,
                               @Value("${app.ai.long-transcript-chars:8000}") long longTranscriptChars,
@@ -70,10 +70,9 @@ public class StructuringService {
         this.jdbc = jdbc;
         this.extractiveEnabled = extractiveEnabled;
         this.longTranscriptChars = longTranscriptChars;
-        this.parser = new StructuringResultParser(todoService, mapper);
+        this.parser = new StructuringResultParser(mapper);
         this.writer = new StructuringResultWriter(jdbc, mapper);
-        this.runner = new StructuredModelRunner(cloudModel, localModel, router, this::parse,
-                StructuringService::withGroundedTodos, byok);
+        this.runner = new StructuredModelRunner(cloudModel, localModel, router, this::parse, byok);
         this.sceneRouter = new SceneTemplateRouter(jdbc, mapper);
     }
 
@@ -138,7 +137,7 @@ public class StructuringService {
             }
             tier = next;
         }
-        log.warn("降级链耗尽（transcript 非空），summary/keywords/todos/ai_tier 一起留空，任务仍 DONE");
+        log.warn("降级链耗尽（transcript 非空），summary/keywords/ai_tier 一起留空，任务仍 DONE");
         return false;
     }
 
@@ -160,7 +159,7 @@ public class StructuringService {
                                       SceneTemplateRouter.Binding binding) {
         StructuringResult fallback = extractive(transcript, userId);
         if (fallback == null) {
-            log.warn("抽取式兜底不可用（关闭/无产出），summary/keywords/todos 留空，任务仍 DONE");
+            log.warn("抽取式兜底不可用（关闭/无产出），summary/keywords 留空，任务仍 DONE");
             return false;
         }
         writer.persist(taskId, fallback, template, binding);
@@ -203,12 +202,12 @@ public class StructuringService {
         }
         StructuringResult merged = runner.attemptWithPlan(plan,
                 LongTranscriptSplitter.mergeInstruction(summaries.size()), joinSummaries(summaries), false);
-        if (merged == null) { // 合并失败：退化为拼接截断 + 关键词去重前 10（todos 无法可靠重建，置空）
+        if (merged == null) { // 合并失败：退化为拼接截断 + 关键词去重前 10
             log.warn("合并调用未产出可用结果，退化为分段摘要拼接截断，任务仍 DONE");
             AiTier fallbackTier = plan.legacy() ? router.preferredTier() : AiTier.CLOUD;
-            merged = new StructuringResult(truncateSummary(String.join("\n", summaries)), keywords, List.of(), null, null, fallbackTier);
+            merged = new StructuringResult(truncateSummary(String.join("\n", summaries)), keywords, null, null, fallbackTier);
         }
-        writer.persist(taskId, withGroundedTodos(merged, transcript), template, binding); /* 返工 B2：合并与主路径同过 D-076 */
+        writer.persist(taskId, merged, template, binding);
         return true;
     }
 
@@ -240,25 +239,14 @@ public class StructuringService {
             log.warn("第三档抽取式兜底被关闭（app.llm.fallback-extractive=false），跳过");
             return null;
         }
-        // F-15（D-089）：依据校验在前（对原文），词表确定性替换在后（先替换会被误杀）；任务行缺失 → 空词表
-        StructuringResult result = withGroundedTodos(ExtractiveStructurer.extract(transcript), transcript);
+        // F-15（D-089）：词表确定性替换（任务行缺失 → 空词表）
+        StructuringResult result = ExtractiveStructurer.extract(transcript);
         return ExtractiveGlossaryApplier.apply(result, userId == null ? List.of() : termSource.terms(userId));
     }
 
     /** t8：解析委托（{@link StructuredModelRunner} 的解析回调仍指向这里，行为与拆分前一致）。 */
-    StructuringResult parse(String raw, AiTier tier, boolean requireTodos, SceneOutputSchema schema) {
-        return parser.parse(raw, tier, requireTodos, schema);
-    }
-
-    /** ⑨ 三档统一：owner/deadline 无依据置 null，action 无依据整条丢弃（D-076）；P6-P0 落库前再按说话人行回补 null owner；
-     *  P6-P0C 最后做确定性排序/合并（不改提示词、不新增调用），让 B 截前 5 条时优先拿到可交付行动；日志只记条数、不写正文。 */
-    private static StructuringResult withGroundedTodos(StructuringResult result, String transcript) {
-        List<TodoService.TodoItem> grounded =
-                TodoOwnerResolver.resolve(transcript, TodoGrounding.validate(result.todos(), transcript));
-        List<TodoService.TodoItem> ranked = TodoRanker.rank(grounded);
-        log.info("待办排序/合并：{} → {} 条（P6-P0C）", grounded.size(), ranked.size());
-        return new StructuringResult(result.summary(), result.keywords(),
-                ranked, result.keypoints(), result.sceneOutput(), result.aiTier());
+    StructuringResult parse(String raw, AiTier tier, boolean requireKeypoints, SceneOutputSchema schema) {
+        return parser.parse(raw, tier, requireKeypoints, schema);
     }
 
     /** 读提交时落库的模板（T3.9）：COALESCE 兜 NULL（旧任务）→ meeting；查不到行同样按 meeting。

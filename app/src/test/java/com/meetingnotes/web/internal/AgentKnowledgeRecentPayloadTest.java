@@ -1,7 +1,6 @@
 package com.meetingnotes.web.internal;
 
 import com.meetingnotes.web.KeypointView;
-import com.meetingnotes.web.TodoItemView;
 import org.junit.jupiter.api.Test;
 
 import java.util.List;
@@ -41,7 +40,6 @@ class AgentKnowledgeRecentPayloadTest extends AgentFilterTestSupport {
                                 "项目周会",
                                 "摘要",
                                 List.of(new KeypointView("要点", "说明")),
-                                List.of(new TodoItemView("待办", "张三", "周五", false)),
                                 List.of(new AgentInternalController.SnippetView("结构化片段", null, null,
                                         0.0, 10.0, null))))));
         mvc.perform(authedGet(url()))
@@ -50,7 +48,6 @@ class AgentKnowledgeRecentPayloadTest extends AgentFilterTestSupport {
                 .andExpect(jsonPath("$.items[0].title").value("项目周会"))
                 .andExpect(jsonPath("$.items[0].summary").value("摘要"))
                 .andExpect(jsonPath("$.items[0].keypoints[0].title").value("要点"))
-                .andExpect(jsonPath("$.items[0].todos[0].action").value("待办"))
                 .andExpect(jsonPath("$.items[0].snippets[0].text").value("结构化片段"))
                 .andExpect(jsonPath("$.items[0].scene").doesNotExist())
                 .andExpect(jsonPath("$.items[0].updated_at").doesNotExist())

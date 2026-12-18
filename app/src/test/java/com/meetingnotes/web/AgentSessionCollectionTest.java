@@ -132,7 +132,7 @@ class AgentSessionCollectionTest {
 
     private AgentSessionView session() {
         return AgentSessionView.from(body("{\"session_id\":\"" + SESSION
-                + "\",\"status\":\"queued\",\"reused\":false,\"attempt\":1,\"goal\":\"ask\"}"));
+                + "\",\"status\":\"queued\",\"reused\":false,\"attempt\":1}"));
     }
 
     private void unlimitedQuota() {
@@ -193,7 +193,7 @@ class AgentSessionCollectionTest {
         when(proxy.createMulti(USER, List.of(951L), QUESTION)).thenReturn(session());
 
         ResponseEntity<?> response = controller.create(body("{\"collection_id\":\"" + collectionId
-                + "\",\"question\":\"" + QUESTION + "\",\"goal\":\"ask\"}"), request);
+                + "\",\"question\":\"" + QUESTION + "\"}"), request);
 
         assertEquals(202, response.getStatusCode().value());
     }
@@ -246,7 +246,7 @@ class AgentSessionCollectionTest {
         rejected(400, "INVALID_PARAM", () -> controller.create(body(
                 "{\"collection_id\":" + collectionId + ",\"question\":\"" + "问".repeat(501) + "\"}"), request));
         rejected(400, "INVALID_PARAM", () -> controller.create(body(
-                "{\"collection_id\":" + collectionId + ",\"question\":\"" + QUESTION + "\",\"goal\":\"weekly\"}"),
+                "{\"collection_id\":" + collectionId + ",\"question\":\"" + QUESTION + "\",\"goal\":\"ask\"}"),
                 request));
         rejected(400, "INVALID_PARAM", () -> controller.create(body(
                 "{\"collection_id\":" + collectionId + ",\"question\":\"" + QUESTION + "\",\"user_id\":7}"),
@@ -280,15 +280,15 @@ class AgentSessionCollectionTest {
     @Test
     void singleAndMultiPathsStillWorkWithCollectionTablesPresent() {
         unlimitedQuota();
-        when(proxy.create(USER, 951L, "action_items")).thenReturn(session());
-        assertEquals(202, controller.create(body("{\"task_id\":951,\"goal\":\"action_items\"}"),
+        when(proxy.create(USER, 951L, "问材料内容")).thenReturn(session());
+        assertEquals(202, controller.create(body("{\"task_id\":951,\"question\":\"问材料内容\"}"),
                 request).getStatusCode().value());
 
-        when(proxy.createAutoHints(USER, QUESTION, List.of(951L, 952L), null)).thenReturn(session());
+        when(proxy.createMulti(USER, List.of(951L, 952L), QUESTION)).thenReturn(session());
         assertEquals(202, controller.create(body("{\"material_ids\":[951,952],\"question\":\""
-                + QUESTION + "\",\"goal\":\"ask\"}"), request).getStatusCode().value());
+                + QUESTION + "\"}"), request).getStatusCode().value());
 
-        verify(proxy).create(USER, 951L, "action_items");
-        verify(proxy).createAutoHints(USER, QUESTION, List.of(951L, 952L), null);
+        verify(proxy).create(USER, 951L, "问材料内容");
+        verify(proxy).createMulti(USER, List.of(951L, 952L), QUESTION);
     }
 }
