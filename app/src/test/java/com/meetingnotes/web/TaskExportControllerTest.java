@@ -118,4 +118,18 @@ class TaskExportControllerTest {
         String sanitized = TaskExportController.contentDisposition(11L, "a:b");
         assertTrue(sanitized.contains("filename=\"a_b.md\""), sanitized);
     }
+
+    /* ===== D-399：字幕导出复用同一套文件名口径（扩展名 srt） ===== */
+
+    @Test
+    void srtContentDispositionUsesSrtExtensionAndSameSafetyRules() {
+        assertEquals("attachment; filename=\"task-9.srt\"",
+                TaskExportController.contentDisposition(9L, null, "srt"), "无展示名 → task-<id>.srt");
+        String chinese = TaskExportController.contentDisposition(7L, "第三章 讲座", "srt");
+        assertTrue(chinese.contains("filename=\"task-7.srt\""), chinese);
+        assertTrue(chinese.endsWith(".srt"), chinese);
+        assertTrue(chinese.contains("%E7%AC%AC%E4%B8%89%E7%AB%A0"), chinese);
+        String sanitized = TaskExportController.contentDisposition(11L, "a:b", "srt");
+        assertTrue(sanitized.contains("filename=\"a_b.srt\""), sanitized);
+    }
 }

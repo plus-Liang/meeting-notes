@@ -52,8 +52,11 @@ public class TaskExportController {
     public ResponseEntity<String> export(@PathVariable("id") long id,
                                          @RequestParam(name = "format", required = false) String format,
                                          @RequestParam(name = "include", required = false) String include) {
+        if ("srt".equals(format)) {
+            return exportSrt(id);
+        }
         if (!"md".equals(format)) {
-            throw new ApiException(400, "INVALID_PARAM", "format 目前只支持 md");
+            throw new ApiException(400, "INVALID_PARAM", "format 只支持 md / srt");
         }
         RenderedExport rendered = render(id, UserContext.current(), jdbc, mapper, parseInclude(include));
         if (rendered.skipReason() != null) {
@@ -66,25 +69,73 @@ public class TaskExportController {
     }
 
     /**
+     * 字幕导出（D-399）：用转写分段（{@code segments}：start/end/text）生成 SubRip。
+     *
+     * <p>文本粘贴导入的材料没有时间轴 → 400 并说明原因（不伪造时间轴）；任务不存在/非本人 → 404。
+     */
+    private ResponseEntity<String> exportSrt(long id) {
+        List<SrtRow> rows = jdbc.query("""
+                SELECT t.status, r.segments::text AS segments, t.display_name
+                FROM task t
+                LEFT JOIN task_result r ON r.task_id = t.id
+                WHERE t.id = ? AND t.user_id = ? AND t.deleted_at IS NULL
+                """, (rs, i) -> new SrtRow(rs.getString("status"), rs.getString("segments"),
+                rs.getString("display_name")), id, UserContext.current());
+        if (rows.isEmpty()) {
+            throw new ApiException(404, "TASK_NOT_FOUND", "任务 " + id + " 不存在");
+        }
+        SrtRow row = rows.get(0);
+        if (!"DONE".equals(row.status())) {
+            throw new ApiException(400, "INVALID_PARAM", "任务还没有完成，暂时不能导出字幕");
+        }
+        if (row.segments() == null || row.segments().isBlank()) {
+            throw new ApiException(400, "INVALID_PARAM",
+                    "这份材料没有时间轴（文本粘贴导入的没有分段），无法导出字幕；可以改导 Markdown/文本");
+        }
+        String srt;
+        try {
+            srt = TaskSrtExporter.export(mapper.readTree(row.segments()));
+        } catch (IllegalArgumentException e) {
+            throw new ApiException(400, "INVALID_PARAM", "这份材料的转写分段没有可用文本，无法导出字幕");
+        } catch (Exception e) {
+            throw new ApiException(400, "INVALID_PARAM", "这份材料的转写分段格式异常，无法导出字幕");
+        }
+        return ResponseEntity.ok()
+                .contentType(new MediaType("application", "x-subrip", StandardCharsets.UTF_8))
+                .header("Content-Disposition", contentDisposition(id, row.displayName(), "srt"))
+                .body(srt);
+    }
+
+    /**
      * 单条导出 Content-Disposition（T4.43）：有展示名 → {@code filename}（纯 ASCII 时）+
      * {@code filename*}（RFC 5987 UTF-8 百分号编码，中文文件名可落盘）；无展示名 → 维持
      * {@code task-<id>.md} 原口径。文件名安全化见 {@link TaskZipExportController#sanitizeExportBase}。
      */
     static String contentDisposition(long id, String displayName) {
+        return contentDisposition(id, displayName, "md");
+    }
+
+    /** 带扩展名的 Content-Disposition（md / srt 共用同一套安全化与 RFC 5987 编码）。 */
+    static String contentDisposition(long id, String displayName, String extension) {
         String base = TaskZipExportController.sanitizeExportBase(displayName);
         if (base == null) {
-            return "attachment; filename=\"task-" + id + ".md\"";
+            return "attachment; filename=\"task-" + id + "." + extension + "\"";
         }
         String encoded = java.net.URLEncoder.encode(base, StandardCharsets.UTF_8)
                 .replace("+", "%20");
         boolean asciiSafe = base.matches("[\\x20-\\x7E]+") && !base.contains("\"") && !base.contains("\\");
         String fallback = asciiSafe ? base : "task-" + id;
-        return "attachment; filename=\"" + fallback + ".md\"; filename*=UTF-8''" + encoded + ".md";
+        return "attachment; filename=\"" + fallback + "." + extension + "\"; filename*=UTF-8''"
+                + encoded + "." + extension;
     }
 
     /** 单条渲染结果：markdown 非空 = 成功（entryName 为 zip 条目名）；否则 skipReason ∈ NOT_FOUND / NO_CONTENT。
      *  T4.43：displayName 随行返回（单条导出 Content-Disposition 优先用它）。 */
     record RenderedExport(String markdown, String entryName, String skipReason, String displayName) {
+    }
+
+    /** 字幕导出行：status + segments（JSON 文本）+ display_name。 */
+    record SrtRow(String status, String segments, String displayName) {
     }
 
     /** 导出行（T4.27 提升为类级：zip 测试可构造；source_uri 供 zip 条目名；T4.43 增 display_name）。

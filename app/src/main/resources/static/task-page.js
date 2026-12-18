@@ -625,8 +625,10 @@
       '<div class="export-opts">' + boxes +
       '<button type="button" class="btn-secondary export-all" id="exportAllBtn">全选</button></div>' +
       '<button type="button" class="btn-secondary" id="exportBtn">下载 Markdown</button>' +
+      '<button type="button" class="btn-secondary" id="exportSrtBtn" style="margin-left:8px">下载字幕 (.srt)</button>' +
       '<p class="hint" id="exportMsg" style="margin-top:8px">当前模板：' + escapeHtml(templateText(data.template)) +
-        '。至少勾选一项。导出内容为 Markdown 纪要文件。</p></div>';
+        '。至少勾选一项。导出内容为 Markdown 纪要文件；字幕适用于剪映/PR/播放器，时间轴取自转写分段。</p>' +
+      '<p class="hint" id="exportSrtMsg" style="margin-top:4px"></p></div>';
   }
 
   /* T4.21（D-115）：详情页删除入口（二次确认文案含"不可恢复/配额不退还"；成功跳回列表） */
@@ -1081,6 +1083,7 @@
     var btn = document.getElementById('exportBtn');
     var msgEl = document.getElementById('exportMsg');
     btn.disabled = selectedInclude() === '';
+    bindSrtExport(data);
     btn.addEventListener('click', function () {
       var include = selectedInclude();
       if (!include) {
@@ -1113,6 +1116,49 @@
         });
       }, function () {
         msgEl.textContent = '导出失败：服务暂时不可用，请稍后重试。';
+        btn.disabled = false;
+      });
+    });
+  }
+
+  /* D-399：字幕（srt）导出——文本粘贴导入的材料没有 segments，按钮直接禁用并说明原因 */
+  function bindSrtExport(data) {
+    var btn = document.getElementById('exportSrtBtn');
+    var msgEl = document.getElementById('exportSrtMsg');
+    if (!btn) return;
+    var hasSegments = Array.isArray(data.segments) && data.segments.length > 0;
+    if (!hasSegments) {
+      btn.disabled = true;
+      if (msgEl) msgEl.textContent = '这份材料没有时间轴（文本粘贴导入），无法导出字幕；可导 Markdown/文本。';
+      return;
+    }
+    btn.addEventListener('click', function () {
+      btn.disabled = true;
+      var dlName = exportDownloadName(data).replace(/\.md$/, '.srt');
+      apiFetch('api/v1/tasks/' + data.task_id + '/export?format=srt').then(function (resp) {
+        if (resp.status !== 200) {
+          return resp.json().then(function (err) {
+            if (msgEl) msgEl.textContent = '字幕导出失败（' + (err.code || resp.status) + '）：' + (err.message || '未知错误');
+            btn.disabled = false;
+          }, function () {
+            if (msgEl) msgEl.textContent = '字幕导出失败（HTTP ' + resp.status + '）';
+            btn.disabled = false;
+          });
+        }
+        return resp.text().then(function (text) {
+          var blob = new Blob([text], { type: 'application/x-subrip;charset=utf-8' });
+          var a = document.createElement('a');
+          a.href = URL.createObjectURL(blob);
+          a.download = dlName;
+          document.body.appendChild(a);
+          a.click();
+          a.remove();
+          URL.revokeObjectURL(a.href);
+          if (msgEl) msgEl.textContent = '已开始下载 ' + dlName + '（把字幕导入剪映/PR/播放器即可与录音对齐）。';
+          btn.disabled = false;
+        });
+      }, function () {
+        if (msgEl) msgEl.textContent = '字幕导出失败：服务暂时不可用，请稍后重试。';
         btn.disabled = false;
       });
     });
@@ -1245,6 +1291,7 @@
   function v7OriginPaneHtml(data) {
     var evidenceRowsCount = evidenceRows(data).length;
     return '<div class="mn-v7-pane mn-v7-origin-tab" id="originPane" role="tabpanel" aria-labelledby="v7TabOrigin" hidden>' +
+      segSearchHtml() +
       transcriptHtml(data) +
       (evidenceRowsCount
         ? '<details class="mn-v7-fold"><summary>原文证据（' + evidenceRowsCount + ' 条）</summary>' + evidenceHtml(data) + '</details>'
@@ -1252,6 +1299,18 @@
       (player.segs
         ? '<details class="mn-v7-fold"><summary>逐句播放与说话人标注</summary>' + playerSegListHtml() + '</details>'
         : '') +
+      '</div>';
+  }
+
+  /* D-400：原文搜索框——搜关键词/一句话，命中第一句并跳过去（有音频就 seek） */
+  function segSearchHtml() {
+    if (!player.segs) return '';
+    return '<div class="origin-search" style="margin:0 0 10px">' +
+      '<input type="search" id="segSearchInput" class="seg-search-input" ' +
+      'placeholder="搜关键词或一句话，回车跳到那句" aria-label="搜索原文" ' +
+      'style="width:min(320px,70%);padding:6px 8px;border:1px solid var(--line,#ddd);border-radius:6px">' +
+      '<button type="button" class="btn-secondary" id="segSearchBtn" style="margin-left:6px">定位</button>' +
+      '<p id="segSearchMsg" class="hint" style="margin:6px 0 0" hidden></p>' +
       '</div>';
   }
 
@@ -1783,7 +1842,8 @@
   /* 逐句台账 + 说话人标注（保留 #segList / #speakerMenu 等全部 id 与事件） */
   function playerSegListHtml() {
     if (!player.segs) return '';
-    return '<div class="mn-v7-segwrap"><p class="hint" style="margin:0 0 8px">点任意句子跳到该句；播放时当前句自动高亮。点行尾「＋标注」给句子打说话人标签。</p>' +
+    return '<div class="mn-v7-segwrap">' +
+      '<p class="hint" style="margin:0 0 8px">点任意句子跳到该句；播放时当前句自动高亮。点行尾「＋标注」给句子打说话人标签。</p>' +
       '<p style="margin:0 0 8px"><button type="button" class="btn-secondary" id="speakerGroupBtn" hidden></button></p>' +
       '<div id="speakerMenu" class="speaker-menu" hidden>' +
       '<div class="speaker-menu-title" id="speakerMenuTitle"></div>' +
@@ -2061,13 +2121,73 @@
       player.audio.currentTime = start;
       player.audio.play();
     });
-    /* timeupdate → 当前句高亮跟随（间隙用最近前一句）；只在句切换时滚动，不抢用户滚动 */
+    bindSegSearch();
+  /* timeupdate → 当前句高亮跟随（间隙用最近前一句）；只在句切换时滚动，不抢用户滚动 */
     audio.addEventListener('timeupdate', function () {
       highlightSeg(currentSegIndex(audio.currentTime));
     });
     audio.addEventListener('seeked', function () {
       highlightSeg(currentSegIndex(audio.currentTime), true);
     });
+  }
+
+  /* D-400：原文搜索 → 命中第一句并跳过去（音频就绪就 seek；没有音频也至少滚到那句并高亮）。
+   * 归一化只做「去空白 + 小写」，不猜同义词：搜不到就明说"没找到"，不假装命中。 */
+  function bindSegSearch() {
+    var input = document.getElementById('segSearchInput');
+    var btn = document.getElementById('segSearchBtn');
+    var msg = document.getElementById('segSearchMsg');
+    if (!input || !player.segs) return;
+
+    function norm(text) {
+      return String(text || '').replace(/\s+/g, '').toLowerCase();
+    }
+
+    function locate() {
+      var query = input.value.trim();
+      if (!query) {
+        if (msg) { msg.hidden = true; msg.textContent = ''; }
+        return;
+      }
+      var target = norm(query);
+      var hits = [];
+      for (var i = 0; i < player.segs.length; i++) {
+        if (norm(player.segs[i].text).indexOf(target) >= 0) hits.push(i);
+      }
+      if (!hits.length) {
+        if (msg) { msg.hidden = false; msg.textContent = '原文里没找到「' + query + '」。'; }
+        return;
+      }
+      var idx = hits[0];
+      /* 逐句列表默认折叠：搜到先把折叠展开，再点那句（点句=seek 走同一条路径） */
+      var allFolds = document.querySelectorAll('.mn-v7-fold');
+      for (var f = 0; f < allFolds.length; f++) {
+        if (allFolds[f].querySelector('#segList')) allFolds[f].open = true;
+      }
+      /* 用真点击复用"点句 seek"的同一条路径：有音频就跳过去，没有音频也不会抛错 */
+      var line = document.querySelector('#segList .seg-line[data-idx="' + idx + '"]');
+      if (line) line.click();
+      if (line) {
+        var li = line.closest('.seg-item') || line;
+        li.scrollIntoView({ block: 'center', behavior: 'smooth' });
+        var prev = li.style.outline;
+        li.style.outline = '2px solid #c48a2c';
+        setTimeout(function () { li.style.outline = prev; }, 2000);
+      }
+      if (msg) {
+        msg.hidden = false;
+        msg.textContent = '找到 ' + hits.length + ' 处，已跳到第 ' + (idx + 1) + ' 句（' +
+          fmtTs(player.segs[idx].start) + '）。';
+      }
+    }
+
+    input.addEventListener('keydown', function (ev) {
+      if (ev.key === 'Enter') {
+        ev.preventDefault();
+        locate();
+      }
+    });
+    if (btn) btn.addEventListener('click', locate);
   }
 
   /* ===== T4.38：自绘播放器 UI（替换原生 controls；保留 T4.35c 全部行为） =====
