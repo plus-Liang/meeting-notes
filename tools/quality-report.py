@@ -54,15 +54,25 @@ def latency_rows(container: str, user: str, db: str) -> list[tuple[str, float, f
     return rows
 
 
-def sample_tasks(container: str, user: str, db: str, limit: int) -> list[dict]:
+def sample_tasks(
+    container: str, user: str, db: str, limit: int, ids: list[int] | None = None
+) -> list[dict]:
+    # --ids 指定样本时按给定顺序返回；否则取最新 N 份
+    if ids:
+        in_list = ",".join(str(int(value)) for value in ids)
+        where = f"t.id IN ({in_list})"
+        ordering = f"ORDER BY array_position(ARRAY[{in_list}]::bigint[], t.id)"
+    else:
+        where = "t.status='DONE' AND t.deleted_at IS NULL"
+        ordering = f"ORDER BY t.id DESC LIMIT {int(limit)}"
     sql = (
         "SELECT t.id, t.scene, COALESCE(t.duration_sec,0), "
         "COALESCE(r.summary,''), COALESCE(r.keywords::text,'[]'), "
         "COALESCE(r.keypoints::text,'[]'), COALESCE(r.ai_tier,''), "
         "COALESCE(r.transcript_punctuated, r.transcript, '') "
         "FROM task t LEFT JOIN task_result r ON r.task_id = t.id "
-        "WHERE t.status='DONE' AND t.deleted_at IS NULL "
-        f"ORDER BY t.id DESC LIMIT {int(limit)};"
+        f"WHERE {where} "
+        f"{ordering};"
     )
     out: list[dict] = []
     for line in run_psql(container, user, db, sql).splitlines():
@@ -93,14 +103,16 @@ def fmt_duration(seconds: float) -> str:
 def main(argv: list[str]) -> int:
     parser = argparse.ArgumentParser(description="转写产品质量报告（只读）")
     parser.add_argument("--limit", type=int, default=10, help="抽样份数")
+    parser.add_argument("--ids", default="", help="指定样本 id，逗号分隔（优先于 --limit；按给定顺序）")
     parser.add_argument("--out", default="", help="报告写到哪里（缺省只打印）")
     parser.add_argument("--db-container", default=os.environ.get("EVAL_DB_CONTAINER", "meeting-notes-postgres-1"))
     parser.add_argument("--db-user", default=os.environ.get("EVAL_DB_USER", "mn"))
     parser.add_argument("--db-name", default=os.environ.get("EVAL_DB_NAME", "meetingnotes"))
     args = parser.parse_args(argv)
 
+    ids = [int(part) for part in args.ids.replace("，", ",").split(",") if part.strip().isdigit()]
     rows = latency_rows(args.db_container, args.db_user, args.db_name)
-    samples = sample_tasks(args.db_container, args.db_user, args.db_name, args.limit)
+    samples = sample_tasks(args.db_container, args.db_user, args.db_name, args.limit, ids or None)
 
     lat = sorted(row[1] for row in rows)
     p50 = statistics.median(lat) if lat else 0.0
