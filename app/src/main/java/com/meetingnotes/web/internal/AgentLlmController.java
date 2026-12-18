@@ -152,19 +152,35 @@ public class AgentLlmController {
                 throw new ApiException(503, CODE_MODEL_UNAVAILABLE, MODEL_UNAVAILABLE_MESSAGE);
             }
             ChatResponse response = callModel(model, modelName, request, userFunded);
-            String actualModel = AgentChatSupport.actualModel(response, modelName);
-            AgentChatSupport.Meter meter = AgentChatSupport.meterOf(request.messages(), response);
-            usageRecorder.record(new AgentUsageRecorder.AgentCallUsage(
-                    request.taskId(), headerUserId, actualModel,
-                    meter.promptTokens(), meter.completionTokens(), meter.estimated(), userFunded));
-            log.info("agent chat 完成：task={} user_id={} model={} funded_by={} tokens={}+{} estimated={}",
-                    request.taskId(), headerUserId, actualModel, userFunded ? "user" : "platform",
-                    meter.promptTokens(), meter.completionTokens(), meter.estimated());
-            return new ChatResponseView(AgentChatSupport.contentOf(response), actualModel,
-                    new UsageView(meter.promptTokens(), meter.completionTokens(),
-                            meter.promptTokens() + meter.completionTokens()),
-                    userFunded ? "user" : "platform");
+            ChatResponseView first = recordAndView(request, headerUserId, response, modelName, userFunded);
+            if (first.content() != null && !first.content().isBlank()) {
+                return first;
+            }
+            // D-389：模型偶发返回空内容（实测 3 次里 2 次），空回答会让调用方误判"相关性"/>
+            // "无结果"。这里在 A 侧就地重试一次（所有调用方受益），两次都空才原样返回空内容，
+            // 由调用方自己的兜底决定；每次调用都按实际 usage 记账，不做"重试不计数"。
+            log.warn("agent chat 空回答，重试一次：task={} user_id={} model={}",
+                    request.taskId(), headerUserId, modelName);
+            ChatResponse retry = callModel(model, modelName, request, userFunded);
+            return recordAndView(request, headerUserId, retry, modelName, userFunded);
         }
+    }
+
+    /** 记一次 usage 并组装返回视图（首次调用与重试共用，保证每次模型调用都有一条账）。 */
+    private ChatResponseView recordAndView(AgentChatRequest.Parsed request, long headerUserId,
+                                           ChatResponse response, String modelName, boolean userFunded) {
+        String actualModel = AgentChatSupport.actualModel(response, modelName);
+        AgentChatSupport.Meter meter = AgentChatSupport.meterOf(request.messages(), response);
+        usageRecorder.record(new AgentUsageRecorder.AgentCallUsage(
+                request.taskId(), headerUserId, actualModel,
+                meter.promptTokens(), meter.completionTokens(), meter.estimated(), userFunded));
+        log.info("agent chat 完成：task={} user_id={} model={} funded_by={} tokens={}+{} estimated={}",
+                request.taskId(), headerUserId, actualModel, userFunded ? "user" : "platform",
+                meter.promptTokens(), meter.completionTokens(), meter.estimated());
+        return new ChatResponseView(AgentChatSupport.contentOf(response), actualModel,
+                new UsageView(meter.promptTokens(), meter.completionTokens(),
+                        meter.promptTokens() + meter.completionTokens()),
+                userFunded ? "user" : "platform");
     }
 
     /* ---------------- 归属 / 额度 ---------------- */

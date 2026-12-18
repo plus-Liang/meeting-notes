@@ -378,6 +378,44 @@ class AgentLlmControllerTest {
                 userId);
     }
 
+    @Test
+    void emptyFirstReplyIsRetriedOnceAndBothCallsAreRecorded() throws Exception {
+        when(platformModel.call(any(Prompt.class)))
+                .thenReturn(response("", "deepseek-flash", 5, 0))
+                .thenReturn(response("第二次有内容", "deepseek-flash", 6, 2));
+
+        AgentLlmController.ChatResponseView view = controller.chat(USER, body(USER, TASK));
+
+        assertEquals("第二次有内容", view.content());
+        assertEquals(new AgentLlmController.UsageView(6, 2, 8), view.usage());
+        verify(platformModel, times(2)).call(any(Prompt.class));
+        verify(recorder, times(2)).record(any());
+    }
+
+    @Test
+    void bothRepliesEmptyReturnEmptyAndStillRecordBothCalls() throws Exception {
+        when(platformModel.call(any(Prompt.class)))
+                .thenReturn(response("", "deepseek-flash", 5, 0));
+
+        AgentLlmController.ChatResponseView view = controller.chat(USER, body(USER, TASK));
+
+        assertEquals("", view.content());
+        verify(platformModel, times(2)).call(any(Prompt.class));
+        verify(recorder, times(2)).record(any());
+    }
+
+    @Test
+    void whitespaceOnlyReplyCountsAsEmptyAndIsRetried() throws Exception {
+        when(platformModel.call(any(Prompt.class)))
+                .thenReturn(response("   ", "deepseek-flash", 5, 0))
+                .thenReturn(response("正文", "deepseek-flash", 7, 1));
+
+        AgentLlmController.ChatResponseView view = controller.chat(USER, body(USER, TASK));
+
+        assertEquals("正文", view.content());
+        verify(platformModel, times(2)).call(any(Prompt.class));
+    }
+
     private void insertUsage(long userId, String source, int rows, boolean currentMonth) {
         for (int i = 0; i < rows; i++) {
             insertUsageRow(userId, 1L, "llm", source, currentMonth);
