@@ -155,8 +155,10 @@ class AgentKnowledgeRecentDbTest {
             Set<String> names = new HashSet<>();
             Iterator<String> it = item.fieldNames();
             it.forEachRemaining(names::add);
-            assertEquals(Set.of("task_id", "title", "summary", "keypoints", "snippets"), names,
-                    "recent 条目只允许这 5 个字段");
+            // D-404：新增 created_at / updated_at（B 侧"按时间找材料"需要），仍是白名单
+            assertEquals(Set.of("task_id", "title", "summary", "keypoints", "snippets",
+                            "created_at", "updated_at"), names,
+                    "recent 条目只允许这 7 个字段");
         }
         String body = snaky.writeValueAsString(root);
         assertFalse(body.contains("transcript"), "响应不得出现 transcript 字段：" + body);

@@ -6,6 +6,7 @@ import com.meetingnotes.web.KeypointView;
 import org.springframework.jdbc.core.JdbcTemplate;
 import org.springframework.stereotype.Component;
 
+import java.time.OffsetDateTime;
 import java.util.ArrayList;
 import java.util.List;
 import java.util.Locale;
@@ -48,7 +49,10 @@ public class AgentRecentMaterialsController {
             String title,
             String summary,
             List<KeypointView> keypoints,
-            List<AgentInternalController.SnippetView> snippets) {
+            List<AgentInternalController.SnippetView> snippets,
+            /** D-404：材料时间（B 侧"上个月那个会"按时间过滤用；只读，不涉及内容）。 */
+            OffsetDateTime createdAt,
+            OffsetDateTime updatedAt) {
     }
 
     /** 响应外壳；无结果时 {@code items} 为空数组（不是 404）。 */
@@ -68,7 +72,7 @@ public class AgentRecentMaterialsController {
     public RecentMaterialsView recent(long userId, String q, int limit, int offset) {
         StringBuilder sql = new StringBuilder("""
                 SELECT t.id AS task_id, t.display_name, r.ai_title, t.source_uri,
-                       r.summary, r.keypoints, r.segments
+                       r.summary, r.keypoints, r.segments, t.created_at, t.updated_at
                 FROM task t
                 LEFT JOIN task_result r ON r.task_id = t.id
                 WHERE t.user_id = ? AND t.status = 'DONE' AND t.deleted_at IS NULL
@@ -97,7 +101,9 @@ public class AgentRecentMaterialsController {
                                     rs.getString("source_uri"), taskId),
                             rs.getString("summary"),
                             keypoints(rs.getString("keypoints")),
-                            snippets(rs.getString("segments")));
+                            snippets(rs.getString("segments")),
+                            rs.getObject("created_at", OffsetDateTime.class),
+                            rs.getObject("updated_at", OffsetDateTime.class));
                 },
                 args.toArray());
         return new RecentMaterialsView(items);

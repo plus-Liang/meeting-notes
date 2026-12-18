@@ -41,7 +41,9 @@ class AgentKnowledgeRecentPayloadTest extends AgentFilterTestSupport {
                                 "摘要",
                                 List.of(new KeypointView("要点", "说明")),
                                 List.of(new AgentInternalController.SnippetView("结构化片段", null, null,
-                                        0.0, 10.0, null))))));
+                                        0.0, 10.0, null)),
+                                java.time.OffsetDateTime.parse("2026-12-01T10:00:00+08:00"),
+                                java.time.OffsetDateTime.parse("2026-12-02T10:00:00+08:00")))));
         mvc.perform(authedGet(url()))
                 .andExpect(status().isOk())
                 .andExpect(jsonPath("$.items[0].task_id").value(926))
@@ -50,7 +52,9 @@ class AgentKnowledgeRecentPayloadTest extends AgentFilterTestSupport {
                 .andExpect(jsonPath("$.items[0].keypoints[0].title").value("要点"))
                 .andExpect(jsonPath("$.items[0].snippets[0].text").value("结构化片段"))
                 .andExpect(jsonPath("$.items[0].scene").doesNotExist())
-                .andExpect(jsonPath("$.items[0].updated_at").doesNotExist())
+                // D-404：时间字段现在按白名单返回，供 B 侧"按时间找材料"使用
+                .andExpect(jsonPath("$.items[0].created_at").exists())
+                .andExpect(jsonPath("$.items[0].updated_at").exists())
                 .andExpect(jsonPath("$.items[0].transcript").doesNotExist())
                 .andExpect(jsonPath("$.items[0].raw_text").doesNotExist())
                 .andExpect(content().string(not(containsString("transcript"))));
