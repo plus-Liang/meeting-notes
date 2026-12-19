@@ -1,4 +1,4 @@
-# MeetingNotes · 录音 / 网课 / 短视频 → 结构化纪要 + 待办
+# MeetingNotes · 录音 / 网课 / 短视频 → 转写 + 摘要 + 要点（可检索问答、可导出字幕）
 
 [![CI](https://github.com/plus-Liang/meeting-notes/actions/workflows/ci.yml/badge.svg?branch=main)](https://github.com/plus-Liang/meeting-notes/actions/workflows/ci.yml)
 
@@ -6,6 +6,7 @@
 > 一个 Docker Compose 起 5 个容器，浏览器打开就能用。
 
 > **当前版本 `v0.1.0`**（[Release 说明](https://github.com/plus-Liang/meeting-notes/releases/tag/v0.1.0)）｜预构建镜像 `ghcr.io/plus-liang/meeting-notes-app` / `-asr` **公开可匿名拉取**，见「方式 B」。
+> **`main` 分支已移除「待办」功能**（D-396：准确率与产品定位两头不讨好）——本文件按 `main` 描述；`v0.1.0` 的 tag 里仍有待办。
 
 ![任务台账](docs/screenshots/02-tasks.png)
 
@@ -13,11 +14,9 @@
 
 ![演示](docs/screenshots/demo.gif)
 
-**2 分钟完整演示**（2:12，1280×720，无配音）：覆盖上传 → 转写 → 摘要与「逐句原文依据」→ 待办带负责人/截止 → 换模板重新生成 → 只读分享 → 自托管状态。
+**2 分钟完整演示**（2:12，1280×720，无配音）：覆盖上传 → 转写 → 摘要/要点与「逐句原文依据」→ 换模板重新生成 → 只读分享 → 自托管状态。
 
 ▶ [观看完整视频（mp4，11 MB）](docs/demo/meeting-notes-demo.mp4)
-
-![待办与原文依据](docs/screenshots/demo-todos.gif)
 
 ---
 
@@ -27,7 +26,7 @@
 把它们丢进来，本系统会：
 
 1. **转写**成带标点、带时间戳的全文（本地 ASR，不用买 API）；
-2. 默认先做**内容总结**（摘要 / 要点 / 待办 / 关键词）；需要会议 / 课程 / 访谈 / 播客 / 短视频写法时，可在详情页选择模板重新生成（模板只改摘要的写法，四节的抽取规则相同）；
+2. 默认先做**内容总结**（摘要 / 要点 / 关键词）；需要会议 / 课程 / 访谈 / 播客 / 短视频写法时，可在详情页选择模板重新生成（模板只改摘要的写法，要点/关键词的抽取规则相同）；
 3. 让你**校对、改错词、标说话人、改名、打标签、搜索筛选**，最后导出 Markdown 或推给你自己的系统。
 
 一句话：**把"听一遍再整理"变成"等几分钟然后校对"。**
@@ -114,8 +113,8 @@ docker compose -f docker-compose.yml -f docker-compose.ghcr.yml up -d
 1. **提交**：把文件拖进首页上传区（支持批量，最多 20 个）、贴一个 http(s) 直链、或直接在浏览器里录一段网页/标签页声音；纯文本可在首页「粘贴文本」区直接提交（或走 REST API：`POST /api/v1/tasks`，见 Swagger UI）；srt / vtt 字幕走 REST API；
 2. **等**：任务异步处理，列表里能看到进度与失败原因，失败的可以单独重试；
 3. **校对**：全文分句带时间戳、可点句跳转播放；改错词会进**术语表**（下次转写生效）；可标**说话人**；
-4. **整理**：摘要/要点/待办/关键词，按模板产出；可**重命名**、打**标签**、收藏；
-5. **带走**：导出 Markdown（单条或 zip 批量）、生成 7 天有效的**只读分享链接**、或通过 Webhook 推给自己系统。
+4. **整理**：摘要/要点/关键词，按模板产出；可**重命名**、打**标签**、收藏；
+5. **带走**：导出 Markdown 或 **srt 字幕**（单条或 zip 批量）、生成 7 天有效的**只读分享链接**、或通过 Webhook 推给自己系统。
 
 > **想录电脑里播放的声音**（网页 / 会议 / 播放器），两条路：
 > ① 首页「**录制标签页声音**」按钮——Chrome / Edge，弹窗里选「标签页」并勾选「分享标签页音频」；受版权保护的内容（DRM）录不到；
@@ -128,16 +127,16 @@ docker compose -f docker-compose.yml -f docker-compose.ghcr.yml up -d
 |---|---|
 | 输入入口 | 上传（mp3/wav/m4a/flac/ogg/opus/amr/mp4/mov/mkv/webm…）、粘贴文本、srt/vtt 字幕、http(s) 直链（L2 直链探测）、浏览器内录音（麦克风；Chrome/Edge 可录标签页音频） |
 | 转写 | 本地 faster-whisper（OpenAI 兼容 HTTP），带标点、句子级时间戳；ASR 模型可换档（small/medium…）；单文件 ≤4 小时 / 400 MB，长音频在静音处自动切片（-35dB/0.8s 吸附，详情页显示「已转写 N/M 段」，T4.115） |
-| 结构化 | 默认**内容总结** + 5 套场景模板：会议 / 课程 / 访谈 / 播客 / 短视频（只影响摘要的组织方式）；摘要、要点、待办、关键词，`ai_tier` 记录用了哪档模型；超长稿（>8000 字）自动分段摘要再合并（N+1 次 LLM 调用，阈值可关，T4.115） |
+| 结构化 | 默认**内容总结** + 5 套场景模板：会议 / 课程 / 访谈 / 播客 / 短视频（只影响摘要的组织方式）；摘要、要点、关键词，`ai_tier` 记录用了哪档模型；超长稿（>8000 字）自动分段摘要再合并（N+1 次 LLM 调用，阈值可关，T4.115） |
 | 查找整理 | 台账检索（时间范围 / 状态 / **标签多选** / 关键词搜索）、按日期分组、**行内重命名**、标签、收藏、批量操作 |
 | 校对 | 分句播放器（点句 seek）、全文/标点双版本、术语表闭环、手工说话人分组 |
-| 导出与接入 | Markdown 单条 / zip 批量；只读分享链接（7 天默认、可设 1–365 天；详情页可看每条链接的状态/访问次数，支持单条或全部撤销）；REST API（Bearer）；Webhook（HMAC-SHA256 签名 + 退避重试 + 死信） |
+| 导出与接入 | Markdown / **srt 字幕** 单条或 zip 批量；只读分享链接（7 天默认、可设 1–365 天；详情页可看每条链接的状态/访问次数，支持单条或全部撤销）；REST API（Bearer）；Webhook（HMAC-SHA256 签名 + 退避重试 + 死信） |
 | 运维 | 健康检查、结构化 JSON 日志（按 taskId 捞全链路）、备份/恢复脚本、Flyway 迁移（V1–V18） |
 | 账号 | 首次创建管理员、登录/注册开关、单实例多账号数据隔离（同一实例相互看不到对方任务） |
 
 ## 摘要模板（同一段音频，摘要写法不同）
 
-模板默认是**内容总结**（不预设场景）；提交时也可显式选 5 套场景模板之一，或在详情页「选择模板重新生成」用已存转写重跑。各模板输出同样的四节——摘要 / 要点 / 待办 / 关键词；**模板只改变摘要的组织方式与关注点**，关键词 / 要点 / 待办的抽取规则一致（2026-12-02 实测：同一段文本跑五套，待办条目与责任人一致，摘要结构与收尾语不同）：
+模板默认是**内容总结**（不预设场景）；提交时也可显式选 5 套场景模板之一，或在详情页「选择模板重新生成」用已存转写重跑。各模板输出同样的三节——摘要 / 要点 / 关键词；**模板只改变摘要的组织方式与关注点**，关键词 / 要点的抽取规则一致：
 
 | 模板 | 摘要怎么组织 | 适合 |
 |---|---|---|
@@ -148,9 +147,7 @@ docker compose -f docker-compose.yml -f docker-compose.ghcr.yml up -d
 | **播客** `podcast` | show notes：主题、章节要点、提到的资源/人名/作品 + 可执行启发 | 播客、圆桌 |
 | **短视频** `shortvideo` | 核心观点 + 论据/例子 + 可执行动作，并给出"是否值得收藏"的结论 | 收藏的口播/短视频 |
 
-待办的三类区分（已议定 → 列入；讨论中未定、纯知识/观点 → 不列入；owner 未点名置 `null`）写在**共用提示词段**，各模板都生效，不随模板变化。
-
-示例：上面那张详情页截图（`docs/screenshots/04-task-detail.png`）就是**课程**模板的真实产出——知识点摘要、每句摘要的原文依据、编号要点、关键词与待办。
+示例：上面那张详情页截图（`docs/screenshots/04-task-detail.png`）就是**课程**模板的真实产出——知识点摘要、每句摘要的原文依据、编号要点与关键词。
 
 ## 三档 AI（不填 key 也能跑）
 
@@ -161,6 +158,18 @@ docker compose -f docker-compose.yml -f docker-compose.ghcr.yml up -d
 | **EXTRACTIVE** | 纯规则抽取（句子打分） | 免费 | 够用/兜底 | **什么都不配**，自动降级 |
 
 降级是自动的：CLOUD 调用失败 → LOCAL → EXTRACTIVE，结果里 `ai_tier` 会诚实记录实际用了哪一档。
+
+## 材料问答（可选，独立服务）
+
+除了"读纪要"，还能直接问："上次复盘会的结论是什么？""上个月那个支付联调进展到哪一步？"
+
+- **形态**：独立服务 `insight-agent`（默认 8090，单独容器），通过 A 的内网只读接口取材料；**B 不持有任何模型 Key**，所有模型调用都走 A 的内部代理（统一限流、记账）。
+- **流程是确定性的四步**（不是自由 agent）：意图分流（闲聊/含糊直接回，不检索）→ 检索 → 读材料（摘要/要点/原文片段）→ 生成并核验引用。
+- **检索**：BM25 全库 + 一次相关性闸；问题带"上个月 / 最近三天 / 上周"先按材料时间筛；BM25 零命中或候选被闸全否时，用本地句向量（bge-small）兜底召回。
+- **零编造**：回答里每条引用必须**逐字**能在材料原文里找到；找不到就带着反馈补全一次，两次都不行就把引用置空（保留来源），不编。
+- **口径可复现**：仓库内 `artifacts/quality/` 有 12 题标注集（5 泛化 + 5 具体 + 2 负例），当前基线 **泛化 5/5、具体 5/5、负例 2/2、答偏 0**；改检索/闸后用同一套重跑。
+
+> 边界：不做实时入会；不做自动待办；问答的回答只基于结构化上下文（摘要/要点/片段），不把整篇转写塞给模型。
 
 ## 实测性能与资源（本机 CPU，2026-11 实测）
 
@@ -400,14 +409,14 @@ powershell -File tools\deploy-main.ps1
 浏览器（原生 HTML/CSS/JS，零外部依赖）
    │  REST / Bearer
    ▼
-Spring Boot 3.5 (Java 21) ── PostgreSQL 16（任务/结果/术语/账号，Flyway V1–V9）
+Spring Boot 3.5 (Java 21) ── PostgreSQL 16（任务/结果/术语/账号，Flyway V1–V32）
    │                       ├─ MinIO（音频与导出物）
    ├─ Spring AI ── 云 LLM / 本地 Ollama / 抽取式降级
    └─ ASR 服务（自建 faster-whisper，OpenAI 兼容 /v1/audio/transcriptions）
 Redis 7（队列/幂等辅助）· FFmpeg（容器内抽音轨，宿主不装）
 ```
 
-设计取舍、失败模型、权限与副作用分级见 `docs/项目/录音纪要平台/架构一页纸.md` 与 `决策记录.md`（170+ 条）。
+设计取舍、失败模型、权限与副作用分级见 `docs/项目/录音纪要平台/架构一页纸.md` 与 `决策记录.md`（400+ 条）。
 
 ## 开发与贡献
 
@@ -421,9 +430,9 @@ powershell -NoProfile -ExecutionPolicy Bypass -File tools\check-maintainability.
 ```
 
 - 给 AI/协作者的入口是仓库根 **`AGENT.md`**（一次只做一张任务卡、必须给证据）；
-- 需求/决策/验收记录在 `docs/项目/录音纪要平台/`；`docs/协作/review/` 共 **165 份**评审文档（截至 2026-12-09），
-  其中文件名含「验收」的 **146 份**，每份都带可复现命令与退出码；
-- 单测 **856 个全绿**（2026-12-09 实测：`Tests run: 856, Failures: 0, Errors: 0, Skipped: 0`，BUILD SUCCESS）；
+- 需求/决策/验收记录在 `docs/项目/录音纪要平台/`；`docs/协作/review/` 共 **212 份**评审文档（截至 2026-12-19），
+  其中文件名含「验收」的 **167 份**，每份都带可复现命令与退出码；
+- 单测 **1534 个全绿**（2026-12-19 实测：`Tests run: 1534, Failures: 0, Errors: 0, Skipped: 0`，mvn exit 0）；
 - SQL 实测 [`docs/sql-optimization.md`](docs/sql-optimization.md) · 压测 [`docs/perf-report.md`](docs/perf-report.md)；
 - Issue/PR 模板在 `.github/`；提交信息前缀 `feat/fix/docs/test/chore`。
 
@@ -443,7 +452,7 @@ powershell -NoProfile -ExecutionPolicy Bypass -File tools\check-maintainability.
 
 ```powershell
 # 1) 先取证：当前是绿的
-powershell -NoProfile -ExecutionPolicy Bypass -File scripts\test.ps1 -UnitOnly   # 期望：Tests run: 856, Failures: 0 → exit 0
+powershell -NoProfile -ExecutionPolicy Bypass -File scripts\test.ps1 -UnitOnly   # 期望：Tests run: 1534, Failures: 0 → exit 0
 # 2) 故意改坏一条断言（把某个 assertEquals 的期望值改错）→ 3) 再跑：必须红
 powershell -NoProfile -ExecutionPolicy Bypass -File scripts\test.ps1 -UnitOnly   # 期望：Failures ≥ 1 → exit 1
 # 4) 复原（git checkout -- <改动的测试文件>），再跑回绿
