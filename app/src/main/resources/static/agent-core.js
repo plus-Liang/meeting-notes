@@ -39,8 +39,7 @@
     picked: [],
     /* P3a：已选笔记集（{id,name,item_count}）；与 picked 互斥 */
     pickedCollection: null,
-    /* P3b 知识库问答：模式切换 + 单次问答状态（loading/answer/sources/stats/error） */
-    kb: { mode: 'materials', loading: false, answered: false, question: '',
+      kb: { mode: 'materials', loading: false, answered: false, question: '',
           answer: '', sources: [], stats: null, error: '' },
     picker: { open: false, loaded: false, loading: false, items: null, type: 'all', q: '', selected: [],
               mode: 'materials', collections: null, collectionsLoaded: false, collectionsLoading: false,
@@ -282,7 +281,7 @@
 
   /* ---------- 页面壳事件 + 启动 ----------
    * 原脚本里这些语句位于所有声明之后顺序执行；拆分后仍由最后加载的脚本在末尾调用 boot()，
- * 因此事件绑定顺序（picker → 历史 → 知识库 → 页面壳）与原脚本完全一致。 */
+   * 因此事件绑定顺序与原脚本一致。 */
   function bindShell() {
     /* ---------- 事件 ---------- */
     selectEl.addEventListener('change', function () {

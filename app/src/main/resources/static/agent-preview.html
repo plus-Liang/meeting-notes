@@ -40,10 +40,6 @@
       <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" aria-hidden="true"><path d="M4 6h16M4 12h16M4 18h16"/></svg>
     </button>
     <div class="crumb">Agent <b>/ 新对话</b></div>
-    <div class="mode-tabs" id="modeTabs" role="tablist" aria-label="Agent 模式" hidden>
-      <button type="button" class="mode-tab on" id="modeMaterials" data-mode="materials" role="tab" aria-selected="true" aria-controls="stage">材料 Agent</button>
-      <button type="button" class="mode-tab" id="modeKnowledge" data-mode="knowledge" role="tab" aria-selected="false" aria-controls="kbPanel" hidden>知识库</button>
-    </div>
     <div class="top-actions">
       <button type="button" class="btn history-toggle" id="historyToggle" aria-controls="historyPane" aria-expanded="false">
         <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M3 12a9 9 0 1 0 3-6.7"/><path d="M3 4v5h5"/><path d="M12 7v5l3 2"/></svg>
@@ -101,27 +97,6 @@
     <div class="foot-note">AI 生成，请核对来源；只读，不改任何材料。</div>
   </div>
 
-  <!-- P3b 知识库问答：独立面板（与材料 Agent 并列；只读、不写回） -->
-  <section class="kb-panel" id="kbPanel" aria-labelledby="kbTitle" hidden>
-    <div class="kb-head">
-      <h2 id="kbTitle">知识库问答</h2>
-      <p>从你已完成的材料里检索最相关的 5 条，只依据它们回答并标出来源；只读，不改任何材料。</p>
-    </div>
-    <div class="kb-form">
-      <label class="hide" for="kbInput">知识库问题</label>
-      <textarea id="kbInput" maxlength="500" placeholder="问一个关于你已完成材料的问题，例如：项目里的关键结论是什么？"></textarea>
-      <div class="kb-form-foot">
-        <span class="kb-hint" id="kbHint">1–500 字 · 只检索已完成材料 · 只读</span>
-        <button type="button" class="btn mini primary kb-ask" id="kbAsk">提问</button>
-      </div>
-    </div>
-    <div class="kb-examples" id="kbExamples" aria-label="示例问题">
-      <button type="button" class="kb-example">这些材料里和「项目」相关的内容有哪些？</button>
-      <button type="button" class="kb-example">和「课程」相关的要点是什么？</button>
-      <button type="button" class="kb-example">这个项目有哪些关键结论？</button>
-    </div>
-    <div class="kb-result" id="kbResult" aria-live="polite"></div>
-  </section>
     </div>
   </div>
 </main>
@@ -174,6 +149,5 @@
 <script src="agent-artifact.js"></script>
 <script src="agent-export.js"></script>
 <script src="agent-history.js"></script>
-<script src="agent-knowledge.js"></script>
 </body>
 </html>

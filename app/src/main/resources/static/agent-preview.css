@@ -313,51 +313,6 @@
   .merge-meta a{color:var(--primary);text-decoration:none}
   .merge-meta a:hover{text-decoration:underline;text-underline-offset:2px}
 
-  /* P3b 知识库问答（只增；材料 Agent 的三目标/多选/历史/卡片行为不变） */
-  .mode-tabs{display:inline-flex;align-items:center;gap:3px;padding:3px;border:1px solid var(--line-soft);border-radius:10px;background:rgba(255,253,248,.7);flex:0 0 auto}
-  .mode-tab{border:0;background:transparent;color:var(--muted);font-family:inherit;font-size:11.5px;font-weight:600;border-radius:8px;padding:5px 11px;cursor:pointer;white-space:nowrap}
-  .mode-tab:hover{color:var(--ink-2)}
-  .mode-tab.on{background:var(--surface);color:var(--ink);box-shadow:var(--shadow-soft)}
-  .mode-tab:focus-visible{outline:2px solid var(--primary);outline-offset:1px}
-  .kb-panel{flex:1;min-height:0;overflow:auto;display:none;flex-direction:column;width:100%;max-width:820px;margin:0 auto;padding:6px 0 18px;-webkit-overflow-scrolling:touch}
-  .kb-panel.on{display:flex}
-  .kb-head h2{font-family:var(--serif);font-size:clamp(20px,2.2vw,26px);font-weight:700;margin:4px 0 7px}
-  .kb-head p{font-size:12px;line-height:1.75;color:var(--muted);margin:0;max-width:640px}
-  .kb-form{margin-top:14px;background:var(--surface);border:1px solid var(--line);border-radius:16px;box-shadow:var(--shadow-soft);padding:11px 12px 10px}
-  .kb-form textarea{width:100%;min-height:74px;max-height:190px;border:0;background:transparent;outline:none;resize:vertical;font-family:inherit;font-size:13px;line-height:1.65;color:var(--ink);padding:2px 2px 6px}
-  .kb-form textarea::placeholder{color:#a39a8b}
-  .kb-form-foot{display:flex;align-items:center;gap:9px;border-top:1px solid var(--line-soft);padding-top:8px;flex-wrap:wrap}
-  .kb-hint{font-size:9.5px;line-height:1.5;color:#9a9080;flex:1 1 160px;min-width:0}
-  .kb-ask{height:32px;padding:0 14px;font-size:11.5px}
-  .kb-examples{display:flex;gap:6px;flex-wrap:wrap;margin-top:10px}
-  .kb-example{border:1px solid var(--line-soft);background:var(--surface-2);color:var(--ink-2);border-radius:99px;padding:4px 10px;font-family:inherit;font-size:10.5px;cursor:pointer;max-width:100%;text-align:left;overflow-wrap:anywhere}
-  .kb-example:hover{border-color:#d3c8b6}
-  .kb-result{margin-top:16px;display:flex;flex-direction:column;gap:10px;min-width:0}
-  .kb-state{border:1px dashed var(--line);background:var(--surface-2);border-radius:12px;padding:14px;font-size:12px;line-height:1.75;color:var(--muted);overflow-wrap:anywhere}
-  .kb-state.error{border-style:solid;border-color:#e8c9bf;background:#fdf6f3;color:#8f3a22}
-  .kb-state b{color:var(--ink-2)}
-  .kb-answer{background:var(--surface);border:1px solid var(--line);border-radius:16px;box-shadow:var(--shadow-soft);padding:14px 15px;min-width:0}
-  .kb-answer-label{font-size:9.5px;letter-spacing:1.5px;color:var(--primary);margin-bottom:6px}
-  .kb-answer-text{font-size:13px;line-height:1.85;color:var(--ink);white-space:pre-wrap;overflow-wrap:anywhere;word-break:break-word}
-  .kb-sources{margin-top:12px;padding-top:10px;border-top:1px dashed var(--line-soft);display:flex;flex-direction:column;gap:6px;min-width:0}
-  .kb-source{display:flex;gap:8px;align-items:baseline;flex-wrap:wrap;font-size:11px;line-height:1.6;color:var(--ink-2);min-width:0}
-  .kb-source a{color:var(--primary);font-weight:600;text-decoration:none;white-space:nowrap}
-  .kb-source a:hover{text-decoration:underline;text-underline-offset:2px}
-  .kb-quote{font-size:10.5px;color:var(--muted);overflow-wrap:anywhere;flex:1 1 100%;padding-left:1px}
-  .kb-empty-src{font-size:10.5px;color:var(--muted);line-height:1.6}
-  .kb-stats{font-size:10px;color:var(--muted);line-height:1.6;overflow-wrap:anywhere}
-  @media (max-width:900px){
-    /* 知识库模式：窄屏把历史/汇总侧栏让给问答面板（切回材料 Agent 即恢复，入口不删） */
-    body.kb-mode .history-pane{display:none!important}
-  }
-  @media (max-width:640px){
-    .mode-tabs{order:3;width:100%;justify-content:flex-start}
-    .topbar{flex-wrap:wrap;row-gap:8px}
-    .kb-panel{padding-bottom:10px}
-    .kb-form textarea{min-height:64px}
-  }
-
-  /* P6 UI S6：移动端汉堡（≤900 侧栏收起为抽屉） */
   .nav-toggle{display:none;width:36px;height:36px;flex:0 0 36px;border:1px solid var(--line);border-radius:10px;background:var(--surface);color:var(--ink-2);cursor:pointer;place-items:center;padding:0}
   .nav-toggle svg{width:18px;height:18px}
   .nav-toggle:focus-visible{outline:2px solid var(--primary);outline-offset:2px}
