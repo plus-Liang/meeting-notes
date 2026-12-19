@@ -433,7 +433,7 @@ powershell -NoProfile -ExecutionPolicy Bypass -File tools\check-maintainability.
 - 给 AI/协作者的入口是仓库根 **`AGENT.md`**（一次只做一张任务卡、必须给证据）；
 - 需求/决策/验收记录在 `docs/项目/录音纪要平台/`；`docs/协作/review/` 共 **212 份**评审文档（截至 2026-12-19），
   其中文件名含「验收」的 **167 份**，每份都带可复现命令与退出码；
-- 单测 **1534 个全绿**（2026-12-19 实测：`Tests run: 1534, Failures: 0, Errors: 0, Skipped: 0`，mvn exit 0）；
+- 单测 **1507 个全绿**（2026-12-20 实测：`Tests run: 1507, Failures: 0, Errors: 0, Skipped: 0`，mvn exit 0）；
 - SQL 实测 [`docs/sql-optimization.md`](docs/sql-optimization.md) · 压测 [`docs/perf-report.md`](docs/perf-report.md)；
 - Issue/PR 模板在 `.github/`；提交信息前缀 `feat/fix/docs/test/chore`。
 
@@ -453,7 +453,7 @@ powershell -NoProfile -ExecutionPolicy Bypass -File tools\check-maintainability.
 
 ```powershell
 # 1) 先取证：当前是绿的
-powershell -NoProfile -ExecutionPolicy Bypass -File scripts\test.ps1 -UnitOnly   # 期望：Tests run: 1534, Failures: 0 → exit 0
+powershell -NoProfile -ExecutionPolicy Bypass -File scripts\test.ps1 -UnitOnly   # 期望：Tests run: 1507, Failures: 0 → exit 0
 # 2) 故意改坏一条断言（把某个 assertEquals 的期望值改错）→ 3) 再跑：必须红
 powershell -NoProfile -ExecutionPolicy Bypass -File scripts\test.ps1 -UnitOnly   # 期望：Failures ≥ 1 → exit 1
 # 4) 复原（git checkout -- <改动的测试文件>），再跑回绿
