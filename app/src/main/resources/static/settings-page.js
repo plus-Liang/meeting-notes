@@ -119,7 +119,7 @@
       kvRow('我的密钥', aiKeyText()) +
       '</tbody></table></div>' + warn +
       '<p class="hint note-gap">资金来源说明：' + fund.sub +
-      '。额度按 Asia/Shanghai 自然月统计，额度用尽时提交会被拒绝。</p>';
+      '。额度按 Asia/Shanghai 自然月统计；用尽后新任务降级为抽取式摘要（免费继续用），Agent 暂不可用。</p>';
     if (planEl) planEl.textContent = '按自然月 · 套餐 ' + (q.plan || '—');
   }
 

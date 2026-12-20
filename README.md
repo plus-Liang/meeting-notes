@@ -112,7 +112,7 @@ docker compose -f docker-compose.yml -f docker-compose.ghcr.yml up -d
 
 1. **提交**：把文件拖进首页上传区（支持批量，最多 20 个）、贴一个 http(s) 直链、或直接在浏览器里录一段网页/标签页声音；纯文本可在首页「粘贴文本」区直接提交（或走 REST API：`POST /api/v1/tasks`，见 Swagger UI）；srt / vtt 字幕走 REST API；
 2. **等**：任务异步处理，列表里能看到进度与失败原因，失败的可以单独重试；
-3. **校对**：全文分句带时间戳、可点句跳转播放；改错词会进**术语表**（下次转写生效）；可标**说话人**；
+3. **校对**：全文分句带时间戳、可点句跳转播放；改错词只修当前这份材料（术语表词库已下线，不再跨任务记忆）；可标**说话人**；
 4. **整理**：摘要/要点/关键词，按模板产出；可**重命名**、打**标签**、收藏；
 5. **带走**：导出 Markdown 或 **srt 字幕**（单条或 zip 批量）、生成 7 天有效的**只读分享链接**、或通过 Webhook 推给自己系统。
 
@@ -129,7 +129,7 @@ docker compose -f docker-compose.yml -f docker-compose.ghcr.yml up -d
 | 转写 | 本地 faster-whisper（OpenAI 兼容 HTTP），带标点、句子级时间戳；ASR 模型可换档（small/medium…）；单文件 ≤4 小时 / 400 MB，长音频在静音处自动切片（-35dB/0.8s 吸附，详情页显示「已转写 N/M 段」，T4.115） |
 | 结构化 | 默认**内容总结** + 5 套场景模板：会议 / 课程 / 访谈 / 播客 / 短视频（只影响摘要的组织方式）；摘要、要点、关键词，`ai_tier` 记录用了哪档模型；超长稿（>8000 字）自动分段摘要再合并（N+1 次 LLM 调用，阈值可关，T4.115） |
 | 查找整理 | 台账检索（时间范围 / 状态 / **标签多选** / 关键词搜索）、按日期分组、**行内重命名**、标签、收藏、批量操作 |
-| 校对 | 分句播放器（点句 seek）、全文/标点双版本、术语表闭环、手工说话人分组 |
+| 校对 | 分句播放器（点句 seek）、全文/标点双版本、手工说话人分组 |
 | 导出与接入 | Markdown / **srt 字幕** 单条或 zip 批量；只读分享链接（7 天默认、可设 1–365 天；详情页可看每条链接的状态/访问次数，支持单条或全部撤销）；REST API（Bearer）；Webhook（HMAC-SHA256 签名 + 退避重试 + 死信） |
 | 运维 | 健康检查、结构化 JSON 日志（按 taskId 捞全链路）、备份/恢复脚本、Flyway 迁移（V1–V18） |
 | 账号 | 首次创建管理员、登录/注册开关、单实例多账号数据隔离（同一实例相互看不到对方任务） |
@@ -153,7 +153,7 @@ docker compose -f docker-compose.yml -f docker-compose.ghcr.yml up -d
 
 | 档位 | 用什么 | 要钱吗 | 中文摘要质量 | 怎么开 |
 |---|---|---|---|---|
-| **CLOUD** | 你自备的 OpenAI 兼容 API（DeepSeek/智谱/Kimi/通义/OpenAI…） | 按 token 付费 | 好 | 配 `LLM_BASE_URL` + `LLM_API_KEY` + `LLM_MODEL` |
+| **CLOUD** | 管理员在 `.env` 配的 OpenAI 兼容 API（DeepSeek/智谱/Kimi/通义/OpenAI…）；普通用户无需自备 Key | 按 token 付费（平台承担） | 好 | 管理员配 `LLM_BASE_URL` + `LLM_API_KEY` + `LLM_MODEL` |
 | **LOCAL** | 本机 Ollama（或任何 OpenAI 兼容本地服务） | 免费（吃内存） | 中 | 配本地 `LLM_BASE_URL`（如 `http://host.docker.internal:11434/v1`） |
 | **EXTRACTIVE** | 纯规则抽取（句子打分） | 免费 | 够用/兜底 | **什么都不配**，自动降级 |
 
