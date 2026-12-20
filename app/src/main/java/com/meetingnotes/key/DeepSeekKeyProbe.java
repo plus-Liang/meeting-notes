@@ -1,5 +1,6 @@
 package com.meetingnotes.key;
 
+import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.beans.factory.annotation.Value;
 import org.springframework.stereotype.Component;
 
@@ -13,17 +14,10 @@ import java.time.Duration;
  * D-419：BYOK 真实可用性探测——用用户的 Key 发一次最小请求，避免"格式对但已失效"的 Key
  * 被标成可用、之后任务失败且不回退平台 Key。
  *
- * <p>只访问<b>管理员配置的</b>云 LLM base-url（用户无法指定地址，避免 SSRF），路径固定
- * {@code /models}；Key 只在内存里用一次，不落日志、不进异常消息。
- *
- * <p>结果口径：
- * <ul>
- *   <li>{@link Status#OK}：2xx；</li>
- *   <li>{@link Status#INVALID}：401/403（Key 无效/过期）；</li>
- *   <li>{@link Status#RATE_LIMITED}：429；</li>
- *   <li>{@link Status#UNREACHABLE}：超时/连接失败/5xx；</li>
- *   <li>{@link Status#NOT_CONFIGURED}：未配置云 LLM（{@code LLM_BASE_URL} 为空）。</li>
- * </ul>
+ * <p>只访问<b>管理员配置的</b>云 LLM base-url（用户无法指定地址，避免 SSRF）。
+ * 探测地址由「base-url + chat completions-path」推导：把结尾的 {@code /chat/completions}
+ * 换成 {@code /models}（适配 DeepSeek 与阿里云兼容模式等 OpenAI 兼容服务）。
+ * Key 只在内存里用一次，不落日志、不进异常消息。
  */
 @Component
 public class DeepSeekKeyProbe {
@@ -38,29 +32,53 @@ public class DeepSeekKeyProbe {
 
     private static final Duration TIMEOUT = Duration.ofSeconds(5);
 
-    private final String baseUrl;
+    private final String modelsUrl;
     private final Duration timeout;
     private final HttpClient client;
 
-    @org.springframework.beans.factory.annotation.Autowired
-    public DeepSeekKeyProbe(@Value("${spring.ai.openai.base-url:}") String baseUrl) {
-        this(baseUrl, TIMEOUT, HttpClient.newBuilder().connectTimeout(TIMEOUT).build());
+    @Autowired
+    public DeepSeekKeyProbe(
+            @Value("${spring.ai.openai.base-url:}") String baseUrl,
+            @Value("${spring.ai.openai.chat.completions-path:/v1/chat/completions}") String completionsPath) {
+        this(modelsUrlOf(baseUrl, completionsPath), TIMEOUT,
+                HttpClient.newBuilder().connectTimeout(TIMEOUT).build());
     }
 
-    /** 测试用：可注入更短超时与自定义 client。 */
-    DeepSeekKeyProbe(String baseUrl, Duration timeout, HttpClient client) {
-        this.baseUrl = baseUrl == null ? "" : baseUrl.trim();
+    /** 测试用：直接给 models URL、更短超时与自定义 client。 */
+    DeepSeekKeyProbe(String baseUrl, String completionsPath, Duration timeout, HttpClient client) {
+        this(modelsUrlOf(baseUrl, completionsPath), timeout, client);
+    }
+
+    private DeepSeekKeyProbe(String modelsUrl, Duration timeout, HttpClient client) {
+        this.modelsUrl = modelsUrl;
         this.timeout = timeout;
         this.client = client;
     }
 
+    static String modelsUrlOf(String baseUrl, String completionsPath) {
+        String base = baseUrl == null ? "" : baseUrl.trim().replaceAll("/+$", "");
+        if (base.isEmpty()) {
+            return "";
+        }
+        String path = completionsPath == null || completionsPath.isBlank()
+                ? "/v1/chat/completions" : completionsPath.trim();
+        if (!path.startsWith("/")) {
+            path = "/" + path;
+        }
+        String chatUrl = base + path;
+        if (chatUrl.endsWith("/chat/completions")) {
+            return chatUrl.substring(0, chatUrl.length() - "/chat/completions".length()) + "/models";
+        }
+        return base + "/models";
+    }
+
     public Result probe(String apiKey) {
-        if (baseUrl.isEmpty()) {
+        if (modelsUrl.isEmpty()) {
             return Result.of(Status.NOT_CONFIGURED, 0);
         }
         URI uri;
         try {
-            uri = URI.create(baseUrl.replaceAll("/+$", "") + "/models");
+            uri = URI.create(modelsUrl);
         } catch (IllegalArgumentException e) {
             return Result.of(Status.NOT_CONFIGURED, 0);
         }

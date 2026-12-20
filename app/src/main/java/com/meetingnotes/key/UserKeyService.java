@@ -125,7 +125,7 @@ public class UserKeyService {
             jdbc.update("UPDATE user_model_key SET status = 'invalid', verified_at = NULL"
                     + " WHERE user_id = ? AND provider = ?", userId, provider);
             log.info("BYOK Key 格式校验未通过：user_id={} provider={} status=invalid", userId, provider);
-            throw new ApiException(400, "INVALID_PARAM", "Key 格式不合法（需以 sk- 开头、8–200 个字符）");
+            throw new ApiException(400, "INVALID_PARAM", "Key 格式不合法（8–200 个可打印字符）");
         }
         if (probe != null) {
             DeepSeekKeyProbe.Result result = probe.probe(apiKey);
@@ -230,10 +230,8 @@ public class UserKeyService {
             return false;
         }
         String key = apiKey.trim();
-        if (key.length() < MIN_KEY_LENGTH || key.length() > MAX_KEY_LENGTH || !isPrintableAscii(key)) {
-            return false;
-        }
-        return !"deepseek".equals(provider) || key.startsWith("sk-");
+        // 真实可用性交给 DeepSeekKeyProbe（不同部署的 provider 前缀规则不同，不再按 sk- 硬判）
+        return key.length() >= MIN_KEY_LENGTH && key.length() <= MAX_KEY_LENGTH && isPrintableAscii(key);
     }
 
     private static boolean isPrintableAscii(String value) {

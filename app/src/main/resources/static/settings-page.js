@@ -41,7 +41,7 @@
   }
 
   function providerName(provider) {
-    if (provider === 'deepseek') return 'DeepSeek';
+    if (provider === 'deepseek') return '平台同款';
     return String(provider);
   }
 
@@ -72,9 +72,9 @@
       };
     }
     if (aiHasActiveLlmKey()) {
-      return { text: '我的 Key', cls: 'done', sub: '摘要与 Agent 调用走你自己的 DeepSeek Key' };
+      return { text: '我的 Key', cls: 'done', sub: '摘要与 Agent 调用走你自己的 Key（与平台同源）' };
     }
-    return { text: '平台额度', cls: '', sub: '尚未配置可用的 DeepSeek Key' };
+    return { text: '平台额度', cls: '', sub: '尚未配置可用的自有 Key' };
   }
 
   function aiKeyText() {

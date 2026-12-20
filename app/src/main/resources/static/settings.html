@@ -174,11 +174,11 @@
           <span class="n">BYOK · 自带 Key（P4-C2）</span>
         </div>
         <div class="panel-body">
-          <p class="hint">保存自己的 DeepSeek Key（摘要/要点与 Agent 都会用你的 Key；转写仍走本地 ASR，不消耗 Key）：服务端 AES-GCM 加密存储，页面只显示掩码与状态，任何时候都不回显完整 Key。当前校验仅做格式/长度（不发起外部调用），真实可用性探测在后续版本接入。</p>
+          <p class="hint">保存一个与平台同一个模型服务的 API Key（OpenAI 兼容，例如 DeepSeek 或阿里云百炼；摘要/要点与 Agent 都会用你的 Key，转写仍走本地 ASR）：服务端 AES-GCM 加密存储，页面只显示掩码与状态，任何时候都不回显完整 Key。当前校验仅做格式/长度（不发起外部调用），真实可用性探测在后续版本接入。</p>
           <div class="settings-form">
             <label class="field field--provider">Provider
               <select id="byokProvider" aria-label="Key 提供方">
-                <option value="deepseek">DeepSeek（LLM）</option>
+                <option value="deepseek">平台同款（OpenAI 兼容）</option>
               </select>
             </label>
             <label class="field field--key">API Key

@@ -40,12 +40,12 @@ class DeepSeekKeyProbeTest {
         });
         server.setExecutor(Executors.newSingleThreadExecutor());
         server.start();
-        return "http://127.0.0.1:" + server.getAddress().getPort() + "/v1";
+        return "http://127.0.0.1:" + server.getAddress().getPort();
     }
 
     private DeepSeekKeyProbe probe(String baseUrl, Duration timeout) {
-        return new DeepSeekKeyProbe(baseUrl, timeout, HttpClient.newBuilder()
-                .connectTimeout(timeout).build());
+        return new DeepSeekKeyProbe(baseUrl, "/v1/chat/completions", timeout,
+                HttpClient.newBuilder().connectTimeout(timeout).build());
     }
 
     @Test

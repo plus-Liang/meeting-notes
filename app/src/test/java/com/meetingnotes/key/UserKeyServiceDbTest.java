@@ -173,17 +173,15 @@ class UserKeyServiceDbTest {
     }
 
     @Test
-    void verifyInvalidFormatMarksInvalidAndReturns400WithoutEchoingKey() {
-        String badKey = "notsk-but-long-enough";
-        service.upsert(7L, "deepseek", badKey);
+    void invalidFormatIsRejectedAtUpsertWithoutEchoingKey() {
+        String badKey = "bad key with spaces";
 
-        ApiException e = assertThrows(ApiException.class, () -> service.verify(7L, "deepseek"));
+        ApiException e = assertThrows(ApiException.class, () -> service.upsert(7L, "deepseek", badKey));
 
         assertEquals(400, e.getStatus());
         assertEquals("INVALID_PARAM", e.getCode());
         assertFalse(e.getMessage().contains(badKey), "异常 message 不得回显 Key");
-        assertEquals("invalid", row(7L, "deepseek").get("status"));
-        assertTrue(row(7L, "deepseek").get("verified_at") == null);
+        assertEquals(0, count(7L), "非法格式不得落库");
     }
 
     @Test
@@ -266,7 +264,7 @@ class UserKeyServiceDbTest {
     /* ---------------- D-419：真实探测结果决定是否 active ---------------- */
 
     private UserKeyService withProbe(DeepSeekKeyProbe.Status status) {
-        DeepSeekKeyProbe stub = new DeepSeekKeyProbe("", java.time.Duration.ofMillis(100),
+        DeepSeekKeyProbe stub = new DeepSeekKeyProbe("", "/v1/chat/completions", java.time.Duration.ofMillis(100),
                 java.net.http.HttpClient.newHttpClient()) {
             @Override
             public Result probe(String apiKey) {
