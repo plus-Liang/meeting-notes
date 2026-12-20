@@ -196,7 +196,8 @@ public class QuotaGuard {
         if (taskSeconds > 0) {
             message.append("；本任务约 ").append(minutesText(BigDecimal.valueOf(taskSeconds))).append(" 分钟，将超过上限");
         }
-        return message.append("；升级套餐或使用自带 Key（BYOK）后可继续").toString();
+        // D-421：BYOK 只影响 LLM（摘要/Agent），不影响本地 ASR 分钟额度，不能误导用户
+        return message.append("；请升级套餐或联系管理员调整额度").toString();
     }
 
     static String minutesText(BigDecimal seconds) {
