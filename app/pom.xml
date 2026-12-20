@@ -20,7 +20,7 @@
 
   <groupId>com.meetingnotes</groupId>
   <artifactId>meeting-notes</artifactId>
-  <version>0.1.0-SNAPSHOT</version>
+  <version>0.2.0</version>
   <name>meeting-notes</name>
   <description>Self-hosted recording/course to structured minutes and TODOs</description>
 
