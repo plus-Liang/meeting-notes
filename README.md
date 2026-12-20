@@ -159,6 +159,8 @@ docker compose -f docker-compose.yml -f docker-compose.ghcr.yml up -d
 
 降级是自动的：CLOUD 调用失败 → LOCAL → EXTRACTIVE，结果里 `ai_tier` 会诚实记录实际用了哪一档。
 
+> **用户自带 Key（可选）**：部署者在 `.env` 配 `BYOK_MASTER_KEY`（Base64 32 字节）后，用户可在设置页保存自己的 DeepSeek Key；摘要/要点与 Agent 会用该 Key，失败**不回退平台 Key**（任务标 `BYOK_UNAVAILABLE`）。转写仍走本地 ASR，不消耗用户 Key；云 ASR Key 已下线。
+
 ## 材料问答（可选，独立服务）
 
 除了"读纪要"，还能直接问："上次复盘会的结论是什么？""上个月那个支付联调进展到哪一步？"
