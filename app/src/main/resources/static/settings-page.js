@@ -314,8 +314,22 @@
       byokSaveBtn.disabled = false;
       if (resp.__httpStatus === 200 || resp.__httpStatus === 201) {
         byokApiKeyEl.value = ''; /* 提交后立即清空输入框 */
-        byokShowMessage('已保存：' + resp.key_mask + '（' + byokStatusText(resp.status) + '）', false);
-        loadByok();
+        var mask = resp.key_mask;
+        var provider = resp.provider;
+        /* D-418：保存后自动校验一次，避免用户还得手动点「校验」才生效 */
+        postJson('api/v1/user/keys/' + encodeURIComponent(provider) + '/verify', {}).then(function (v) {
+          byokSaveBtn.disabled = false;
+          if (v.__httpStatus === 200 && v.status === 'active') {
+            byokShowMessage('已保存并校验：' + mask + ' · 可用', false);
+          } else {
+            byokShowMessage('已保存：' + mask + '，但校验未通过（' + (v.message || byokStatusText(v.status)) + '）', true);
+          }
+          loadByok();
+        }, function () {
+          byokSaveBtn.disabled = false;
+          byokShowMessage('已保存：' + mask + '，校验请求失败，可稍后在列表里点「校验」', true);
+          loadByok();
+        });
         return;
       }
       if (resp.__httpStatus === 503) {
