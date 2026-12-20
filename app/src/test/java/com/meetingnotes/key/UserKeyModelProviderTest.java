@@ -132,16 +132,6 @@ class UserKeyModelProviderTest {
     }
 
     @Test
-    void asrProviderKeyNeverParticipatesInLlmRouting() {
-        UserKeyService keys = new UserKeyService(jdbc, new ByokMasterKey(MASTER));
-        keys.upsert(USER_ID, "asr", "asr-key-xyz-1234");
-        keys.verify(USER_ID, "asr"); // ASR Key 存 active
-
-        assertNull(provider.openForTask(TASK_ID), "ASR Key 只保留存储，本卡不参与执行");
-        verify(factory, never()).create(anyString());
-    }
-
-    @Test
     void deletedKeyFallsBackToPlatformOnNextTask() {
         saveActiveKey(API_KEY);
         assertNotNull(provider.openForTask(TASK_ID));

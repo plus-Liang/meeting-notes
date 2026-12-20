@@ -140,7 +140,6 @@ class UserKeyServiceDbTest {
     @Test
     void listNeverExposesCipherAndIsScopedByUser() {
         service.upsert(7L, "deepseek", API_KEY);
-        service.upsert(8L, "asr", "asr-key-xyz-1234");
 
         List<UserKeyService.KeyRow> mine = service.list(7L);
         assertEquals(1, mine.size());
@@ -188,10 +187,11 @@ class UserKeyServiceDbTest {
     }
 
     @Test
-    void asrProviderDoesNotRequireSkPrefix() {
-        service.upsert(7L, "asr", "asr-key-xyz-1234");
-
-        assertEquals("active", service.verify(7L, "asr").status());
+    void asrProviderIsRejectedAfterSunset() {
+        ApiException e = assertThrows(ApiException.class,
+                () -> service.upsert(7L, "asr", "asr-key-xyz-1234"));
+        assertEquals(400, e.getStatus());
+        assertEquals("INVALID_PARAM", e.getCode());
     }
 
     @Test
@@ -203,7 +203,7 @@ class UserKeyServiceDbTest {
 
     @Test
     void verifyWithoutSavedKeyIs404() {
-        ApiException e = assertThrows(ApiException.class, () -> service.verify(7L, "asr"));
+        ApiException e = assertThrows(ApiException.class, () -> service.verify(7L, "deepseek"));
         assertEquals(404, e.getStatus());
         assertEquals("NOT_FOUND", e.getCode());
     }

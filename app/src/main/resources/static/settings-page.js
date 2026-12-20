@@ -42,7 +42,6 @@
 
   function providerName(provider) {
     if (provider === 'deepseek') return 'DeepSeek';
-    if (provider === 'asr') return '云 ASR';
     return String(provider);
   }
 

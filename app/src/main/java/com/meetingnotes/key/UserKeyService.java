@@ -31,8 +31,8 @@ public class UserKeyService {
 
     private static final Logger log = LoggerFactory.getLogger(UserKeyService.class);
 
-    /** 首批 provider：deepseek（LLM）、asr（云 ASR，当前可能不可用也允许保存，验真留 P4-C3）。 */
-    static final Set<String> SUPPORTED_PROVIDERS = Set.of("deepseek", "asr");
+    /** D-418：只支持 deepseek（LLM）——云 ASR Key 不参与执行，UI 与后端一并下线，避免“存了没用”的误解。 */
+    static final Set<String> SUPPORTED_PROVIDERS = Set.of("deepseek");
 
     static final int MIN_KEY_LENGTH = 8;
     static final int MAX_KEY_LENGTH = 200;
@@ -163,11 +163,11 @@ public class UserKeyService {
         return timestamp == null ? null : timestamp.toInstant().toString();
     }
 
-    /** provider 白名单：非法值 400，不落库（D-041 契约：只支持首批两个）。 */
+    /** provider 白名单：非法值 400，不落库（D-418：只支持 deepseek）。 */
     static String normalizeProvider(String rawProvider) {
         String provider = rawProvider == null ? "" : rawProvider.trim();
         if (!SUPPORTED_PROVIDERS.contains(provider)) {
-            throw new ApiException(400, "INVALID_PARAM", "provider 只支持 deepseek / asr");
+            throw new ApiException(400, "INVALID_PARAM", "provider 只支持 deepseek");
         }
         return provider;
     }
