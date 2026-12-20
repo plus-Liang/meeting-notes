@@ -158,6 +158,13 @@
 
     var mode = (state.active && state.active.mode) || ui.dataset.mode || 'single';
     var taskId = isNum(view.task_id) ? view.task_id : (state.active ? state.active.taskId : null);
+    /* D-420：自动检索没有单一 task_id 时，用回答来源里的第一条材料 id 兜底，避免显示「材料 #—」 */
+    if (!isNum(taskId) && view.artifact && Array.isArray(view.artifact.sources)) {
+      for (var si = 0; si < view.artifact.sources.length; si++) {
+        var sid = Number(view.artifact.sources[si].task_id);
+        if (isNum(sid)) { taskId = sid; break; }
+      }
+    }
     var attempt = isNum(view.attempt) ? view.attempt : 1;
     var meta;
     if (mode === 'multi') {
