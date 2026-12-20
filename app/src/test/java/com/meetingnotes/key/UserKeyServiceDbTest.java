@@ -262,4 +262,51 @@ class UserKeyServiceDbTest {
         assertEquals(503, e.getStatus());
         assertEquals("BYOK_DISABLED", e.getCode());
     }
+
+    /* ---------------- D-419：真实探测结果决定是否 active ---------------- */
+
+    private UserKeyService withProbe(DeepSeekKeyProbe.Status status) {
+        DeepSeekKeyProbe stub = new DeepSeekKeyProbe("", java.time.Duration.ofMillis(100),
+                java.net.http.HttpClient.newHttpClient()) {
+            @Override
+            public Result probe(String apiKey) {
+                int http = status == Status.OK ? 200 : status == Status.INVALID ? 401 : 500;
+                return new Result(status, http);
+            }
+        };
+        return new UserKeyService(jdbc, new ByokMasterKey(MASTER), stub);
+    }
+
+    @Test
+    void verifyMarksActiveOnlyWhenProbeOk() {
+        service.upsert(7L, "deepseek", API_KEY);
+
+        UserKeyService.KeyRow verified = withProbe(DeepSeekKeyProbe.Status.OK).verify(7L, "deepseek");
+
+        assertEquals("active", verified.status());
+        assertEquals("active", row(7L, "deepseek").get("status"));
+    }
+
+    @Test
+    void verifyMarksInvalidWhenProbeRejectsKey() {
+        service.upsert(7L, "deepseek", API_KEY);
+
+        ApiException e = assertThrows(ApiException.class,
+                () -> withProbe(DeepSeekKeyProbe.Status.INVALID).verify(7L, "deepseek"));
+
+        assertEquals(400, e.getStatus());
+        assertEquals("invalid", row(7L, "deepseek").get("status"));
+        assertFalse(e.getMessage().contains(API_KEY), "异常消息不得回显 Key");
+    }
+
+    @Test
+    void verifyRejectsWhenProbeCannotReachModelService() {
+        service.upsert(7L, "deepseek", API_KEY);
+
+        ApiException e = assertThrows(ApiException.class,
+                () -> withProbe(DeepSeekKeyProbe.Status.UNREACHABLE).verify(7L, "deepseek"));
+
+        assertEquals(503, e.getStatus());
+        assertEquals("unverified", row(7L, "deepseek").get("status"));
+    }
 }

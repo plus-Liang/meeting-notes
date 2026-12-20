@@ -45,10 +45,18 @@ public class UserKeyService {
 
     private final JdbcTemplate jdbc;
     private final ByokMasterKey masterKey;
+    /** D-419：真实可用性探测；测试直调时可为 null（退化为只做格式校验）。 */
+    private final DeepSeekKeyProbe probe;
 
     public UserKeyService(JdbcTemplate jdbc, ByokMasterKey masterKey) {
+        this(jdbc, masterKey, null);
+    }
+
+    @org.springframework.beans.factory.annotation.Autowired
+    public UserKeyService(JdbcTemplate jdbc, ByokMasterKey masterKey, DeepSeekKeyProbe probe) {
         this.jdbc = jdbc;
         this.masterKey = masterKey;
+        this.probe = probe;
     }
 
     /** 对外行结构：**没有** key_cipher / 明文字段；这是「永不返回 cipher」的结构性保证。 */
@@ -94,8 +102,8 @@ public class UserKeyService {
     }
 
     /**
-     * 格式/长度校验（不联网）：通过 → status=active、verified_at=now()；不通过 → status=invalid、
-     * 400 INVALID_PARAM（message 固定，不回显 Key）。
+     * 校验并置 active：先做格式/长度，D-419 起再用用户 Key 发一次最小真实请求；
+     * 真实请求不通过一律不置 active（消息固定，不回显 Key）。
      */
     public KeyRow verify(long userId, String rawProvider) {
         requireEnabled();
@@ -104,9 +112,11 @@ public class UserKeyService {
         if (cipherText == null) {
             throw new ApiException(404, "NOT_FOUND", "该 provider 尚未保存 Key");
         }
+        String apiKey = null;
         boolean valid;
         try {
-            valid = validKeyFormat(provider, masterKey.cipher().decrypt(cipherText));
+            apiKey = masterKey.cipher().decrypt(cipherText);
+            valid = validKeyFormat(provider, apiKey);
         } catch (ByokCryptoException e) {
             // 密文损坏或主密钥已更换：按「无效」处理，绝不让密文/异常细节外泄
             valid = false;
@@ -115,12 +125,41 @@ public class UserKeyService {
             jdbc.update("UPDATE user_model_key SET status = 'invalid', verified_at = NULL"
                     + " WHERE user_id = ? AND provider = ?", userId, provider);
             log.info("BYOK Key 格式校验未通过：user_id={} provider={} status=invalid", userId, provider);
-            throw new ApiException(400, "INVALID_PARAM", "Key 格式不合法（仅做格式/长度校验，未发起外部调用）");
+            throw new ApiException(400, "INVALID_PARAM", "Key 格式不合法（需以 sk- 开头、8–200 个字符）");
+        }
+        if (probe != null) {
+            DeepSeekKeyProbe.Result result = probe.probe(apiKey);
+            switch (result.status()) {
+                case OK -> { /* 继续置 active */ }
+                case INVALID -> markInvalid(userId, provider, result.httpStatus());
+                case RATE_LIMITED -> {
+                    log.info("BYOK Key 真实校验被限流：user_id={} provider={} http=429", userId, provider);
+                    throw new ApiException(429, "BYOK_RATE_LIMITED", "Key 可用但被限流，请稍后重试");
+                }
+                case UNREACHABLE -> {
+                    log.info("BYOK Key 真实校验无法连通：user_id={} provider={} http={}",
+                            userId, provider, result.httpStatus());
+                    throw new ApiException(503, "BYOK_PROBE_UNAVAILABLE", "无法连接模型服务，请稍后重试");
+                }
+                case NOT_CONFIGURED -> throw new ApiException(400, "INVALID_PARAM",
+                        "服务端未启用云 LLM（LLM_BASE_URL 为空），暂不能使用自带 Key");
+                default -> throw new ApiException(400, "INVALID_PARAM", "Key 校验未通过");
+            }
         }
         jdbc.update("UPDATE user_model_key SET status = 'active', verified_at = now()"
                 + " WHERE user_id = ? AND provider = ?", userId, provider);
-        log.info("BYOK Key 格式校验通过：user_id={} provider={} status=active", userId, provider);
+        log.info("BYOK Key 校验通过：user_id={} provider={} status=active", userId, provider);
         return get(userId, provider);
+    }
+
+    /** 真实探测判定 Key 无效：置 invalid 并 400（不回显 Key）。 */
+    private void markInvalid(long userId, String provider, int httpStatus) {
+        jdbc.update("UPDATE user_model_key SET status = 'invalid', verified_at = NULL"
+                + " WHERE user_id = ? AND provider = ?", userId, provider);
+        log.info("BYOK Key 真实校验未通过：user_id={} provider={} http={} status=invalid",
+                userId, provider, httpStatus);
+        throw new ApiException(400, "INVALID_PARAM",
+                "Key 无效或已过期（模型服务返回 " + httpStatus + "）");
     }
 
     /** 写路径统一闸：主密钥不可用 → 503 BYOK_DISABLED（读路径由 controller 返回 enabled:false）。 */
