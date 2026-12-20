@@ -131,8 +131,7 @@ html[data-theme="app"] .btn-secondary:hover { border-color: var(--line-strong); 
 html[data-theme="app"] .link-field input,
 html[data-theme="app"] #recName,
 html[data-theme="app"] .tpl-pick select,
-html[data-theme="app"] #pasteText,
-html[data-theme="app"] .model-picks select { border-color: var(--line-strong); }
+html[data-theme="app"] #pasteText { border-color: var(--line-strong); }
 
 /* 行分隔：dotted → 1px 实线（§2.6），颜色走 --line-soft */
 html[data-theme="app"] .task-row { border-bottom: 1px solid var(--line-soft); }

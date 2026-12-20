@@ -11,10 +11,8 @@ import com.meetingnotes.scene.SceneOutputSchema;
  * <p>⑦ 的 JSON 体积预算写进提示词口径：summary ≤120 字一句核心结论、keywords ≤10、
  * keypoints 3~6 条（正文约 1500 tok，8192 里还留 ≈2900 余量给推理链）。
  *
- * <p>T3.6：glossary 术语注入段拼在"要求"之前（{@code glossaryText} 为空串/null 时**逐字节不变**——
- * 空词表不改变任何行为）；JSON 结构约束、字段定义、预算公式一个字不改。
  * <p>T3.9：按 {@code template} 从 {@link TemplatePrompts} 取模板主体（角色行/JSON 示例/summary 关注点），
- * 注入顺序不变：模板主体 → glossary 注入段 → 共用要求 → transcript。
+ * 顺序不变：模板主体 → 共用要求 → transcript。
  * <p>T4.17（D-109）：共用要求新增第 4 条要点规则（条数自适应/title/detail 长度/禁编造），
  * 严禁编造顺延为第 5 条；要点口径与 {@link Keypoints} 的解析预算一致。
  * <p>P3-C2：课程/短视频场景在共用要求后追加第 6 条 scene_output 字段清单
@@ -27,17 +25,14 @@ final class StructuringPrompt {
     }
 
     /** C2 之前的入口（meeting/旧任务/单测硬拷贝回归）；等价于不带 scene schema。 */
-    static String build(String transcript, String glossaryText, String template) {
-        return build(transcript, glossaryText, template, null);
+    static String build(String transcript, String template) {
+        return build(transcript, template, null);
     }
 
-    static String build(String transcript, String glossaryText, String template, SceneOutputSchema schema) {
+    static String build(String transcript, String template, SceneOutputSchema schema) {
         TemplatePrompts.Spec spec = TemplatePrompts.spec(template);
-        String injection = glossaryText == null || glossaryText.isBlank() ? ""
-                : glossaryText + "\n输出中遇到上述原文说法，一律改用正确写法。\n";
         return spec.roleLine() + "\n"
                 + spec.shapeLine() + "\n"
-                + injection
                 + """
                 要求：
                 """

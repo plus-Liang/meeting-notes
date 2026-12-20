@@ -4,7 +4,6 @@ import com.fasterxml.jackson.databind.ObjectMapper;
 import com.meetingnotes.model.TaskModelSelection;
 import com.meetingnotes.model.TaskModelSelectionService;
 import com.meetingnotes.task.BatchTaskService;
-import com.meetingnotes.task.GlossaryRepository;
 import com.meetingnotes.task.TaskMutationService;
 import com.meetingnotes.task.TaskQueryService;
 import com.meetingnotes.task.TaskRetryService;
@@ -44,7 +43,6 @@ class TaskControllerModelParamsTest {
                 mock(TaskMutationService.class),
                 mock(TextTaskService.class),
                 mock(TaskRetryService.class),
-                mock(GlossaryRepository.class),
                 mock(TaskStatusAssembler.class),
                 selectionService);
         return controller;

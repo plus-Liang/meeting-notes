@@ -79,12 +79,10 @@ class StructuringServiceSceneTest {
     private JdbcTemplate jdbc;
     @Mock
     private OllamaProbe probe;
-    @Mock
-    private GlossaryTermSource termSource;
 
     private StructuringService newService() {
         AiStructuringRouter router = new AiStructuringRouter(true, false, false, "", probe);
-        return new StructuringService(cloudProvider, localProvider, router, termSource, jdbc,
+        return new StructuringService(cloudProvider, localProvider, router, jdbc,
                 true, 8000, null);
     }
 
@@ -93,8 +91,6 @@ class StructuringServiceSceneTest {
                 .thenReturn(List.of(template));
         when(jdbc.query(contains("SELECT scene FROM task WHERE id = ?"),
                 ArgumentMatchers.<ResultSetExtractor<String>>any(), eq(TASK_ID))).thenReturn(scene);
-        when(jdbc.query(contains("SELECT user_id FROM task WHERE id = ?"),
-                ArgumentMatchers.<RowMapper<Long>>any(), eq(TASK_ID))).thenReturn(List.of(1L));
         when(cloudProvider.getIfAvailable()).thenReturn(cloudModel);
     }
 
@@ -234,7 +230,7 @@ class StructuringServiceSceneTest {
         ArgumentCaptor<Prompt> promptCaptor = ArgumentCaptor.forClass(Prompt.class);
         verify(cloudModel).call(promptCaptor.capture());
         String prompt = promptCaptor.getValue().getContents();
-        assertEquals(StructuringPrompt.build(TRANSCRIPT, "", "meeting"), prompt,
+        assertEquals(StructuringPrompt.build(TRANSCRIPT, "meeting"), prompt,
                 "meeting 提示词与 C2 之前逐字节一致（回归不变量）");
         assertNull(sceneOutputJson(), "meeting 不写 scene_output；重跑时清掉旧值");
         verify(jdbc, never()).query(contains("SELECT output_schema::text FROM scene_template"),
@@ -246,8 +242,6 @@ class StructuringServiceSceneTest {
         // P6 内容优先：落库模板 content 且非显式重跑 → 即便任务被识别成 course，也不 route scene_template
         when(jdbc.query(contains("COALESCE(template"), ArgumentMatchers.<RowMapper<String>>any(), eq(TASK_ID)))
                 .thenReturn(List.of("content"));
-        when(jdbc.query(contains("SELECT user_id FROM task WHERE id = ?"),
-                ArgumentMatchers.<RowMapper<Long>>any(), eq(TASK_ID))).thenReturn(List.of(1L));
         when(cloudProvider.getIfAvailable()).thenReturn(cloudModel);
         when(cloudModel.call(any(Prompt.class))).thenReturn(response("""
                 {"summary":"按内容整理的核心结论。","keywords":["结论"],
@@ -284,8 +278,6 @@ class StructuringServiceSceneTest {
         // 用户重新生成 course：显式模板优先（template=course），scene 路由仍生效（产出 course scene_output）
         when(jdbc.query(contains("SELECT scene FROM task WHERE id = ?"),
                 ArgumentMatchers.<ResultSetExtractor<String>>any(), eq(TASK_ID))).thenReturn("course");
-        when(jdbc.query(contains("SELECT user_id FROM task WHERE id = ?"),
-                ArgumentMatchers.<RowMapper<Long>>any(), eq(TASK_ID))).thenReturn(List.of(1L));
         stubSchema("course", COURSE_SCHEMA);
         when(cloudProvider.getIfAvailable()).thenReturn(cloudModel);
         when(cloudModel.call(any(Prompt.class))).thenReturn(response("""

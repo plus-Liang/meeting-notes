@@ -1,9 +1,15 @@
 <!DOCTYPE html>
-<html lang="zh-CN">
+<html lang="zh-CN" data-theme="app">
 <head>
 <meta charset="UTF-8">
-<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<meta name="viewport" content="width=device-width, initial-scale=1">
 <title>录音纪要 · Agent</title>
+<!-- 工作区壳统一：与 index / tasks / settings 同一套 tokens + components + theme-app + shell-app -->
+<link rel="stylesheet" href="tokens.css">
+<link rel="stylesheet" href="components.css">
+<link rel="stylesheet" href="theme-app.css">
+<link rel="stylesheet" href="shell-app.css">
+<!-- 本页专用：聊天流 / 回答历史 / 选择笔记弹窗 -->
 <link rel="stylesheet" href="agent-preview.css">
 <script>
   /* P6 UI S6：Agent 页若被工作台 iframe 内嵌，隐藏侧栏/汉堡，避免双导航 */
@@ -11,97 +17,134 @@
 </script>
 </head>
 <body>
-<aside class="sidebar" id="agentSidebar" aria-label="工作区导航">
-  <a class="brand" href="/" aria-label="返回工作台">
-    <div class="brand-mark"><svg viewBox="0 0 24 24" fill="none" stroke="#e6b17b" stroke-width="1.8" stroke-linecap="round"><path d="M4 14v-4M8 18V6M12 15V9M16 19V5M20 13v-2"/></svg></div>
-    <div><div class="brand-name">录音纪要</div><div class="brand-sub">Sound Notes</div></div>
-  </a>
-  <nav class="nav">
-    <div class="nav-label">Workspace</div>
-    <a class="nav-item" href="/"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7"><rect x="3" y="3" width="7" height="7" rx="1.5"/><rect x="14" y="3" width="7" height="7" rx="1.5"/><rect x="3" y="14" width="7" height="7" rx="1.5"/><rect x="14" y="14" width="7" height="7" rx="1.5"/></svg><span>工作台</span></a>
-    <a class="nav-item" href="/tasks.html"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round"><path d="M9 6h11M9 12h11M9 18h11"/><path d="M4 6h.01M4 12h.01M4 18h.01"/></svg><span>任务台账</span></a>
-    <a class="nav-item" href="/settings.html"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round"><path d="M4 7h10M18 7h2M4 17h4M12 17h8"/><circle cx="16" cy="7" r="2"/><circle cx="10" cy="17" r="2"/></svg><span>设置</span></a>
-    <a class="nav-item active agent-nav" href="/agent-preview.html" aria-current="page"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7"><path d="M12 3l1.7 5.3L19 10l-5.3 1.7L12 17l-1.7-5.3L5 10l5.3-1.7z"/><path d="M19 16l.9 2.1L22 19l-2.1.9L19 22l-.9-2.1L16 19l2.1-.9z"/></svg><span>Agent</span><i class="dot"></i></a>
-  </nav>
-  <div class="sidebar-foot">
-    <div class="quota">
-      <div class="quota-top"><span>本月 Agent</span><span id="quotaCount">—</span></div>
-      <div class="quota-bar"><i id="quotaBar"></i></div>
-      <div class="quota-note" id="quotaNote">配额加载中…</div>
-    </div>
-    <div class="user"><div class="avatar" id="userAvatar">—</div><div class="user-text"><div class="user-name" id="userName">—</div><div class="user-role" id="userRole">个人工作区</div></div></div>
-  </div>
-</aside>
-<div class="nav-backdrop" id="navBackdrop" aria-hidden="true"></div>
+<div class="shell-app">
 
-<main class="agent-main">
-  <div class="topbar">
-    <button type="button" class="nav-toggle" id="navToggle" aria-controls="agentSidebar" aria-expanded="false" aria-label="打开工作区导航">
-      <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" aria-hidden="true"><path d="M4 6h16M4 12h16M4 18h16"/></svg>
-    </button>
-    <div class="crumb">Agent <b>/ 新对话</b></div>
-    <div class="top-actions">
-      <button type="button" class="btn history-toggle" id="historyToggle" aria-controls="historyPane" aria-expanded="false">
-        <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M3 12a9 9 0 1 0 3-6.7"/><path d="M3 4v5h5"/><path d="M12 7v5l3 2"/></svg>
-        历史回答 <b id="historyCountTop">0</b>
+  <!-- ===== 工作区侧栏：与 index / tasks / settings 同一份壳（shell-app.css 需 data-theme="app" 生效） ===== -->
+  <aside class="sidebar" id="mnSidebar" aria-label="工作区导航">
+    <a class="side-brand" href="index.html" aria-label="录音纪要 工作台">
+      <span class="brand-mark" aria-hidden="true">
+        <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round">
+          <path d="M4 14v-4M8 18V6M12 15V9M16 19V5M20 13v-2"/>
+        </svg>
+      </span>
+      <span class="brand-text">
+        <span class="brand-name">录音纪要</span>
+        <span class="brand-sub">Sound Notes</span>
+      </span>
+    </a>
+
+    <nav class="side-nav" aria-label="主导航">
+      <div class="side-label">Workspace</div>
+      <a class="side-item" href="index.html">
+        <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7" aria-hidden="true"><rect x="3" y="3" width="7" height="7" rx="1.5"/><rect x="14" y="3" width="7" height="7" rx="1.5"/><rect x="3" y="14" width="7" height="7" rx="1.5"/><rect x="14" y="14" width="7" height="7" rx="1.5"/></svg>
+        <span>工作台</span>
+      </a>
+      <a class="side-item" href="tasks.html">
+        <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" aria-hidden="true"><path d="M9 6h11M9 12h11M9 18h11"/><path d="M4 6h.01M4 12h.01M4 18h.01"/></svg>
+        <span>任务台账</span>
+      </a>
+      <a class="side-item" href="settings.html">
+        <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" aria-hidden="true"><path d="M4 7h10M18 7h2M4 17h4M12 17h8"/><circle cx="16" cy="7" r="2"/><circle cx="10" cy="17" r="2"/></svg>
+        <span>设置</span>
+      </a>
+      <a class="side-item agent-nav" href="agent-preview.html" aria-current="page">
+        <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M12 3l1.7 5.3L19 10l-5.3 1.7L12 17l-1.7-5.3L5 10l5.3-1.7z"/><path d="M19 16l.9 2.1L22 19l-2.1.9L19 22l-.9-2.1L16 19l2.1-.9z"/></svg>
+        <span>Agent</span>
+        <i class="dot" aria-hidden="true"></i>
+      </a>
+    </nav>
+
+    <div class="side-foot">
+      <!-- 本月 Agent 配额：六个 id 与 shell-app.js 契约一致（used / limit / left / bar / note / plan） -->
+      <section class="rail-card side-quota" aria-labelledby="agentQuotaTitle">
+        <div class="rail-title" id="agentQuotaTitle">本月 Agent 配额 <span class="meta" id="agentQuotaPlan">—</span></div>
+        <div class="quota-big"><b id="agentQuotaUsed">—</b><span id="agentQuotaLimit">/ — 次</span></div>
+        <div class="quota-bar" aria-hidden="true"><i id="agentQuotaBar"></i></div>
+        <div class="kv"><span>剩余</span><b id="agentQuotaLeft">—</b></div>
+        <p class="rail-note" id="agentQuotaNote">配额读取中…</p>
+        <p class="rail-note rail-warn" id="agentQuotaWarn" hidden></p>
+      </section>
+      <!-- 用户区：auth.js 渲染到 [data-mn-userbar]（真实用户名 + 退出登录） -->
+      <div class="side-user">
+        <span class="side-avatar" data-shell-avatar aria-hidden="true">你</span>
+        <span class="side-user-body">
+          <span class="mn-userbar" id="userName" data-mn-userbar></span>
+          <span class="side-user-role">个人工作区</span>
+        </span>
+      </div>
+    </div>
+  </aside>
+
+  <div class="side-backdrop" id="mnSideBackdrop" aria-hidden="true"></div>
+
+  <main class="agent-main">
+    <div class="topbar">
+      <button type="button" class="nav-toggle" id="mnNavToggle" aria-controls="mnSidebar" aria-expanded="false" aria-label="打开工作区导航">
+        <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" aria-hidden="true"><path d="M4 6h16M4 12h16M4 18h16"/></svg>
       </button>
-      <span class="beta">BETA</span>
-      <button class="btn" id="newChat"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8"><path d="M12 5v14M5 12h14"/></svg>新对话</button>
-    </div>
-  </div>
-
-  <div class="agent-body">
-    <aside class="history-pane" id="historyPane" aria-label="历史回答" hidden>
-      <div class="history-head">
-        <div class="history-title">历史回答 <span class="history-count" id="historyCount">0</span></div>
-        <button type="button" class="history-refresh" id="historyRefresh">刷新</button>
-      </div>
-      <p class="history-hint">点击卡片恢复该回答；勾选两条可合并。</p>
-      <div class="history-list" id="historyList" aria-live="polite">
-        <div class="history-empty">正在加载历史回答…</div>
-      </div>
-      <div class="history-foot">
-        <span class="history-selected" id="historySelected">已选 <b>0</b> / 2</span>
-        <button type="button" class="btn mini primary" id="mergeBtn" disabled>合并这两条回答</button>
-      </div>
-    </aside>
-
-    <div class="chat-col">
-    <section class="stage" id="stage">
-    <div class="empty" id="empty">
-      <div class="agent-orb"><svg viewBox="0 0 24 24" fill="none" stroke="#f6d7bd" stroke-width="1.6"><path d="M12 3l1.7 5.3L19 10l-5.3 1.7L12 17l-1.7-5.3L5 10l5.3-1.7z"/><path d="M19 16l.9 2.1L22 19l-2.1.9L19 22l-.9-2.1L16 19l2.1-.9z"/></svg></div>
-      <h1>Hi，我是 <em>录音纪要 Agent</em></h1>
-      <p>选择一条已完成材料，或直接输入问题让我从材料里检索。</p>
-      <div class="material-note"><span id="materialNoteText">正在加载材料…</span><button type="button" class="link-btn" id="reloadMaterials" hidden>重新加载</button></div>
-      <div class="empty-tip" id="emptyTip" hidden>还没有处理完成的材料。先去<a href="/">工作台</a>上传并跑完一条材料，再回来让 Agent 分析。</div>
-    </div>
-
-    <div class="chat" id="chat" aria-live="polite"></div>
-  </section>
-
-  <div class="composer-wrap">
-    <span id="materialHint" hidden></span>
-    <div class="composer">
-      <div class="picked-wrap" id="pickedWrap" hidden>
-        <div class="picked-chips" id="pickedChips"></div>
-        <span class="picked-note" id="pickedNote"></span>
-      </div>
-      <textarea id="input" placeholder="问我吧！例如：上次复盘会的结论是什么？"></textarea>
-      <div class="composer-foot">
-        <label class="composer-tool" for="materialSelect"><b>材料</b><select id="materialSelect" disabled><option value="">加载中…</option></select></label>
-        <button type="button" class="composer-tool" id="pickBtn" aria-haspopup="dialog" aria-controls="pickerModal">＋ 选材料 <span id="pickCount">0/5</span></button>
-        <span class="composer-note" id="composerNote">不选材料也能问，AI 会自动检索</span>
-        <button class="send" id="send" aria-label="发送（先输入问题）" disabled><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.9"><path d="M4 12l16-8-6 16-3-6z"/></svg></button>
+      <div class="crumb">Agent <b>/ 新对话</b></div>
+      <div class="top-actions">
+        <button type="button" class="btn history-toggle" id="historyToggle" aria-controls="historyPane" aria-expanded="false">
+          <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M3 12a9 9 0 1 0 3-6.7"/><path d="M3 4v5h5"/><path d="M12 7v5l3 2"/></svg>
+          历史回答 <b id="historyCountTop">0</b>
+        </button>
+        <span class="beta">BETA</span>
+        <button class="btn" id="newChat"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8"><path d="M12 5v14M5 12h14"/></svg>新对话</button>
       </div>
     </div>
-    <div class="foot-note">AI 生成，请核对来源；只读，不改任何材料。</div>
-  </div>
 
+    <div class="agent-body">
+      <aside class="history-pane" id="historyPane" aria-label="历史回答" hidden>
+        <div class="history-head">
+          <div class="history-title">历史回答 <span class="history-count" id="historyCount">0</span></div>
+          <button type="button" class="history-refresh" id="historyRefresh">刷新</button>
+        </div>
+        <p class="history-hint">点击卡片恢复该回答；勾选两条可合并。</p>
+        <div class="history-list" id="historyList" aria-live="polite">
+          <div class="history-empty">正在加载历史回答…</div>
+        </div>
+        <div class="history-foot">
+          <span class="history-selected" id="historySelected">已选 <b>0</b> / 2</span>
+          <button type="button" class="btn mini primary" id="mergeBtn" disabled>合并这两条回答</button>
+        </div>
+      </aside>
+
+      <div class="chat-col">
+      <section class="stage" id="stage">
+      <div class="empty" id="empty">
+        <div class="agent-orb"><svg viewBox="0 0 24 24" fill="none" stroke="#f6d7bd" stroke-width="1.6"><path d="M12 3l1.7 5.3L19 10l-5.3 1.7L12 17l-1.7-5.3L5 10l5.3-1.7z"/><path d="M19 16l.9 2.1L22 19l-2.1.9L19 22l-.9-2.1L16 19l2.1-.9z"/></svg></div>
+        <h1>Hi，我是 <em>录音纪要 Agent</em></h1>
+        <p>选择一条已完成材料，或直接输入问题让我从材料里检索。</p>
+        <div class="material-note"><span id="materialNoteText">正在加载材料…</span><button type="button" class="link-btn" id="reloadMaterials" hidden>重新加载</button></div>
+        <div class="empty-tip" id="emptyTip" hidden>还没有处理完成的材料。先去<a href="index.html">工作台</a>上传并跑完一条材料，再回来让 Agent 分析。</div>
+      </div>
+
+      <div class="chat" id="chat" aria-live="polite"></div>
+    </section>
+
+    <div class="composer-wrap">
+      <span id="materialHint" hidden></span>
+      <div class="composer">
+        <div class="picked-wrap" id="pickedWrap" hidden>
+          <div class="picked-chips" id="pickedChips"></div>
+          <span class="picked-note" id="pickedNote"></span>
+        </div>
+        <textarea id="input" placeholder="问我吧！例如：上次复盘会的结论是什么？"></textarea>
+        <div class="composer-foot">
+          <button type="button" class="composer-tool" id="pickBtn" aria-haspopup="dialog" aria-controls="pickerModal">＋ 选材料 <span id="pickCount">0/5</span></button>
+          <span class="composer-note" id="composerNote">不选材料也能问，AI 会自动检索</span>
+          <button class="send" id="send" aria-label="发送（先输入问题）" disabled><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.9"><path d="M4 12l16-8-6 16-3-6z"/></svg></button>
+        </div>
+      </div>
+      <div class="foot-note">AI 生成，请核对来源；只读，不改任何材料。</div>
     </div>
-  </div>
-</main>
 
-<!-- P0 多选笔记：选择笔记弹窗（只新增；单材料下拉 + 3 目标按钮保持原样） -->
+      </div>
+    </div>
+  </main>
+</div>
+
+<!-- P0 多选笔记：选择笔记弹窗（单材料下拉已删除，选材只走这个弹窗） -->
 <div class="modal" id="pickerModal" hidden role="dialog" aria-modal="true" aria-labelledby="pickerTitle">
   <div class="modal-backdrop" id="pickerBackdrop"></div>
   <div class="modal-dialog">
@@ -142,6 +185,8 @@
 
 <div class="toast" id="toast"></div>
 <script src="auth.js"></script>
+<script src="app.js"></script>
+<script src="shell-app.js"></script>
 <script src="agent-core.js"></script>
 <script src="agent-picker.js"></script>
 <script src="agent-collections.js"></script>
@@ -149,5 +194,7 @@
 <script src="agent-artifact.js"></script>
 <script src="agent-export.js"></script>
 <script src="agent-history.js"></script>
+<!-- 启动：原 agent-knowledge.js（已随知识库问答删除）负责调用 boot()，这里显式补回 -->
+<script>window.AgentPage.boot();</script>
 </body>
 </html>

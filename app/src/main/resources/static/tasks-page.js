@@ -235,8 +235,9 @@
     return '“' + name + '”';
   }
 
-  /* P6 卡片：「更新于 夜间 10:42」——从 updated_at 算相对时间；缺失/非法 → 「更新于 —」。
-     今天省略日期只给「时段 + 12 小时制时间」；昨天 / 本周加前缀；更早给 MM-DD。 */
+  /* P6 卡片：「更新于 夜间 10:42」——从 updated_at 算时段 + 12 小时制时间；缺失/非法 → 「更新于 —」。
+     2026-12-20：日期不再进这一行（分组标题已经把自然日期说清），只保留「更新于 <时段> <h:mm>」，
+     三类相对日期前缀（相对天数 / 星期几 / 月-日）全部删掉——同一行里两种日期口径最容易读岔。 */
   function hourPeriod(h) {
     if (h < 6) return '凌晨';
     if (h < 9) return '早上';
@@ -255,12 +256,7 @@
     if (!iso) return '更新于 —';
     var d = new Date(iso);
     if (isNaN(d.getTime())) return '更新于 —';
-    var diff = Math.round((dayStart(new Date()) - dayStart(d)) / 86400000);
-    var clock = hourPeriod(d.getHours()) + ' ' + fmtTime12(d);
-    if (diff <= 0) return '更新于 ' + clock;
-    if (diff === 1) return '更新于 昨天 ' + clock;
-    if (diff < 7) return '更新于 周' + '日一二三四五六'.charAt(d.getDay()) + ' ' + clock;
-    return '更新于 ' + pad2(d.getMonth() + 1) + '-' + pad2(d.getDate()) + ' ' + clock;
+    return '更新于 ' + hourPeriod(d.getHours()) + ' ' + fmtTime12(d);
   }
 
   function renderFilterBar() {
@@ -463,27 +459,33 @@
   /* escapeHtml/escapeAttr 已收敛到共享 escape.js（T4.59，五页一份）；
      属性上下文一律 escapeAttr（在 escapeHtml 上再转引号），防 `?label=x" onfocus=alert(1)` 击穿属性 */
 
-  /* ===== T4.42：日期分组（今天 / 昨天 / 本周 / 更早；周一起算；未来时间归入今天） ===== */
-  function dayStart(d) { return new Date(d.getFullYear(), d.getMonth(), d.getDate()); }
+  /* ===== 2026-12-20：台账按自然日期分组（替代原来四个相对时间档位的滚动窗口）=====
+     分组键 = 本地自然日 'YYYY-MM-DD'；标题 = 「M月D日 星期X」，今天额外加前缀「今天 · 」。
+     行数据本身按 id 倒序（接口口径），自然日键随行递减，分组顺序即日期倒序，无需再排序。 */
+  var WEEKDAYS = ['星期日', '星期一', '星期二', '星期三', '星期四', '星期五', '星期六'];
+
+  function dateKeyOf(d) { return d.getFullYear() + '-' + pad2(d.getMonth() + 1) + '-' + pad2(d.getDate()); }
 
   function dateGroupOf(iso) {
-    if (!iso) return '更早';
+    if (!iso) return 'unknown';
     var d = new Date(iso);
-    if (isNaN(d.getTime())) return '更早';
-    var today = dayStart(new Date()), that = dayStart(d);
-    var diff = Math.round((today - that) / 86400000);
-    if (diff <= 0) return '今天';
-    if (diff === 1) return '昨天';
-    var weekStart = new Date(today);
-    weekStart.setDate(weekStart.getDate() - ((today.getDay() + 6) % 7)); /* 周一为一周起点 */
-    return that >= weekStart ? '本周' : '更早';
+    if (isNaN(d.getTime())) return 'unknown';
+    return dateKeyOf(d);
+  }
+
+  function groupTitleOf(key) {
+    if (key === 'unknown') return '日期未知';
+    var parts = key.split('-');
+    var d = new Date(Number(parts[0]), Number(parts[1]) - 1, Number(parts[2]));
+    var label = (d.getMonth() + 1) + '月' + d.getDate() + '日 ' + WEEKDAYS[d.getDay()];
+    return key === dateKeyOf(new Date()) ? '今天 · ' + label : label;
   }
 
   function groupedRowsHtml() {
     var html = '', last = null;
     state.items.forEach(function (item) {
       var g = dateGroupOf(item.created_at);
-      if (g !== last) { html += '<div class="group-head">' + g + '</div>'; last = g; }
+      if (g !== last) { html += '<div class="group-head">' + groupTitleOf(g) + '</div>'; last = g; }
       html += rowHtml(item);
     });
     return html;

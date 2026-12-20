@@ -1,10 +1,11 @@
 /* settings 页专属样式（从 settings.html 内联 <style> 抽出，P6 技术债收尾 2026-12-16）
- * 逐字搬移，未改任何规则；级联顺序：仍排在 shell-app.css 之后。 */
+ * 级联顺序：仍排在 shell-app.css 之后。
+ * 本轮（2026-12-20）：删冗余面板的骨架规则，加 AI 用量卡告警条与账单明细 <details>。 */
 
 /* settings-app.css（内联版）—— P6 UI S4b：设置页专属排版（暖米工作台）
  * 为什么内联：本卡写范围只有 settings.html / settings.js（不动共享 CSS，避免与并行卡冲突）；
  * 取色只走 theme-app.css 的语义变量，不新增色值；页面壳复用 shell-app.css。
- * 结构：12 张分区卡片（.settings-card），双列网格；≤1180 单列；390 零横向溢出。
+ * 结构：10 张分区卡片（.settings-card），双列网格；≤1180 单列；390 零横向溢出。
  * 回滚：删本 <style> 与页面上的 data-theme/shell 标记，即回到旧版设置页。
  */
 
@@ -133,6 +134,49 @@ html[data-theme="app"] .settings-card .billing-budget-head { color: var(--ink-2)
 html[data-theme="app"] .settings-card .invite-code { background: var(--surface-2); border-color: var(--line); }
 html[data-theme="app"] .settings-card .billing-invite-result { margin: 0; }
 html[data-theme="app"] .settings-card .billing-budget { margin-top: 4px; }
+/* 明细默认收起：summary 是唯一入口，展开后才渲染表格（默认只渲染 10 条） */
+html[data-theme="app"] .settings-card .billing-detail {
+  margin: 0;
+  border-top: 1px solid var(--line-soft);
+  padding-top: 2px;
+}
+html[data-theme="app"] .settings-card .billing-detail > summary {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  padding: 9px 0 4px;
+  cursor: pointer;
+  list-style: none;
+  user-select: none;
+  font: 500 12.5px/1.6 var(--sans);
+  color: var(--ink-2);
+}
+html[data-theme="app"] .settings-card .billing-detail > summary::-webkit-details-marker { display: none; }
+html[data-theme="app"] .settings-card .billing-detail > summary::before {
+  content: "▸";
+  font: 400 10px/1 var(--mono);
+  color: var(--muted);
+}
+html[data-theme="app"] .settings-card .billing-detail[open] > summary::before { content: "▾"; }
+html[data-theme="app"] .settings-card .billing-detail > summary:hover { color: var(--ink); }
+html[data-theme="app"] .settings-card .billing-detail > summary:focus-visible {
+  outline: 2px solid var(--primary);
+  outline-offset: 2px;
+  border-radius: var(--r-field);
+}
+html[data-theme="app"] .settings-card .billing-detail[open] > summary { margin-bottom: 4px; }
+/* 额度快用完：整行高亮提示（语义色只走 --wait / --paper-2，不新增色值） */
+html[data-theme="app"] .settings-card .ai-usage-warn {
+  margin: 0;
+  padding: 9px 12px;
+  border: 1px solid var(--line);
+  border-left: 3px solid var(--wait);
+  border-radius: var(--r-field);
+  background: var(--surface-2);
+  color: var(--ink-2);
+  font-size: 12.5px;
+  line-height: 1.7;
+}
 /* P6 UI S6：任务明细默认 10 条 + 底部「加载全部 N 条」；按钮只控制渲染条数 */
 html[data-theme="app"] .settings-card .billing-more {
   display: flex;
@@ -224,16 +268,13 @@ html[data-theme="app"] .settings-confirm-acts { display: flex; gap: 10px; justif
 
 /* ========== 7) 初始骨架屏宽度（原 47 处内联 width 的替换） ========== */
 html[data-theme="app"] #health .skeleton-line { width: 70%; }
-html[data-theme="app"] #quota .quota-item:nth-child(1) .skeleton-line { width: 40%; }
-html[data-theme="app"] #quota .quota-item:nth-child(2) .skeleton-line { width: 30%; }
+html[data-theme="app"] #aiUsage .skeleton-line:nth-child(1) { width: 62%; }
+html[data-theme="app"] #aiUsage .skeleton-line:nth-child(2) { width: 48%; }
 html[data-theme="app"] #billingSummary .skeleton-line:nth-child(1) { width: 60%; }
 html[data-theme="app"] #billingSummary .skeleton-line:nth-child(2) { width: 45%; }
 html[data-theme="app"] #billingTasks .skeleton-block { margin-top: 0; }
 html[data-theme="app"] #usage .skeleton-line { width: 55%; }
 html[data-theme="app"] #byokList .skeleton-line { width: 45%; }
-html[data-theme="app"] #tier .skeleton-line:nth-child(1) { width: 55%; }
-html[data-theme="app"] #tier .skeleton-line:nth-child(2) { width: 45%; }
-html[data-theme="app"] #glossary .skeleton-block { margin-top: 0; }
 html[data-theme="app"] #storageBody .skeleton-line { width: 60%; }
 html[data-theme="app"] #inviteList .skeleton-line { width: 50%; }
 

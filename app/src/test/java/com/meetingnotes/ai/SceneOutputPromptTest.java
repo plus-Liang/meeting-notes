@@ -41,7 +41,7 @@ class SceneOutputPromptTest {
 
     @Test
     void courseSectionIsGeneratedFromSchemaPropertiesAndForbidsExercises() throws Exception {
-        String prompt = StructuringPrompt.build(TRANSCRIPT, "", "course", schema("course", COURSE_SCHEMA));
+        String prompt = StructuringPrompt.build(TRANSCRIPT, "course", schema("course", COURSE_SCHEMA));
 
         assertTrue(prompt.contains("scene_output"), "课程要额外输出 scene_output");
         for (String field : new String[]{"outline", "keypoints", "definitions", "examples", "glossary"}) {
@@ -54,7 +54,7 @@ class SceneOutputPromptTest {
 
     @Test
     void shortvideoSectionCarriesD268ConstraintAndFourSegments() throws Exception {
-        String prompt = StructuringPrompt.build(TRANSCRIPT, "", "shortvideo", schema("shortvideo", SHORTVIDEO_SCHEMA));
+        String prompt = StructuringPrompt.build(TRANSCRIPT, "shortvideo", schema("shortvideo", SHORTVIDEO_SCHEMA));
 
         for (String field : new String[]{"core_viewpoints", "arguments", "actions", "one_line_summary"}) {
             assertTrue(prompt.contains("- " + field + "："), "短视频四段必须进提示词：" + field);
@@ -69,18 +69,18 @@ class SceneOutputPromptTest {
         SceneOutputSchema generic = schema("generic",
                 "{\"type\":\"object\",\"properties\":{\"summary\":{\"type\":\"string\"}}}");
         assertEquals("", SceneOutputPrompt.section(generic), "generic 由既有四字段派生，不额外要求模型输出");
-        assertEquals(StructuringPrompt.build(TRANSCRIPT, "", "meeting"),
-                StructuringPrompt.build(TRANSCRIPT, "", "meeting", generic),
+        assertEquals(StructuringPrompt.build(TRANSCRIPT, "meeting"),
+                StructuringPrompt.build(TRANSCRIPT, "meeting", generic),
                 "generic schema 不改变 meeting 提示词（逐字节一致）");
 
         assertEquals("", SceneOutputPrompt.section(null), "无 schema 不追加");
-        assertEquals(StructuringPrompt.build(TRANSCRIPT, "", "meeting"),
-                StructuringPrompt.build(TRANSCRIPT, "", "meeting", null));
+        assertEquals(StructuringPrompt.build(TRANSCRIPT, "meeting"),
+                StructuringPrompt.build(TRANSCRIPT, "meeting", null));
     }
 
     @Test
     void exampleJsonUsesSchemaFieldNamesAndTypes() throws Exception {
-        String prompt = StructuringPrompt.build(TRANSCRIPT, "", "course", schema("course", COURSE_SCHEMA));
+        String prompt = StructuringPrompt.build(TRANSCRIPT, "course", schema("course", COURSE_SCHEMA));
         assertTrue(prompt.contains("\"scene_output\": {"), "提示词带可照抄的示例");
         assertFalse(prompt.contains("\"one_line_summary\": \"一句话\""),
                 "课程示例不包含短视频字段");

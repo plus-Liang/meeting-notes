@@ -63,7 +63,7 @@
   /** 单材料提问：{task_id, question, conversation_id}。 */
   function startSingle(question, taskIdOverride, silent) {
     if (state.busy) { toast('本次提问还在进行，完成后可再发起'); return; }
-    var taskId = isNum(taskIdOverride) ? taskIdOverride : state.materialId;
+    var taskId = isNum(taskIdOverride) ? taskIdOverride : null;
     if (!taskId) { toast('先选一条处理完成的材料'); return; }
     if (!question) { toast('请输入你的问题'); if (inputEl) inputEl.focus(); return; }
     if (question.length > 500) { toast('问题最多 500 字'); return; }
@@ -507,8 +507,7 @@
     if (!state.picked.length && !collection) {
       if (!question) { toast('先输入你的问题，或选择 1–5 条笔记'); openPicker(); return; }
       if (question.length > 500) { toast('问题最多 500 字'); return; }
-      // 只选了单条材料：按单材料提问；未选材料：自动检索
-      if (state.materialId) { startSingle(question, state.materialId, false); return; }
+      // 未手动选材料：自动检索
       submitAuto(question);
       return;
     }

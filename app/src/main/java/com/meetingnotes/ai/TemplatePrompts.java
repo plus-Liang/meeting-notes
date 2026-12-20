@@ -17,8 +17,8 @@ import java.util.Set;
  * summary ≤120 字一句核心结论、keywords ≤10、keypoints 3~6 条；代码层兜底不变）。
  * T4.17（D-109）：JSON 示例各模板统一追加 keypoints 字段（要点小标题/60~120 字说明）。
  * P6 摘要卡：各模板共用一句核心结论口径，只保留各场景关注点差异；content 不出现会议/课程/访谈等场景词。
- * 注入顺序不变（由 {@link StructuringPrompt} 组装）：模板主体 → glossary 注入段（为空时逐字节不变）
- * → 共用要求（keypoints 口径 + 严禁编造）→ transcript。
+ * 组装顺序不变（由 {@link StructuringPrompt} 组装）：模板主体 → 共用要求（keypoints 口径 + 严禁编造）
+ * → transcript。
  *
  * <p>meeting 的提示词由 {@code TemplatePromptsTest} 用硬拷贝对照校验（回归不变量，改坏即红）；
  * 再改文案须同步更新该硬拷贝。

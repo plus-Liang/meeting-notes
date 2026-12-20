@@ -181,7 +181,7 @@ class TaskQueryServiceTest {
         assertEquals("INVALID_PARAM", assertThrows(ApiException.class, () -> controller.list(null, null, "not-a-number", null, null, null, null, null, null)).getCode());
     }
 
-    /** T4.1 起构造器多了 retry/glossary 两个依赖，T4.7 再加 batch，这里统一补齐 mock。 */
+    /** T4.1 起构造器多了 retry 依赖，T4.7 再加 batch，这里统一补齐 mock。 */
     private com.meetingnotes.web.TaskListController newListController() {
         return new com.meetingnotes.web.TaskListController(newService());
     }
@@ -194,7 +194,6 @@ class TaskQueryServiceTest {
                 org.mockito.Mockito.mock(com.meetingnotes.task.TaskMutationService.class),
                 org.mockito.Mockito.mock(com.meetingnotes.task.TextTaskService.class),
                 org.mockito.Mockito.mock(com.meetingnotes.task.TaskRetryService.class),
-                org.mockito.Mockito.mock(com.meetingnotes.task.GlossaryRepository.class),
                 new com.meetingnotes.web.TaskStatusAssembler(
                         jdbc, new com.fasterxml.jackson.databind.ObjectMapper()),
                 org.mockito.Mockito.mock(com.meetingnotes.model.TaskModelSelectionService.class)); /* P2-C2：选型解析依赖 */

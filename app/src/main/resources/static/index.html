@@ -162,6 +162,7 @@
           <div class="quota-bar" aria-hidden="true"><i id="agentQuotaBar"></i></div>
           <div class="kv"><span>剩余</span><b id="agentQuotaLeft">—</b></div>
           <p class="rail-note" id="agentQuotaNote">配额读取中…</p>
+          <p class="rail-note rail-warn" id="agentQuotaWarn" hidden></p>
         </section>
 
         <!-- 今日使用：沿用 GET /api/v1/settings 的配额 id，index-page.js 原样填充 -->
@@ -169,7 +170,7 @@
           <div class="rail-title" id="todayQuotaTitle">今日使用 <span class="meta">任务额度</span></div>
           <div class="quota-big"><b id="railQuotaBig">–</b><span id="railQuotaSmall">/ – 次</span></div>
           <div class="kv"><span>剩余</span><b id="railQuotaLeft">–</b></div>
-          <p class="rail-note">按 Asia/Shanghai 日切；取不到显示「—」，不估算。</p>
+          <p class="rail-note" id="todayQuotaNote">按 Asia/Shanghai 日切；取不到显示「—」，不估算。</p>
         </section>
 
         <section class="rail-card" aria-labelledby="opsTitle">
@@ -201,7 +202,7 @@
     <div class="submit-dialog-head">
       <div class="submit-dialog-titles">
         <h2 id="submitDialogTitle">提交材料</h2>
-        <p class="submit-dialog-sub">文件 / 直链 / 录音 / 粘贴；模型与摘要模板对四种方式都生效。</p>
+        <p class="submit-dialog-sub">文件 / 直链 / 录音 / 粘贴；摘要模板对四种方式都生效，模型由服务端默认配置决定。</p>
       </div>
       <button type="button" class="submit-dialog-close" id="submitClose" aria-label="关闭提交材料">
         <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" aria-hidden="true"><path d="M6 6l12 12M18 6L6 18"/></svg>
@@ -231,22 +232,8 @@
           <span class="hint">默认只做内容总结；需要会议/课程等写法时可在详情页重新生成。</span>
         </div>
 
-        <!-- P2-C2：任务级模型选型（数据来自 GET /api/v1/models） -->
-        <section class="model-bar" id="modelBar" aria-label="模型选择" hidden>
-          <div class="model-bar-head">
-            <span class="step">模型</span>
-            <p class="hint">对文件、直链、录音、粘贴四种提交都生效；任务创建后模型即锁定，要换请新建任务。</p>
-          </div>
-          <div class="model-picks">
-            <label for="asrModelSelect">转写模型</label>
-            <select id="asrModelSelect" aria-label="转写模型"></select>
-            <label for="llmModelSelect">纪要 / Agent 模型</label>
-            <select id="llmModelSelect" aria-label="纪要或 Agent 模型"></select>
-          </div>
-          <div class="preset-row" id="presetRow" role="group" aria-label="模型预设"></div>
-          <p class="model-estimate" id="modelEstimate">预估费用（估算）：—</p>
-          <p class="hint" id="modelNote" hidden></p>
-        </section>
+        <!-- 2026-12-20：提交页不再让用户选模型（原「模型选择」整栏已删除，含两个下拉与预设行）：
+             四种提交一律走服务端默认模型口径；后端模型目录接口保留不动。 -->
       </div>
 
       <!-- 文件 tab：原有上传表单（dropZone/file/template/submit/msg/result 等 id 与绑定不变） -->

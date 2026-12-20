@@ -1,5 +1,7 @@
 /* settings 页脚本（从 settings.html 内联 <script> 抽出，P6 技术债收尾 2026-12-16）
- * 逐字搬移（含原 IIFE 包装），未改任何逻辑。 */
+ * 本轮设置页精简（2026-12-20）：删两块冗余面板（日用量与词条沉淀）；「AI 档位」改为
+ * 「AI 用量与密钥」状态卡（GET /api/v1/quota + GET /api/v1/user/keys，不做档位选择）；
+ * 系统状态默认 hidden，仅 ADMIN 展开并请求；BYOK enabled:false 时整卡隐藏。 */
 
 (function () {
   /* 只读页：全部数字来自后端真实聚合，前端不估算、不伪造（见 settings.js 同口径） */
@@ -8,85 +10,182 @@
     return '<span class="badge ' + cls + '">' + text + '</span>';
   }
 
-  function quotaItem(label, unit, used, limit) {
-    /* T4.117/C2：进度条全删（K-293），只留数字行；剩余 = limit-used 现算，不出 null 字面量 */
-    var right = (limit === null || limit === undefined)
-      ? '已用 ' + used + ' ' + unit
-      : '<b>' + used + '</b> / ' + limit + ' ' + unit + '（剩 ' + Math.max(0, limit - used) + '）';
-    return '<div class="quota-item">' +
-      '<div class="quota-head"><span>' + label + '</span><span class="num">' + right + '</span></div></div>';
+  function numText(value, decimals) {
+    var n = Number(value);
+    if (value === null || value === undefined || !isFinite(n)) return '—';
+    return decimals ? String(Math.round(n * 100) / 100) : String(Math.round(n));
   }
 
-  function renderQuota(q) {
-    document.getElementById('quota').innerHTML =
-      quotaItem('转写时长（分钟）', '分钟', q.used_minutes, q.minutes_limit) +
-      quotaItem('任务数', '次', q.used_tasks, q.tasks_limit);
+  /* 额度行：used / limit；limit 为 null = 不限（ADMIN / BYOK / 订阅 / 未配置上限） */
+  function meterValue(meter, unit, decimals) {
+    if (!meter) return '—';
+    var used = numText(meter.used, decimals);
+    if (meter.limit === null || meter.limit === undefined) {
+      return '<b>' + used + '</b> ' + unit + '（不限）';
+    }
+    var limit = Number(meter.limit);
+    var remaining = (meter.remaining === null || meter.remaining === undefined)
+      ? Math.max(0, limit - Number(meter.used || 0)) : Number(meter.remaining);
+    return '<b>' + used + '</b> / ' + numText(limit, decimals) + ' ' + unit +
+      '（剩 ' + numText(remaining, decimals) + '）';
   }
 
-  function renderTier(t) {
-    var cls = t.preferred === 'CLOUD' ? 'done' : (t.preferred === 'LOCAL' ? 'busy' : '');
-    function onoff(v) { return v ? '开' : '关'; }
-    document.getElementById('tier').innerHTML =
-      '<div class="table-scroll"><table class="kv-table"><tbody>' +
-      kvRow('当前首选档', badge(t.preferred, cls)) +
-      kvRow('云 LLM 配置（key/base-url/model）', onoff(t.cloud_configured)) +
-      kvRow('离线模式（禁出站）', onoff(t.offline_mode)) +
-      kvRow('本地 Ollama 可用', onoff(t.local_ready)) +
-      '</tbody></table></div>' +
-      '<p class="hint note-gap">判定规则：云配置开启且未开离线 → CLOUD；否则本地可用 → LOCAL；否则 EXTRACTIVE（仅提取式摘要，不调 AI）。</p>';
+  /* 剩余 < 20% 才算「快用完」；limit 为 null（不限）时永不告警 */
+  function meterLow(meter) {
+    if (!meter || meter.limit === null || meter.limit === undefined) return false;
+    var limit = Number(meter.limit);
+    if (!isFinite(limit) || limit <= 0) return false;
+    var remaining = (meter.remaining === null || meter.remaining === undefined)
+      ? Math.max(0, limit - Number(meter.used || 0)) : Number(meter.remaining);
+    return remaining / limit < 0.2;
   }
 
-  function renderGlossary(rows) {
-    if (!rows.length) {
-      document.getElementById('glossary').innerHTML =
-        '<div class="empty-state">' +
-        '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">' +
-        '<path d="M4 19.5A2.5 2.5 0 0 1 6.5 17H20"/><path d="M6.5 2H20v20H6.5A2.5 2.5 0 0 1 4 19.5v-15A2.5 2.5 0 0 1 6.5 2z"/></svg>' +
-        '<h3 class="empty-title">术语表还是空的</h3><p>在任务详情里修正转写错词后，词条会自动沉淀到这里，下次转写自动生效。</p></div>';
+  function providerName(provider) {
+    if (provider === 'deepseek') return 'DeepSeek';
+    if (provider === 'asr') return '云 ASR';
+    return String(provider);
+  }
+
+  /* ===== AI 用量与密钥：GET /api/v1/quota（月额度/套餐）+ GET /api/v1/user/keys（BYOK 状态/掩码） =====
+     口径：额度数字来自后端 QuotaGuard（Asia/Shanghai 自然月实时聚合），Key 只拿掩码与状态；
+     前端不估算、不伪造，也不提供任何档位选择控件（按「平台额度 + 自带 Key」自动判定）。 */
+  var aiState = {
+    quota: null, quotaError: '', quotaDone: false,
+    keys: null, keysError: false, keysDone: false
+  };
+
+  function aiKeys() { return Array.isArray(aiState.keys) ? aiState.keys : []; }
+
+  function aiHasActiveLlmKey() {
+    return aiKeys().some(function (k) {
+      return k.provider === 'deepseek' && k.status === 'active';
+    });
+  }
+
+  function aiFunding() {
+    if (aiState.keysError) {
+      return { text: '平台额度', cls: '', sub: '密钥状态加载失败，暂按平台额度展示（可刷新重试）' };
+    }
+    if (!byokEnabled) {
+      return {
+        text: '平台额度', cls: '',
+        sub: '管理员尚未启用自带 Key（缺少 BYOK_MASTER_KEY），可联系管理员'
+      };
+    }
+    if (aiHasActiveLlmKey()) {
+      return { text: '我的 Key', cls: 'done', sub: '摘要与 Agent 调用走你自己的 DeepSeek Key' };
+    }
+    return { text: '平台额度', cls: '', sub: '尚未配置可用的 DeepSeek Key' };
+  }
+
+  function aiKeyText() {
+    if (!aiState.keysDone) return '—';
+    if (aiState.keysError) return '<span class="status-down">密钥状态加载失败</span>';
+    if (!byokEnabled) return 'BYOK 未启用（管理员未配置 BYOK_MASTER_KEY）';
+    var list = aiKeys();
+    if (!list.length) return '未配置';
+    return list.map(function (k) {
+      return escapeHtml(providerName(k.provider)) + ' ' + escapeHtml(k.key_mask || '—') +
+        '（' + escapeHtml(byokStatusText(k.status)) + '）';
+    }).join('<br>');
+  }
+
+  function renderAiUsage() {
+    if (!aiState.quotaDone || !aiState.keysDone) return;
+    var el = document.getElementById('aiUsage');
+    if (!el) return;
+    var planEl = document.getElementById('aiQuotaPlan');
+    if (aiState.quota === null) {
+      el.innerHTML = '<p class="error-text">用量加载失败（' + escapeHtml(aiState.quotaError) +
+        '）。请稍后刷新重试。</p>';
+      if (planEl) planEl.textContent = '按自然月 · 套餐 —';
       return;
     }
-    document.getElementById('glossary').innerHTML =
-      '<div class="table-scroll"><table class="glossary-table"><thead><tr><th>原文说法</th><th>正确写法</th><th>命中</th><th>优先级</th></tr></thead><tbody>' +
-      rows.map(function (r) {
-        return '<tr><td>' + escapeHtml(r.wrong_text) + '</td><td>' + escapeHtml(r.right_text) +
-          '</td><td>' + r.hits + '</td><td>' + r.priority + '</td></tr>';
-      }).join('') + '</tbody></table></div>';
+    var q = aiState.quota;
+    var month = q.asr_minutes_month || null;
+    var agent = q.agent_calls_month || null;
+    var fund = aiFunding();
+    var warn = '';
+    if (meterLow(month) || meterLow(agent)) {
+      warn = '<p class="ai-usage-warn">' + (byokEnabled
+        ? '免费额度快用完了：配置自己的 Key 后，摘要和 Agent 都用你的 Key，不受额度限制。'
+        : '管理员尚未启用自带 Key（缺少 BYOK_MASTER_KEY），可联系管理员。') + '</p>';
+    }
+    el.innerHTML = '<div class="table-scroll"><table class="kv-table"><tbody>' +
+      kvRow('本月转写分钟', meterValue(month, '分钟', true)) +
+      kvRow('本月 Agent 次数', meterValue(agent, '次', false)) +
+      kvRow('当前资金来源', '<span class="' + (fund.cls ? 'badge ' + fund.cls : 'badge') + '">' +
+        fund.text + '</span>') +
+      kvRow('我的密钥', aiKeyText()) +
+      '</tbody></table></div>' + warn +
+      '<p class="hint note-gap">资金来源说明：' + fund.sub +
+      '。额度按 Asia/Shanghai 自然月统计，额度用尽时提交会被拒绝。</p>';
+    if (planEl) planEl.textContent = '按自然月 · 套餐 ' + (q.plan || '—');
+  }
+
+  function loadQuota() {
+    getJson('api/v1/quota').then(function (data) {
+      aiState.quotaDone = true;
+      if (data.__httpStatus === 200) {
+        aiState.quota = data;
+      } else {
+        aiState.quotaError = 'HTTP ' + data.__httpStatus;
+      }
+      renderAiUsage();
+    }, function () {
+      aiState.quotaDone = true;
+      aiState.quotaError = '服务暂时不可用';
+      renderAiUsage();
+    });
   }
 
   /* escapeHtml 已收敛到共享 escape.js（T4.59，五页一份） */
 
+  /* 管理员判定（前端隐藏只是第二道；members/storage/invites/costs 的服务端 requireAdmin 才是真闸） */
+  var mnUser = null;
+  try { mnUser = JSON.parse(localStorage.getItem('mn_user') || 'null'); } catch (e) { mnUser = null; }
+  var isAdmin = !!(mnGetToken() && mnUser && mnUser.role === 'ADMIN');
+
   /* T4.15⑦：系统状态——GET /actuator/health（T4.89 起需 token，getJson/apiFetch 已自动带 Bearer）；app=整体 status，
      asr/postgres(minio 的 db 组件)/minio/redis 取 components；任一失败显示「未知」，不弹错。
      T4.102：200 与 503 一视同仁——响应体带 status/components 就按体渲染（依赖不健康时各组件显示 DOWN，
-     不再全显「未知」）；仅 401 显示「需要登录（令牌失效）」；体里确实没有任何信息才退回「未知」。 */
-  getJson('actuator/health').then(function (data) {
-    var el = document.getElementById('health');
-    function val(s) {
-      if (!s) return '<span class="status-unknown">未知</span>';
-      if (s === 'UP') return '<span class="status-up">UP</span>';
-      return '<span class="status-down">' + escapeHtml(String(s)) + '</span>';
-    }
-    if (data.__httpStatus === 401) {
-      var tip = '<span class="status-unknown">需要登录（令牌失效）</span>';
+     不再全显「未知」）；仅 401 显示「需要登录（令牌失效）」；体里确实没有任何信息才退回「未知」。
+     本轮：卡片默认 hidden，仅 ADMIN 展开并请求（非管理员不查服务端整体健康）。 */
+  function loadHealth() {
+    getJson('actuator/health').then(function (data) {
+      var el = document.getElementById('health');
+      function val(s) {
+        if (!s) return '<span class="status-unknown">未知</span>';
+        if (s === 'UP') return '<span class="status-up">UP</span>';
+        return '<span class="status-down">' + escapeHtml(String(s)) + '</span>';
+      }
+      if (data.__httpStatus === 401) {
+        var tip = '<span class="status-unknown">需要登录（令牌失效）</span>';
+        el.innerHTML = '<div class="status-grid">' +
+          '<div class="status-item"><span class="status-name">app</span><span class="status-val">' + tip + '</span></div>' +
+          '<div class="status-item"><span class="status-name">asr</span><span class="status-val">' + tip + '</span></div>' +
+          '<div class="status-item"><span class="status-name">postgres</span><span class="status-val">' + tip + '</span></div>' +
+          '<div class="status-item"><span class="status-name">minio</span><span class="status-val">' + tip + '</span></div>' +
+          '<div class="status-item"><span class="status-name">redis</span><span class="status-val">' + tip + '</span></div>' +
+          '</div>';
+        return;
+      }
+      var comps = data.components || null;
+      var appStatus = data.status || null;
       el.innerHTML = '<div class="status-grid">' +
-        '<div class="status-item"><span class="status-name">app</span><span class="status-val">' + tip + '</span></div>' +
-        '<div class="status-item"><span class="status-name">asr</span><span class="status-val">' + tip + '</span></div>' +
-        '<div class="status-item"><span class="status-name">postgres</span><span class="status-val">' + tip + '</span></div>' +
-        '<div class="status-item"><span class="status-name">minio</span><span class="status-val">' + tip + '</span></div>' +
-        '<div class="status-item"><span class="status-name">redis</span><span class="status-val">' + tip + '</span></div>' +
+        '<div class="status-item"><span class="status-name">app</span><span class="status-val">' + val(appStatus) + '</span></div>' +
+        '<div class="status-item"><span class="status-name">asr</span><span class="status-val">' + val(comps && comps.asr && comps.asr.status) + '</span></div>' +
+        '<div class="status-item"><span class="status-name">postgres</span><span class="status-val">' + val(comps && comps.db && comps.db.status) + '</span></div>' +
+        '<div class="status-item"><span class="status-name">minio</span><span class="status-val">' + val(comps && comps.minio && comps.minio.status) + '</span></div>' +
+        '<div class="status-item"><span class="status-name">redis</span><span class="status-val">' + val(comps && comps.redis && comps.redis.status) + '</span></div>' +
         '</div>';
-      return;
-    }
-    var comps = data.components || null;
-    var appStatus = data.status || null;
-    el.innerHTML = '<div class="status-grid">' +
-      '<div class="status-item"><span class="status-name">app</span><span class="status-val">' + val(appStatus) + '</span></div>' +
-      '<div class="status-item"><span class="status-name">asr</span><span class="status-val">' + val(comps && comps.asr && comps.asr.status) + '</span></div>' +
-      '<div class="status-item"><span class="status-name">postgres</span><span class="status-val">' + val(comps && comps.db && comps.db.status) + '</span></div>' +
-      '<div class="status-item"><span class="status-name">minio</span><span class="status-val">' + val(comps && comps.minio && comps.minio.status) + '</span></div>' +
-      '<div class="status-item"><span class="status-name">redis</span><span class="status-val">' + val(comps && comps.redis && comps.redis.status) + '</span></div>' +
-      '</div>';
-  });
+    });
+  }
+
+  if (isAdmin) {
+    document.getElementById('healthSection').hidden = false;
+    loadHealth();
+  }
 
   /* T4.38：使用/档位信息行表格化（.kv-table 两列表格，列对齐、hover 行提示） */
   function kvRow(label, valueHtml) {
@@ -115,16 +214,8 @@
       '</tbody></table></div>';
   }
 
-  getJson('api/v1/settings').then(function (data) {
-    if (data.__httpStatus === 200) {
-      renderQuota(data.quota);
-      renderTier(data.ai_tier);
-    } else {
-      document.getElementById('quota').innerHTML =
-        '<p class="error-text">配额/档位加载失败（HTTP ' + data.__httpStatus + '）。请稍后刷新重试。</p>';
-      document.getElementById('tier').innerHTML = '';
-    }
-  });
+  /* 额度：GET /api/v1/quota（与账单同源；不再请求 /api/v1/settings 的日配额与档位视图） */
+  loadQuota();
   getJson('api/v1/stats').then(function (data) {
     if (data.__httpStatus === 200) {
       renderUsage(data);
@@ -135,9 +226,6 @@
   }, function () {
     document.getElementById('usage').innerHTML =
       '<p class="error-text">统计加载失败：服务暂时不可用。</p>';
-  });
-  getJson('api/v1/glossary').then(function (data) {
-    renderGlossary(data.__httpStatus === 200 && Array.isArray(data) ? data : []);
   });
 
   /* ===== P4-C2：BYOK 密钥区（全部用户；只显示掩码/状态，输入框 type=password，提交后清空） =====
@@ -167,6 +255,9 @@
     byokApiKeyEl.disabled = true;
     byokSaveBtn.disabled = true;
     byokListEl.innerHTML = '<p class="hint">' + escapeHtml(reason) + '</p>';
+    /* 整卡隐藏：主密钥未配置时 BYOK 区不做半可用状态，也不引导用户填 Key */
+    document.getElementById('byokSection').hidden = true;
+    renderAiUsage();
   }
 
   function renderByok(data) {
@@ -195,11 +286,22 @@
 
   function loadByok() {
     getJson('api/v1/user/keys').then(function (data) {
+      aiState.keysDone = true;
       if (data.__httpStatus !== 200) {
+        aiState.keys = null;
+        aiState.keysError = true;
         byokListEl.innerHTML = '<p class="error-text">密钥列表加载失败（HTTP ' + data.__httpStatus + '）。请刷新重试。</p>';
+        renderAiUsage();
         return;
       }
+      aiState.keys = Array.isArray(data.keys) ? data.keys : [];
       renderByok(data);
+      renderAiUsage();
+    }, function () {
+      aiState.keysDone = true;
+      aiState.keys = null;
+      aiState.keysError = true;
+      renderAiUsage();
     });
   }
 
@@ -258,9 +360,7 @@
   loadByok();
 
   /* ===== T4.70 C3：成员区（仅 ADMIN 渲染——前端隐藏只是第二道，服务端 requireAdmin 为真闸） ===== */
-  var mnUser = null;
-  try { mnUser = JSON.parse(localStorage.getItem('mn_user') || 'null'); } catch (e) { mnUser = null; }
-  if (mnGetToken() && mnUser && mnUser.role === 'ADMIN') {
+  if (isAdmin) {
     document.getElementById('membersSection').hidden = false;
     var memberListEl = document.getElementById('memberList');
     var memberMsg = document.getElementById('memberMsg');

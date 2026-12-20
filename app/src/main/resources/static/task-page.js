@@ -1445,11 +1445,24 @@
     if (toc) toc.hidden = !isSum;
   }
 
+  /* 2026-12-20 弹窗统一：锁滚动走 shell-app.js 的 mnScrollLock（引用计数 + padding-right 补偿），
+     与提交弹层 / 确认框叠用不会互相把 overflow 还原坏；页面没加载 shell-app.js 时退回行内写法。 */
+  function lockPageScroll() {
+    if (window.mnScrollLock) { window.mnScrollLock(); return; }
+    document.body.style.overflow = 'hidden';
+  }
+  function unlockPageScroll() {
+    if (window.mnScrollUnlock) { window.mnScrollUnlock(); return; }
+    document.body.style.overflow = '';
+  }
+
   function openV7Modal(which) {
     var el = document.getElementById(which === 'more' ? 'moreSheet' : 'sceneDrawer');
     if (!el) return;
+    /* 先内容后显示：pane 的 hidden / 标题已在 openMoreSheet 里设好；这里只负责显示与锁滚动。
+       面板高度由 CSS 固定为 min(680px, 86vh)，不存在「先按 A 内容撑高、再被 B 内容压回」的闪动。 */
     el.hidden = false;
-    document.body.style.overflow = 'hidden';
+    lockPageScroll();
     var close = document.getElementById(which === 'more' ? 'moreSheetClose' : 'sceneDrawerClose');
     if (close) close.focus();
   }
@@ -1458,7 +1471,7 @@
     var el = document.getElementById(which === 'more' ? 'moreSheet' : 'sceneDrawer');
     if (el && !el.hidden) {
       el.hidden = true;
-      document.body.style.overflow = '';
+      unlockPageScroll();
     }
   }
 
@@ -1699,6 +1712,10 @@
     } else {
       body = '<p class="hint">未知状态：' + escapeHtml(status) + '</p>';
     }
+    /* 2026-12-20：重绘会连 v7 弹层一起销毁——先按「关闭」结账（未开时是空操作），
+       否则锁滚动的引用计数会挂着，重绘后整页滚不动。 */
+    closeV7Modal('more');
+    closeV7Modal('scene');
     card.innerHTML = head + body;
     if (status === 'PENDING' || status === 'RUNNING') {
       /* T4.112：数字晚一拍到位——本轮渲染用上一轮缓存，拉到新快照后就地刷新提示行（拿不到保持原文案） */

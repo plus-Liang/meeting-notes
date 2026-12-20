@@ -25,7 +25,7 @@ import java.util.List;
  * persist 把 template 一并写（worker 路径两参重载不变，template 仍读落库值并原样写回）。
  * T4.115/C8：超长稿（> {@code app.ai.long-transcript-chars}，≤0 关闭）走分段摘要：逐段（沿同一套档位降级）
  * 只取 summary/keywords → 合并一次产最终三件；段失败跳过、全段失败走既有 extractive 兜底、合并失败退化为
- * 拼接截断——任何分支不让任务失败。术语注入/模板提示词只服务单次全篇路径（分段提示词自带口径）。
+ * 拼接截断——任何分支不让任务失败。模板提示词只服务单次全篇路径（分段提示词自带口径）。
  * <p><b>P2-C3 执行侧按任务模型</b>：任务行存在时以 {@code task.llm_model} 为准——纯离线（NULL）不发起任何
  * LLM 调用、直接 EXTRACTIVE；否则把模型名作为**本次请求**的 {@code ChatOptions.model(...)} 传给云档，
  * 失败只按写死的单向下调链 {@code deepseek-v4-pro → deepseek-flash → EXTRACTIVE} 降级（flash 起点则直接
@@ -41,11 +41,8 @@ public class StructuringService {
     private static final Logger log = LoggerFactory.getLogger(StructuringService.class);
     /** 诊断用原始输出截断长度（⑥）。 */
     private static final int RAW_TRACE_CHARS = 200;
-    /** T4.37a：异步链路按 taskId 解析归属（worker 线程无 UserContext ThreadLocal，卡面第 7 条）。 */
-    private static final String RESOLVE_USER_SQL = "SELECT user_id FROM task WHERE id = ?";
 
     private final AiStructuringRouter router;
-    private final GlossaryTermSource termSource;
     private final JdbcTemplate jdbc;
     private final StructuredModelRunner runner;
     /** P3-C2：按 task.scene 路由 scene_template（非 Spring Bean，避免改动既有构造器签名）。 */
@@ -60,13 +57,12 @@ public class StructuringService {
 
     public StructuringService(@Qualifier("openAiChatModel") ObjectProvider<ChatModel> cloudModel,
                               @Qualifier("localOllamaChatModel") ObjectProvider<ChatModel> localModel,
-                              AiStructuringRouter router, GlossaryTermSource termSource,
+                              AiStructuringRouter router,
                               JdbcTemplate jdbc,
                               @Value("${app.llm.fallback-extractive:true}") boolean extractiveEnabled,
                               @Value("${app.ai.long-transcript-chars:8000}") long longTranscriptChars,
                               com.meetingnotes.key.UserKeyModelProvider byok) {
         this.router = router;
-        this.termSource = termSource;
         this.jdbc = jdbc;
         this.extractiveEnabled = extractiveEnabled;
         this.longTranscriptChars = longTranscriptChars;
@@ -97,36 +93,29 @@ public class StructuringService {
         }
         SceneOutputSchema schema = binding == null ? null : binding.schema();
         log.info("结构化模板：{}（场景路由：{}）", template, binding == null ? "无" : binding.scene());
-        // T4.37a：归属按 task 行解析（查不到 → EMPTY 不抛）；不读 ThreadLocal（worker/重跑线程）
-        List<Long> owner = jdbc.query(RESOLVE_USER_SQL, (rs, i) -> rs.getLong(1), taskId);
-        Long userId = (owner == null || owner.isEmpty()) ? null : owner.get(0);
-        GlossaryTermSource.GlossaryInjection empty = GlossaryTermSource.GlossaryInjection.EMPTY;
-        GlossaryTermSource.GlossaryInjection injection = userId == null ? empty : termSource.inject(userId);
-        injection = injection == null || injection.termCount() <= 0 ? empty : injection;
-        log.info("术语注入：{} 条（≤20）/ 长度 {} 字（userId={}）", injection.termCount(), injection.text().length(), userId);
         StructuredModelRunner.Plan plan = runner.plan(jdbc, taskId);
         log.info("结构化执行计划：{}", plan.describe());
         if (plan.offline()) {
             // P2-C3 纯离线：即便平台 Key 可用也不发起任何 LLM 调用，直接抽取式兜底
             log.info("任务 {} 选型为纯离线（task.llm_model=NULL），不发起 LLM 调用，直接走抽取式", taskId);
-            return persistExtractive(taskId, transcript, userId, template, binding);
+            return persistExtractive(taskId, transcript, template, binding);
         }
         if (longTranscriptChars > 0 && transcript.length() > longTranscriptChars) {
-            return structureLong(taskId, transcript, userId, plan, binding, template); // T4.115/C8：超长稿分段
+            return structureLong(taskId, transcript, plan, binding, template); // T4.115/C8：超长稿分段
         }
         if (plan.legacy()) {
-            return structureByTiers(taskId, transcript, injection.text(), template, userId, schema, binding);
+            return structureByTiers(taskId, transcript, template, schema, binding);
         }
-        return structureByTaskModels(taskId, transcript, injection.text(), template, userId, plan, schema, binding);
+        return structureByTaskModels(taskId, transcript, template, plan, schema, binding);
     }
 
     /** P1-C2 旧路径（查不到任务行）：三档 CLOUD → LOCAL → EXTRACTIVE，行为逐字不变。 */
-    private boolean structureByTiers(long taskId, String transcript, String glossaryText, String template,
-                                     Long userId, SceneOutputSchema schema, SceneTemplateRouter.Binding binding) {
+    private boolean structureByTiers(long taskId, String transcript, String template,
+                                     SceneOutputSchema schema, SceneTemplateRouter.Binding binding) {
         AiTier tier = router.preferredTier();
         log.info("结构化首选档：{}", tier);
         while (tier != null) {
-            StructuringResult result = attempt(tier, transcript, glossaryText, template, userId, schema);
+            StructuringResult result = attempt(tier, transcript, template, schema);
             if (result != null) {
                 writer.persist(taskId, result, template, binding);
                 return true;
@@ -142,22 +131,22 @@ public class StructuringService {
     }
 
     /** P2-C3 任务模型路径：沿写死的单向链逐档尝试（pro → flash），全失败才 EXTRACTIVE；不升档。 */
-    private boolean structureByTaskModels(long taskId, String transcript, String glossaryText, String template,
-                                          Long userId, StructuredModelRunner.Plan plan,
+    private boolean structureByTaskModels(long taskId, String transcript, String template,
+                                          StructuredModelRunner.Plan plan,
                                           SceneOutputSchema schema, SceneTemplateRouter.Binding binding) {
-        StructuringResult result = runner.attemptModels(plan, transcript, glossaryText, template, schema);
+        StructuringResult result = runner.attemptModels(plan, transcript, template, schema);
         if (result != null) {
             writer.persist(taskId, result, template, binding);
             return true;
         }
         log.warn("任务模型降级链耗尽（{}），降级到 EXTRACTIVE", plan.models());
-        return persistExtractive(taskId, transcript, userId, template, binding);
+        return persistExtractive(taskId, transcript, template, binding);
     }
 
     /** 抽取式兜底并落库；关闭/无产出时返回 false（任务仍 DONE）。 */
-    private boolean persistExtractive(long taskId, String transcript, Long userId, String template,
+    private boolean persistExtractive(long taskId, String transcript, String template,
                                       SceneTemplateRouter.Binding binding) {
-        StructuringResult fallback = extractive(transcript, userId);
+        StructuringResult fallback = extractive(transcript);
         if (fallback == null) {
             log.warn("抽取式兜底不可用（关闭/无产出），summary/keywords 留空，任务仍 DONE");
             return false;
@@ -168,7 +157,7 @@ public class StructuringService {
 
     /** T4.115/C8：分段摘要——逐段沿档位降级（段失败跳过 + WARN）只取 summary/keywords → 合并一次。
      *  全段失败 → 既有 extractive 兜底；合并失败 → 拼接截 200 字 + 关键词前 10 去重。任务永不因此失败。 */
-    private boolean structureLong(long taskId, String transcript, Long userId, StructuredModelRunner.Plan plan,
+    private boolean structureLong(long taskId, String transcript, StructuredModelRunner.Plan plan,
                                   SceneTemplateRouter.Binding binding, String template) {
         LongTranscriptSplitter.Split split = LongTranscriptSplitter.splitWithFlag(transcript, (int) longTranscriptChars);
         if (split.truncated()) {
@@ -192,7 +181,7 @@ public class StructuringService {
             }
         }
         if (summaries.isEmpty()) { // 全段失败：既有第三档兜底（兜底也关闭才留空）
-            StructuringResult fallback = extractive(transcript, userId);
+            StructuringResult fallback = extractive(transcript);
             if (fallback == null) {
                 log.warn("长稿分段摘要全部失败且 extractive 兜底关闭，字段留空，任务仍 DONE");
                 return false;
@@ -221,27 +210,25 @@ public class StructuringService {
     }
 
     /** 单档尝试（旧三档路径）：EXTRACTIVE 走本地抽取式；CLOUD/LOCAL 交给执行器（异常只 WARN，返回 null）。 */
-    private StructuringResult attempt(AiTier tier, String transcript, String glossaryText,
-                                      String template, Long userId, SceneOutputSchema schema) {
+    private StructuringResult attempt(AiTier tier, String transcript,
+                                      String template, SceneOutputSchema schema) {
         if (tier == AiTier.EXTRACTIVE) {
             try {
-                return extractive(transcript, userId);
+                return extractive(transcript);
             } catch (RuntimeException e) {
                 log.warn("{} 档结构化异常（任务仍 DONE）：{}", tier, e.toString());
                 return null;
             }
         }
-        return runner.attemptTier(tier, transcript, glossaryText, template, schema);
+        return runner.attemptTier(tier, transcript, template, schema);
     }
 
-    private StructuringResult extractive(String transcript, Long userId) {
+    private StructuringResult extractive(String transcript) {
         if (!extractiveEnabled) {
             log.warn("第三档抽取式兜底被关闭（app.llm.fallback-extractive=false），跳过");
             return null;
         }
-        // F-15（D-089）：词表确定性替换（任务行缺失 → 空词表）
-        StructuringResult result = ExtractiveStructurer.extract(transcript);
-        return ExtractiveGlossaryApplier.apply(result, userId == null ? List.of() : termSource.terms(userId));
+        return ExtractiveStructurer.extract(transcript);
     }
 
     /** t8：解析委托（{@link StructuredModelRunner} 的解析回调仍指向这里，行为与拆分前一致）。 */

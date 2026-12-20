@@ -10,7 +10,7 @@ import org.springframework.web.bind.annotation.RestController;
 /**
  * 设置页数据（T4.1，**只读**）：配额（{@link QuotaService} 同口径）+ AI 档位
  * （{@link AiStructuringRouter#preferredTier()} 同一判定来源，禁止复制判定逻辑）。
- * 术语表走 {@code GET /api/v1/glossary}（TaskController）。不新增可写配置。
+ * 不新增可写配置。
  */
 @RestController
 @RequestMapping("/api/v1")

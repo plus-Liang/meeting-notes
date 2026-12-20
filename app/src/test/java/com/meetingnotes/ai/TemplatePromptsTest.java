@@ -22,7 +22,7 @@ class TemplatePromptsTest {
 
     private static final String TRANSCRIPT = "张三：会议开始。李四：材料下周三前整理完。";
 
-    /** T4.17 起 meeting 提示词的逐字节硬拷贝（T3.9 旧文案 + T4.17 要点改动 + P6 摘要卡口径；空词表路径）。 */
+    /** T4.17 起 meeting 提示词的逐字节硬拷贝（T3.9 旧文案 + T4.17 要点改动 + P6 摘要卡口径）。 */
     private static String meetingPrompt(String transcript) {
         return """
                 你是会议纪要助手。请阅读下面的转写全文，只输出**一个**严格的 JSON 对象（不要输出任何其它文字或代码块标记）：
@@ -42,17 +42,14 @@ class TemplatePromptsTest {
     void meetingPromptIsByteIdenticalToExpected() {
         // 回归不变量：默认模板下提示词必须与硬拷贝逐字节一致（T4.17 口径；再改提示词须同步更新硬拷贝）
         assertEquals(meetingPrompt(TRANSCRIPT),
-                StructuringPrompt.build(TRANSCRIPT, "", "meeting"));
-        // null 词表同路径
-        assertEquals(meetingPrompt(TRANSCRIPT),
-                StructuringPrompt.build(TRANSCRIPT, null, "meeting"));
+                StructuringPrompt.build(TRANSCRIPT, "meeting"));
     }
 
     @Test
     void allSupportedTemplatesAreMutuallyDifferent() {
         Set<String> prompts = new HashSet<>();
         for (String template : TemplatePrompts.SUPPORTED) {
-            prompts.add(StructuringPrompt.build(TRANSCRIPT, "", template));
+            prompts.add(StructuringPrompt.build(TRANSCRIPT, template));
         }
         assertEquals(TemplatePrompts.SUPPORTED.size(), prompts.size(),
                 "每个模板提示词必须互不相同，实际 " + prompts.size());
@@ -62,7 +59,7 @@ class TemplatePromptsTest {
     @Test
     void everyTemplateKeepsJsonShapeSharedSectionsAndTranscript() {
         for (String template : TemplatePrompts.SUPPORTED) {
-            String prompt = StructuringPrompt.build(TRANSCRIPT, "", template);
+            String prompt = StructuringPrompt.build(TRANSCRIPT, template);
             assertTrue(prompt.contains("\"summary\"") && prompt.contains("\"keywords\""),
                     template + " JSON 字段结构约束必须保留");
             assertTrue(prompt.contains("不超过 120 字"), template + " summary 一句核心结论预算必须保留");
@@ -77,7 +74,7 @@ class TemplatePromptsTest {
     @Test
     void everyTemplateCarriesKeypointsRule() {
         for (String template : TemplatePrompts.SUPPORTED) {
-            String prompt = StructuringPrompt.build(TRANSCRIPT, "", template);
+            String prompt = StructuringPrompt.build(TRANSCRIPT, template);
             assertTrue(prompt.contains("\"keypoints\": [{\"title\": \"要点小标题\", \"detail\": \"60~120 字的要点说明\"}]"),
                     template + " JSON 示例必须含 keypoints 字段（键名/结构不变）");
             assertTrue(prompt.contains("3~6 条") && prompt.contains("最多 6 条"),
@@ -101,7 +98,7 @@ class TemplatePromptsTest {
     void contentTemplateIsSceneNeutralAndKeepsTightenedBudgets() {
         // 用不含场景词的素材断言**提示词本身**中性（transcript 会原样追加在末尾）
         String neutralTranscript = "张三：材料下周三前整理完。李四：预算需要复核。";
-        String prompt = StructuringPrompt.build(neutralTranscript, "", TemplatePrompts.CONTENT);
+        String prompt = StructuringPrompt.build(neutralTranscript, TemplatePrompts.CONTENT);
         assertTrue(prompt.contains("你是内容整理助手"), "content 角色行必须是内容整理助手");
         assertTrue(prompt.contains("不超过 120 字"), "summary 一句核心结论 ≤120 字口径必须保留");
         assertTrue(prompt.contains("只写一句核心结论"), "summary 一句核心结论口径必须保留");
@@ -122,18 +119,6 @@ class TemplatePromptsTest {
         assertTrue(TemplatePrompts.RESTRUCTURE_SUPPORTED.contains("meeting"));
         assertFalse(TemplatePrompts.RESTRUCTURE_SUPPORTED.contains("content"),
                 "content 只用于首次生成，重新生成不接受");
-    }
-
-    @Test
-    void glossaryInjectionSitsBetweenTemplateBodyAndSharedRequirements() {
-        // 注入顺序不变（卡 1）：模板主体 → glossary 注入段 → 共用要求 → transcript
-        String prompt = StructuringPrompt.build(TRANSCRIPT, "【术语表（原文说法 → 正确写法）】章总→张总", "course");
-        assertTrue(prompt.contains("课程场景重点写核心知识点"), "course 模板关注点必须出现");
-        assertTrue(prompt.indexOf("术语表") < prompt.indexOf("要求："),
-                "注入段必须在共用要求之前");
-        assertTrue(prompt.indexOf("一律改用正确写法") < prompt.indexOf("严禁编造"),
-                "注入段（含改写指令）必须在共用反编造要求之前");
-        assertTrue(prompt.contains("\"summary\""), "JSON 结构约束原样保留（T3.6 口径不变）");
     }
 
     @Test

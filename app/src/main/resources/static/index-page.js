@@ -1,201 +1,7 @@
-/* ===== P2-C2：任务级模型栏（GET /api/v1/models；提交时按 snake_case 带 asr_model/llm_model 或 preset） =====
-   文件/批量/录音/直链/粘贴五种提交共用同一份选择；不可用项 disabled + title 说明原因；
-   切换即调 POST /api/v1/models/estimate（250ms 去抖；时长未知按 0，文案标「估算」）。
-   目录拉不到时整栏保持隐藏，提交不带模型字段（后端按当前配置的 default 口径）。 */
-(function () {
-  var bar = document.getElementById('modelBar');
-  if (!bar) return;
-  var asrSel = document.getElementById('asrModelSelect');
-  var llmSel = document.getElementById('llmModelSelect');
-  var presetRow = document.getElementById('presetRow');
-  var estEl = document.getElementById('modelEstimate');
-  var noteEl = document.getElementById('modelNote');
-  var state = { ready: false, presetId: null };
-  var estimateTimer = null;
-  var estimateSeq = 0;
-  var durationCache = { key: '', seconds: 0 };
-
-  function selector(m) { return m.provider + '/' + m.model; }
-  function labelOf(m) { return m.display_name || selector(m); }
-
-  function optionOf(m) {
-    var op = document.createElement('option');
-    op.value = selector(m);
-    op.textContent = labelOf(m) + (m.available ? '' : '（不可用）');
-    if (!m.available) {
-      op.disabled = true;
-      op.title = m.unavailable_reason || '不可用';
-    }
-    return op;
-  }
-
-  function firstAvailable(list) {
-    for (var i = 0; i < (list || []).length; i++) { if (list[i].available) return list[i]; }
-    return null;
-  }
-
-  function fillSelects(catalog) {
-    asrSel.textContent = '';
-    (catalog.asr || []).forEach(function (m) { asrSel.appendChild(optionOf(m)); });
-    var asr = firstAvailable(catalog.asr);
-    if (asr) asrSel.value = selector(asr);
-    asrSel.disabled = !asr;
-
-    llmSel.textContent = '';
-    var offline = document.createElement('option');
-    offline.value = '';
-    offline.textContent = '纯离线（抽取式，不调用 LLM）';
-    llmSel.appendChild(offline);
-    (catalog.llm || []).forEach(function (m) { llmSel.appendChild(optionOf(m)); });
-    var llm = firstAvailable(catalog.llm);
-    if (llm) {
-      llmSel.value = selector(llm);
-      llmSel.disabled = false;
-    } else {
-      llmSel.value = '';
-      llmSel.disabled = true; /* 空 Key 环境：LLM 下拉置灰，只能纯离线 */
-      llmSel.title = ((catalog.llm || [])[0] || {}).unavailable_reason || '未配置平台 LLM Key';
-      noteEl.hidden = false;
-      noteEl.textContent = '未配置平台 LLM Key：本页提交将使用纯离线（抽取式）纪要。';
-    }
-  }
-
-  function clearPresetHighlight() {
-    presetRow.querySelectorAll('.preset-btn').forEach(function (x) { x.classList.remove('on'); });
-  }
-
-  function fillPresets(presets) {
-    presetRow.textContent = '';
-    (presets || []).forEach(function (p) {
-      var b = document.createElement('button');
-      b.type = 'button';
-      b.className = 'preset-btn';
-      b.textContent = p.name;
-      b.setAttribute('data-preset', p.id);
-      if (!p.available) {
-        b.disabled = true;
-        b.title = p.unavailable_reason || '预设不可用';
-      }
-      b.addEventListener('click', function () {
-        if (b.disabled) return;
-        state.presetId = p.id;
-        if (p.asr_model) asrSel.value = p.asr_model;
-        llmSel.value = p.llm_model || '';
-        clearPresetHighlight();
-        b.classList.add('on');
-        scheduleEstimate();
-      });
-      presetRow.appendChild(b);
-    });
-  }
-
-  function currentLlm() { return llmSel.disabled ? '' : llmSel.value; }
-
-  /* 首个已选文件的时长（浏览器元数据；拿不到按 0，绝不阻塞预估） */
-  function audioSeconds(cb) {
-    var files = window.mnSelectedFiles ? window.mnSelectedFiles() : [];
-    var f = files && files[0];
-    if (!f) { cb(0); return; }
-    var key = f.name + '|' + f.size + '|' + (f.lastModified || 0);
-    if (durationCache.key === key) { cb(durationCache.seconds); return; }
-    var settled = false;
-    var done = function (sec) {
-      if (settled) return;
-      settled = true;
-      durationCache = { key: key, seconds: sec };
-      cb(sec);
-    };
-    var url = null;
-    try {
-      url = URL.createObjectURL(f);
-      var audio = document.createElement('audio');
-      audio.preload = 'metadata';
-      audio.onloadedmetadata = function () {
-        done(isFinite(audio.duration) && audio.duration > 0 ? audio.duration : 0);
-      };
-      audio.onerror = function () { done(0); };
-      audio.src = url;
-      setTimeout(function () { done(0); }, 1500);
-    } catch (e) {
-      done(0);
-    } finally {
-      if (url) setTimeout(function () { try { URL.revokeObjectURL(url); } catch (e2) { /* 忽略 */ } }, 5000);
-    }
-  }
-
-  function fmtMoney(v) {
-    var n = Number(v);
-    if (!isFinite(n)) return '—';
-    return n >= 1 ? n.toFixed(2) : n.toFixed(4);
-  }
-
-  function scheduleEstimate() {
-    if (estimateTimer) clearTimeout(estimateTimer);
-    estimateTimer = setTimeout(runEstimate, 250);
-  }
-
-  function runEstimate() {
-    if (!state.ready) return;
-    var seq = ++estimateSeq;
-    var files = window.mnSelectedFiles ? window.mnSelectedFiles() : [];
-    var paste = document.getElementById('pasteText');
-    var chars = (!files || !files.length) && paste ? paste.value.trim().length : 0;
-    audioSeconds(function (seconds) {
-      if (seq !== estimateSeq) return;
-      var payload = {
-        asr_model: asrSel.value || null,
-        llm_model: currentLlm() || null,
-        audio_seconds: seconds || 0,
-        chars: chars
-      };
-      postJson('api/v1/models/estimate', payload).then(function (data) {
-        if (seq !== estimateSeq) return;
-        if (data.__httpStatus === 200 && typeof data.total_cny !== 'undefined') {
-          estEl.textContent = '预估费用（估算）：转写 ¥' + fmtMoney(data.asr_cny) +
-            ' + 纪要 ¥' + fmtMoney(data.llm_cny) + ' = ¥' + fmtMoney(data.total_cny) +
-            (seconds ? '' : '（音频时长未知按 0 计，粘贴文本按字数计）');
-        } else {
-          estEl.textContent = '预估费用：暂时无法估算（' + (data.code || data.__httpStatus) + '）';
-        }
-      });
-    });
-  }
-
-  /* 提交集成：multipart 表单与 JSON body 各一个薄封装（未加载目录 = 不加字段，走服务端默认）。 */
-  window.mnAppendModelFields = function (form) {
-    if (!state.ready) return form;
-    if (state.presetId) { form.append('preset', state.presetId); return form; }
-    if (asrSel.value) form.append('asr_model', asrSel.value);
-    form.append('llm_model', currentLlm());
-    return form;
-  };
-  window.mnModelJson = function (body) {
-    if (!state.ready) return body;
-    if (state.presetId) { body.preset = state.presetId; return body; }
-    if (asrSel.value) body.asr_model = asrSel.value;
-    body.llm_model = currentLlm();
-    return body;
-  };
-
-  asrSel.addEventListener('change', function () { state.presetId = null; clearPresetHighlight(); scheduleEstimate(); });
-  llmSel.addEventListener('change', function () { state.presetId = null; clearPresetHighlight(); scheduleEstimate(); });
-  var pasteInput = document.getElementById('pasteText');
-  if (pasteInput) pasteInput.addEventListener('input', scheduleEstimate);
-
-  getJson('api/v1/models').then(function (catalog) {
-    if (!catalog || catalog.__httpStatus !== 200 || !catalog.asr) {
-      noteEl.hidden = false;
-      noteEl.textContent = '模型目录暂不可用：将按服务端默认模型创建任务。';
-      return;
-    }
-    fillSelects(catalog);
-    fillPresets(catalog.presets);
-    state.ready = true;
-    bar.hidden = false;
-    estEl.textContent = '预估费用：切换模型或选择文件后刷新（估算）';
-    scheduleEstimate();
-  });
-})();
+/* ===== 2026-12-20：提交页不再让用户选模型 =====
+ * 原先的「任务级模型栏」（模型目录接口、费用预估接口、预设按钮、提交时附带的模型字段）
+ * 整段下线：四种提交一律走服务端默认模型口径，后端模型接口保留不动。
+ * 随栏移除的只有费用预估；摘要模板选择不受影响。 */
 
 /* ===== 页头档案行 / 刊头 meta / 右索引栏（T4.41-fix；只读端点，失败该模块显示"—"，不编数） ===== */
 (function () {
@@ -220,20 +26,30 @@
   function failBlock(ids) { ids.forEach(function (id) { fill(id, '—'); }); }
 
   /* 今日额度 + AI 摘要档位（GET /api/v1/settings）；T4.98：包装成命名函数，粘贴提交成功后复用刷新 */
-  function quotaFail() { failBlock(['railQuotaBig', 'railQuotaSmall', 'railQuotaLeft', 'railTier']); }
+  var QUOTA_FAIL_TEXT = '读取失败：检查 .env 的 QUOTA_MINUTES_PER_DAY/QUOTA_TASKS_PER_DAY 与 FREE_AGENT_CALLS_PER_MONTH';
+  function todayNote(text) { fill('todayQuotaNote', text); }
+  function quotaFail() {
+    failBlock(['railQuotaBig', 'railQuotaSmall', 'railQuotaLeft', 'railTier']);
+    todayNote(QUOTA_FAIL_TEXT);
+  }
   function loadRailQuota() {
     getJson('api/v1/settings').then(function (data) {
     if (data.__httpStatus !== 200 || !data.quota) { quotaFail(); return; }
     var q = data.quota;
     fill('railQuotaBig', String(q.used_tasks));
-    var unTask = q.unlimited_tasks === true; /* T4.117/C3：进度条全删（K-293）；不限不写「不限」噪音，剩余行整行隐藏 */
-    fill('railQuotaSmall', unTask ? '次 · 今日' : '/ ' + q.tasks_limit + ' 次');
+    /* 2026-12-20：limit 为 null / 0 / 非数字 或服务端标记不限 → 统一显示「不限（0=不限；管理员账号不限）」
+       （T4.117/C3 的进度条仍不显示，K-293）；限量的剩余行按 tasks_limit - used_tasks 如实算 */
+    var limit = Number(q.tasks_limit);
+    var unTask = q.unlimited_tasks === true || q.tasks_limit === null || q.tasks_limit === undefined
+      || !isFinite(limit) || limit <= 0;
+    fill('railQuotaSmall', unTask ? '次 · 今日' : '/ ' + limit + ' 次');
     var leftEl = document.getElementById('railQuotaLeft');
     if (leftEl) {
       var leftRow = leftEl.parentElement; /* 「剩余」整行（.kv） */
-      if (unTask) { leftRow.hidden = true; }
-      else { leftRow.hidden = false; leftEl.textContent = Math.max(0, q.tasks_limit - q.used_tasks) + ' 次'; }
+      leftRow.hidden = false;
+      leftEl.textContent = unTask ? '不限' : Math.max(0, limit - q.used_tasks) + ' 次';
     }
+    todayNote(unTask ? '不限（0=不限；管理员账号不限）' : '按 Asia/Shanghai 日切；取不到显示「—」，不估算。');
     var tier = data.ai_tier && data.ai_tier.preferred;
     fill('railTier', tier === 'CLOUD' ? '云端' : (tier === 'LOCAL' ? '本地' : (tier === 'EXTRACTIVE' ? '提取式' : '—')));
   }, quotaFail);
@@ -375,7 +191,6 @@
   function pickedFiles() {
     return selected.map(function (item) { return item.file; });
   }
-  window.mnSelectedFiles = pickedFiles; /* P2-C2：模型栏读取当前选择做预估（只读，不影响提交） */
 
   function renderFileList() {
     fileList.textContent = '';
@@ -554,8 +369,7 @@
     if (value.length > 100000) { pasteHint.textContent = '最多 100000 字符'; return; }
     pasteSubmitBtn.disabled = true;
     pasteHint.textContent = '';
-    var payload = { text: value };
-    if (window.mnModelJson) window.mnModelJson(payload); /* P2-C2：任务级模型选型 */
+    var payload = { text: value }; /* 2026-12-20：不再带模型字段/预设，走服务端默认模型 */
     sendJson('api/v1/tasks', 'POST', payload).then(function (data) {
       pasteSubmitBtn.disabled = false;
       if (data.__httpStatus === 201) {
@@ -641,7 +455,6 @@
       var form = new FormData();
       form.append('file', files[0]);
       if (templateSelect.value) form.append('template', templateSelect.value); /* T4.22：显式选了模板才传 */
-      if (window.mnAppendModelFields) window.mnAppendModelFields(form); /* P2-C2 */
       apiFetch('api/v1/tasks', { method: 'POST', body: form }).then(function (resp) {
         return resp.json().then(function (data) { data.__httpStatus = resp.status; return data; });
       }).then(function (data) {
@@ -675,7 +488,6 @@
     var batchForm = new FormData();
     files.forEach(function (f) { batchForm.append('files', f); });
     if (templateSelect.value) batchForm.append('template', templateSelect.value); /* T4.22：显式选了模板才传 */
-    if (window.mnAppendModelFields) window.mnAppendModelFields(batchForm); /* P2-C2：整批共用同一选型 */
     apiFetch('api/v1/tasks/batch', { method: 'POST', body: batchForm }).then(function (resp) {
       return resp.json().then(function (data) { data.__httpStatus = resp.status; return data; });
     }).then(function (data) {
@@ -929,7 +741,6 @@
     var form = new FormData();
     form.append('file', new File([blob], name + '.' + recExt, { type: REC_MIME.type }));
     if (templateSelect.value) form.append('template', templateSelect.value); /* 与文件上传同一字段 */
-    if (window.mnAppendModelFields) window.mnAppendModelFields(form); /* P2-C2 */
     apiFetch('api/v1/tasks', { method: 'POST', body: form }).then(function (resp) {
       return resp.json().then(function (data) { data.__httpStatus = resp.status; return data; });
     }).then(function (data) {
@@ -1070,7 +881,6 @@
     showMsg('info', useByof ? '外部工具抓取中…（可能需要一些时间）' : '提交中…');
     var body = { url: currentUrl };
     if (useByof) body.use_byof = true;
-    if (window.mnModelJson) window.mnModelJson(body); /* P2-C2：链接导入同样带任务级模型 */
     postJson('api/v1/tasks/link', body).then(function (data) {
       setBusy(false);
       if (data.__httpStatus === 201) {

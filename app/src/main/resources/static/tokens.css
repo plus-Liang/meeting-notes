@@ -3,6 +3,10 @@
  * 本文件只放变量，不放规则；组件在 components.css，页面/布局在 style.css。
  * 纪律：离线自托管（系统字体栈）；禁渐变/玻璃/纹理/粒子/脉冲；动效只动 transform/opacity ≤200ms。
  */
+/* 唯一例外（2026-12-20 弹窗统一）：滚动条槽常驻，弹层打开锁滚动时页面不横向跳 1 条滚动条宽度。
+ * tokens.css 被除 agent-preview.html 外的全部页面首行加载，放这里才是一次声明、全站生效。 */
+html { scrollbar-gutter: stable; }
+
 :root {
   color-scheme: light;
 

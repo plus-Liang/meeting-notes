@@ -34,7 +34,7 @@ import java.util.List;
  * 用户 Key 调用失败（401/403/5xx/超时）直接抛 {@link ByokUnavailableException} 让任务按
  * {@code BYOK_UNAVAILABLE} 失败——**绝不静默回退平台 Key**（会记平台的钱）。
  *
- * <p>只负责「调模型 + 解析 + 记录 usage」；抽取式兜底、落库、模板/术语注入仍由 {@link StructuringService} 编排。
+ * <p>只负责「调模型 + 解析 + 记录 usage」；抽取式兜底、落库、模板注入仍由 {@link StructuringService} 编排。
  * 解析与依据校验通过函数引用复用编排层的同一套实现，避免两份口径。
  */
 final class StructuredModelRunner {
@@ -81,11 +81,11 @@ final class StructuredModelRunner {
     }
 
     /** 旧三档路径的单档尝试（CLOUD/LOCAL）；EXTRACTIVE 由编排层处理。异常只 WARN 并返回 null。 */
-    StructuringResult attemptTier(AiTier tier, String transcript, String glossaryText, String template,
+    StructuringResult attemptTier(AiTier tier, String transcript, String template,
                                   SceneOutputSchema schema) {
         try {
             ObjectProvider<ChatModel> provider = tier == AiTier.CLOUD ? cloudModel : localModel;
-            return fromModel(provider, tier, transcript, glossaryText, template, null, schema, null);
+            return fromModel(provider, tier, transcript, template, null, schema, null);
         } catch (RuntimeException e) {
             log.warn("{} 档结构化异常（任务仍 DONE）：{}", tier, e.toString());
             return null;
@@ -93,14 +93,14 @@ final class StructuredModelRunner {
     }
 
     /** P2-C3 任务模型单向链：逐档尝试（pro → flash），全失败返回 null 由编排层降级 EXTRACTIVE。 */
-    StructuringResult attemptModels(Plan plan, String transcript, String glossaryText, String template,
+    StructuringResult attemptModels(Plan plan, String transcript, String template,
                                     SceneOutputSchema schema) {
         try (UserKeyModelProvider.Scope user = openScope(plan.taskId())) {
             ChatModel override = user == null ? null : user.model();
             for (String modelName : plan.models()) {
                 StructuringResult result = null;
                 try {
-                    result = fromModel(cloudModel, AiTier.CLOUD, transcript, glossaryText, template,
+                    result = fromModel(cloudModel, AiTier.CLOUD, transcript, template,
                             modelName, schema, override);
                 } catch (ByokUnavailableException e) {
                     throw e; // 用户 Key 失败：任务按固定错误失败，不回退平台 Key / 抽取式
@@ -177,14 +177,14 @@ final class StructuredModelRunner {
      *  schema 非空时提示词追加 scene_output 字段清单，解析时按同一 schema 过滤（P3-C2）。
      *  override 非空 = 本次调用用用户自带 Key 的模型（P4-C3b），失败抛 BYOK_UNAVAILABLE、不回退平台。 */
     private StructuringResult fromModel(ObjectProvider<ChatModel> provider, AiTier tier,
-                                        String transcript, String glossaryText, String template,
+                                        String transcript, String template,
                                         String modelName, SceneOutputSchema schema, ChatModel override) {
         ChatModel model = override != null ? override : provider.getIfAvailable();
         if (model == null) {
             log.warn("{} 档没有可用的 ChatModel（未配置该档），跳过", tier);
             return null;
         }
-        String promptText = StructuringPrompt.build(transcript, glossaryText, template, schema);
+        String promptText = StructuringPrompt.build(transcript, template, schema);
         ChatResponse response;
         try {
             if (override != null) { com.meetingnotes.usage.UsageMeter.useUserKey(); }

@@ -55,22 +55,21 @@
       '</span></header>' +
       '<iframe class="mn-drawer-frame" src="' + deepLink + '" title="任务详情内容"></iframe>' +
       '</aside>';
+    /* 2026-12-20 弹窗统一：即时显示——先带 .open 再挂进 DOM（不再等双重 rAF）。
+       原写法先挂一个位于右侧外、opacity:0 的抽屉，下一帧才加 .open 起过渡，
+       首帧与终态位置不同，iframe 又刚好在这期间换尺寸，看起来就是「闪一下」。
+       现在直接落终态：无位移入场，遮罩不再先透明再淡入。 */
+    root.classList.add('open');
     document.body.appendChild(root);
-    document.body.style.overflow = 'hidden';
-    /* 下一帧加 .open：保证 slide+fade 过渡生效 */
-    requestAnimationFrame(function () {
-      requestAnimationFrame(function () { root.classList.add('open'); });
-    });
+    if (window.mnScrollLock) window.mnScrollLock(); else document.body.style.overflow = 'hidden';
 
     function close() {
-      root.classList.remove('open');
       document.removeEventListener('keydown', onKey, true);
-      /* 等抽屉滑出动画结束后移除 DOM（iframe 一并销毁，音频停止） */
-      setTimeout(function () {
-        if (root.parentNode) root.parentNode.removeChild(root);
-        document.body.style.overflow = '';
-        if (lastTrigger && document.contains(lastTrigger)) lastTrigger.focus();
-      }, 260);
+      /* 即时移除（iframe 一并销毁，音频停止）；不再等 260ms 滑出动画——那段时间里页面已解锁滚动但抽屉还在，
+         关得慢、并且和「即时显示」不对称。 */
+      if (root.parentNode) root.parentNode.removeChild(root);
+      if (window.mnScrollUnlock) window.mnScrollUnlock(); else document.body.style.overflow = '';
+      if (lastTrigger && document.contains(lastTrigger)) lastTrigger.focus();
     }
 
     function onKey(e) {

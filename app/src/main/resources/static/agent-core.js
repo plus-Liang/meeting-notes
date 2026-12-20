@@ -13,7 +13,7 @@
 
 /* P6-C2（t4）：Agent 页接真实数据。
  * 数据来源只有 A 的三个代理端点（POST/GET/retry /api/v1/agent/sessions）+ 既有只读端点：
- *   GET api/v1/tasks?status=DONE&limit=20（材料下拉）、GET api/v1/quota（侧栏额度）。
+ *   GET api/v1/tasks?status=DONE&limit=20（材料列表）、GET api/v1/quota（侧栏额度，首屏由 shell-app.js 取数）。
  * 纪律：不调任何写接口；所有数字取自接口，取不到一律「—」，不回落演示数据；
  *       轮询 3 秒、终态即停、超过 150 秒停止自动轮询（契约 §5.3）；失败文案逐字用接口返回的 message。
  */
@@ -29,7 +29,6 @@
 
   var state = {
     materials: [],
-    materialId: null,
     busy: false,
     active: null,
     /* P1a：回答历史（列表 / 勾选两条合并） */
@@ -54,17 +53,10 @@
   var chatEl = $('chat');
   var stageEl = $('stage');
   var toastEl = $('toast');
-  var selectEl = $('materialSelect');
   var materialHintEl = $('materialHint');
   var materialNoteTextEl = $('materialNoteText');
   var reloadEl = $('reloadMaterials');
   var emptyTipEl = $('emptyTip');
-  var quotaCountEl = $('quotaCount');
-  var quotaBarEl = $('quotaBar');
-  var quotaNoteEl = $('quotaNote');
-  var userNameEl = $('userName');
-  var userAvatarEl = $('userAvatar');
-  var userRoleEl = $('userRole');
   var toastTimer = null;
   function toast(msg) {
     toastEl.textContent = msg;
@@ -130,55 +122,52 @@
     });
   }
 
-  /* ---------- 侧栏：真实用户与实时额度（GET api/v1/quota） ---------- */
-  function paintUser(user) {
-    var name = (user && user.username) ? String(user.username).trim() : '';
-    userNameEl.textContent = name || '未登录';
-    userAvatarEl.textContent = name ? name.slice(0, 1).toUpperCase() : '?';
-    userRoleEl.textContent = (user && user.role === 'ADMIN') ? '管理员' : '个人工作区';
-  }
-
-  function renderUser() {
-    var user = (typeof mnCurrentUser === 'function') ? mnCurrentUser() : null;
-    if (user && user.username) { paintUser(user); return; }
-    paintUser(null);
-    /* 本地只存了令牌（换浏览器/清过 mn_user）时，沿用 auth.js 的兜底：只读一次 /auth/me */
-    if (typeof mnGetToken === 'function' && mnGetToken()) {
-      reqJson('GET', 'api/v1/auth/me').then(function (me) {
-        if (me.__httpStatus === 200 && me.username) paintUser(me);
-      });
-    }
-  }
-
+  /* ---------- 配额 ----------
+   * 首屏取数与展示统一由 shell-app.js 负责（GET api/v1/quota → agentQuota* 六个 id）；
+   * 本页只把「会话返回的 quota」写回同一批 id，不再复刻用户/角色/侧栏逻辑。 */
   function renderQuota(meter) {
-    if (!meter || !isNum(meter.used)) { quotaFail(); return; }
-    var used = Math.max(0, Number(meter.used));
-    var limit = (meter.limit === null || meter.limit === undefined) ? null : Number(meter.limit);
-    if (limit === null || !isFinite(limit)) {
-      quotaCountEl.textContent = intText(used) + ' / 不限';
-      quotaBarEl.style.width = '0%';
-      quotaNoteEl.textContent = '当前账号不限额度 · 用量按真实调用累计';
+    var usedEl = $('agentQuotaUsed');
+    if (!usedEl) return;
+    var limitEl = $('agentQuotaLimit');
+    var leftEl = $('agentQuotaLeft');
+    var barEl = $('agentQuotaBar');
+    var noteEl = $('agentQuotaNote');
+    var barWrap = barEl ? barEl.parentElement : null;
+    function setText(el, text) { if (el) el.textContent = text; }
+    if (!meter || !isNum(meter.used)) {
+      setText(usedEl, '—');
+      setText(limitEl, '/ — 次');
+      setText(leftEl, '—');
+      setText(noteEl, '配额暂不可用（显示 —，不估算）');
+      if (barEl) barEl.style.width = '0%';
+      if (barWrap) barWrap.hidden = true;
       return;
     }
-    quotaCountEl.textContent = intText(used) + ' / ' + intText(limit);
-    quotaBarEl.style.width = (limit > 0 ? Math.min(100, Math.round(used * 100 / limit)) : 0) + '%';
-    quotaNoteEl.textContent = '免费额度 · 任务与对话合计';
+    var used = Math.max(0, Number(meter.used));
+    setText(usedEl, intText(used));
+    var limit = (meter.limit === null || meter.limit === undefined) ? null : Number(meter.limit);
+    /* 与 shell-app.js 同口径：limit 为 null / 0 / 非数字都算「不限」 */
+    if (limit === null || !isFinite(limit) || limit <= 0) {
+      setText(limitEl, '次 · 不限');
+      setText(leftEl, '不限');
+      if (barEl) barEl.style.width = '0%';
+      if (barWrap) barWrap.hidden = true;
+      setText(noteEl, '不限（0=不限；管理员账号不限）');
+      return;
+    }
+    var remain = (meter.remaining === null || meter.remaining === undefined) ? null : Number(meter.remaining);
+    setText(limitEl, '/ ' + intText(limit) + ' 次');
+    setText(leftEl, remain !== null && isFinite(remain) ? intText(remain) + ' 次' : '—');
+    if (barWrap) barWrap.hidden = false;
+    if (barEl) barEl.style.width = (limit > 0 ? Math.min(100, Math.round(used * 100 / limit)) : 0) + '%';
+    setText(noteEl, '免费额度 · 任务与对话合计');
   }
 
-  function quotaFail() {
-    quotaCountEl.textContent = '— / —';
-    quotaBarEl.style.width = '0%';
-    quotaNoteEl.textContent = '配额暂不可用（显示 —，不估算）';
-  }
+  /* 历史恢复 / 合并完成后仍会调用 loadQuota() 刷新额度（旧调用点，见 agent-history.js）。
+   * 配额取数已归 shell-app.js，这里保留同名入口做兼容，不再重复取数（避免两套配额来源打架）。 */
+  function loadQuota() { return Promise.resolve(); }
 
-  function loadQuota() {
-    return reqJson('GET', 'api/v1/quota').then(function (data) {
-      if (data.__httpStatus === 200 && data.agent_calls_month) renderQuota(data.agent_calls_month);
-      else quotaFail();
-    });
-  }
-
-  /* ---------- 材料下拉：既有 GET api/v1/tasks?status=DONE ---------- */
+  /* ---------- 材料列表：既有 GET api/v1/tasks?status=DONE（下拉已删，选材走弹窗） ---------- */
   function materialName(id) {
     for (var i = 0; i < state.materials.length; i++) {
       if (Number(state.materials[i].id) === Number(id)) {
@@ -191,27 +180,14 @@
 
   function renderMaterials(items) {
     state.materials = items;
-    selectEl.innerHTML = '<option value="">自动检索（不指定材料）</option>';
-    items.forEach(function (item) {
-      var opt = document.createElement('option');
-      opt.value = String(item.id);
-      opt.textContent = String(item.display_name || item.ai_title || item.original_name || ('材料 #' + item.id)) + ' · #' + item.id;
-      selectEl.appendChild(opt);
-    });
-    selectEl.disabled = false;
-    state.materialId = null;
-    selectEl.value = '';
     materialHintEl.textContent = '共 ' + items.length + ' 条已完成材料';
     emptyTipEl.hidden = true;
     reloadEl.hidden = true;
-    materialNoteTextEl.textContent = '在底部选材料后，输入问题提问';
+    materialNoteTextEl.textContent = '点「＋ 选材料」挑 1–5 条笔记后提问';
   }
 
   function materialsEmpty() {
     state.materials = [];
-    state.materialId = null;
-    selectEl.innerHTML = '<option value="">没有已完成的材料</option>';
-    selectEl.disabled = true;
     materialHintEl.textContent = '没有处理完成的材料';
     emptyTipEl.hidden = false;
     reloadEl.hidden = true;
@@ -220,9 +196,6 @@
 
   function materialsFailed() {
     state.materials = [];
-    state.materialId = null;
-    selectEl.innerHTML = '<option value="">材料加载失败</option>';
-    selectEl.disabled = true;
     materialHintEl.textContent = '材料加载失败（显示 —，不估算）';
     emptyTipEl.hidden = true;
     reloadEl.hidden = false;
@@ -233,7 +206,7 @@
     emptyTipEl.hidden = true;
     reloadEl.hidden = true;
     materialNoteTextEl.textContent = '正在加载材料…';
-    materialHintEl.textContent = '材料加载中…';
+    materialHintEl.textContent = '正在加载材料…';
     return reqJson('GET', 'api/v1/tasks?status=DONE&limit=20').then(function (data) {
       if (data.__httpStatus === 200 && Array.isArray(data.items)) {
         if (data.items.length) renderMaterials(data.items);
@@ -284,56 +257,18 @@
    * 因此事件绑定顺序与原脚本一致。 */
   function bindShell() {
     /* ---------- 事件 ---------- */
-    selectEl.addEventListener('change', function () {
-      var value = Number(selectEl.value);
-      state.materialId = isFinite(value) && value > 0 ? value : null;
-      if (state.materialId) materialNoteTextEl.textContent = '已选：' + materialName(state.materialId);
-      updateComposer();
-    });
     reloadEl.addEventListener('click', loadMaterials);
     $('newChat').addEventListener('click', function () {
       newChat();
       toast('已开始新对话');
     });
-
-    /* P6 UI S6：移动端汉堡 / 抽屉（≤900 显示按钮；Esc、点遮罩、点导航后关闭） */
-    (function initNav() {
-      var body = document.body;
-      var toggle = $('navToggle');
-      var backdrop = $('navBackdrop');
-      var sidebar = $('agentSidebar');
-      if (!toggle || !backdrop || !sidebar) return;
-      function isOpen() { return body.classList.contains('nav-open'); }
-      function setOpen(open, focusToggle) {
-        body.classList.toggle('nav-open', !!open);
-        toggle.setAttribute('aria-expanded', open ? 'true' : 'false');
-        if (open) {
-          var first = sidebar.querySelector('a');
-          if (first) first.focus();
-        } else if (focusToggle) {
-          toggle.focus();
-        }
-      }
-      toggle.addEventListener('click', function () { setOpen(!isOpen(), true); });
-      backdrop.addEventListener('click', function () { setOpen(false, true); });
-      document.addEventListener('keydown', function (e) {
-        if (e.key === 'Escape' && isOpen()) setOpen(false, true);
-      });
-      sidebar.addEventListener('click', function (e) {
-        if (e.target.closest('a') && isOpen()) setOpen(false, false);
-      });
-      window.addEventListener('resize', function () {
-        if (window.innerWidth > 900 && isOpen()) setOpen(false, false);
-      });
-    })();
+    /* 移动端侧栏开合、用户区渲染、配额取数、401 跳登录统一由 shell-app.js / auth.js 负责，本页不再重复绑定 */
   }
 
   function boot() {
     bindShell();
 
     /* ---------- 启动 ---------- */
-    renderUser();
-    loadQuota();
     loadMaterials();
     loadHistory();
     updateComposer();
@@ -364,20 +299,13 @@
   AP.materialName = materialName;
   AP.materialsEmpty = materialsEmpty;
   AP.materialsFailed = materialsFailed;
-  AP.paintUser = paintUser;
   AP.part = part;
-  AP.quotaBarEl = quotaBarEl;
-  AP.quotaCountEl = quotaCountEl;
-  AP.quotaFail = quotaFail;
-  AP.quotaNoteEl = quotaNoteEl;
   AP.reloadEl = reloadEl;
   AP.renderMaterials = renderMaterials;
   AP.renderQuota = renderQuota;
-  AP.renderUser = renderUser;
   AP.reqJson = reqJson;
   AP.scrollStage = scrollStage;
   AP.secText = secText;
-  AP.selectEl = selectEl;
   AP.setBody = setBody;
   AP.setChip = setChip;
   AP.setMeta = setMeta;
@@ -387,7 +315,4 @@
   AP.toast = toast;
   AP.toastEl = toastEl;
   AP.toastTimer = toastTimer;
-  AP.userAvatarEl = userAvatarEl;
-  AP.userNameEl = userNameEl;
-  AP.userRoleEl = userRoleEl;
 })(window.AgentPage = window.AgentPage || {});

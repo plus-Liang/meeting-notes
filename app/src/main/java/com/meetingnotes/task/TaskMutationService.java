@@ -9,7 +9,6 @@ import org.springframework.jdbc.core.JdbcTemplate;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
 
-import java.util.ArrayList;
 import java.util.Comparator;
 import java.util.List;
 
@@ -32,12 +31,10 @@ public class TaskMutationService {
     static final int MAX_CORRECTIONS = 50;
 
     private final JdbcTemplate jdbc;
-    private final GlossaryRepository glossaryRepository;
     private final ObjectMapper mapper = new ObjectMapper();
 
-    public TaskMutationService(JdbcTemplate jdbc, GlossaryRepository glossaryRepository) {
+    public TaskMutationService(JdbcTemplate jdbc) {
         this.jdbc = jdbc;
-        this.glossaryRepository = glossaryRepository;
     }
 
     /** 一条改词（wrong → right；均 trim 后非空、≤100 字、不相等，校验在 {@link #validateCorrections}）。 */
@@ -52,10 +49,10 @@ public class TaskMutationService {
                           int transcriptHits, int summaryHits, int keywordElementHits) {
     }
 
-    public record CorrectionOutcome(long taskId, int replacedCount, List<GlossaryRepository.Entry> glossary) {
+    public record CorrectionOutcome(long taskId, int replacedCount) {
     }
 
-    /** 改词回流（事务）：替换本任务文本 → glossary upsert（每条都写，含 replaced=0 的条目——口径 c）。 */
+    /** 改词回流（事务）：替换本任务 transcript/summary/keywords（词库已删除，不再 upsert）。 */
     @Transactional
     public CorrectionOutcome applyCorrections(long taskId, long userId, List<Correction> corrections) {
         validateCorrections(corrections);
@@ -66,12 +63,8 @@ public class TaskMutationService {
                 UPDATE task_result SET transcript = ?, summary = ?, keywords = ?::jsonb
                 WHERE task_id = ?
                 """, outcome.transcript(), outcome.summary(), outcome.keywordsJson(), taskId);
-        List<GlossaryRepository.Entry> entries = new ArrayList<>();
-        for (Correction correction : corrections) {
-            entries.add(glossaryRepository.upsert(userId, correction.wrongText(), correction.rightText()));
-        }
         int replacedCount = outcome.transcriptHits() + outcome.summaryHits() + outcome.keywordElementHits();
-        return new CorrectionOutcome(taskId, replacedCount, entries);
+        return new CorrectionOutcome(taskId, replacedCount);
     }
 
     // ---- 校验 ----

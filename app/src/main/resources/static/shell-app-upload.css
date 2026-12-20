@@ -1,8 +1,9 @@
 /* shell-app 第 5–6 段：提交材料弹层 + 响应式（从 shell-app.css 拆出，2026-12-16） */
 /* ========== 5) 提交材料弹层（P6 UI S3）
-   原有文件 / 直链 / 录音 / 粘贴表单、模型栏、摘要模板与提交按钮全部搬进本弹层；
+   原有文件 / 直链 / 录音 / 粘贴表单、摘要模板与提交按钮全部搬进本弹层（模型栏已于 2026-12-20 删除）；
    正文只留快捷卡 + 最近材料 + 右栏，弹层由快捷卡按 tab 打开。 ========== */
-html[data-theme="app"] body.submit-modal-open { overflow: hidden; }
+/* 2026-12-20：滚动锁不再只靠 body 类名——shell-app.js 的 mnScrollLock（overflow hidden + padding-right 补偿，
+ * 引用计数）统一负责；tokens.css 的 html{scrollbar-gutter:stable} 保证锁前锁后滚动条槽不变。 */
 
 html[data-theme="app"] .submit-modal {
   position: fixed;
@@ -20,14 +21,18 @@ html[data-theme="app"] .submit-modal-mask {
   background: rgba(29, 27, 24, .34);
   backdrop-filter: blur(2px);
   opacity: 0;
-  transition: opacity .2s var(--ease);
+  transition: opacity var(--dur-fast) var(--ease); /* 只留 120ms 透明度 */
 }
 html[data-theme="app"] .submit-modal.is-open .submit-modal-mask { opacity: 1; }
 
 html[data-theme="app"] .submit-dialog {
   position: relative;
   width: min(880px, 100%);
-  max-height: min(88vh, 920px);
+  /* 2026-12-20 弹窗统一：固定高度（不再依赖 max-height），四 tab 切换 / 内容多寡都不改尺寸，不闪不跳 */
+  height: min(88vh, 920px);
+  /* 显式 border-box：components.css 的全局 *{box-sizing} 规则当前未生效（该文件第 2 行注释提前闭合），
+     不写就会多出 1px 边框，这里让声明尺寸 = 实测尺寸 */
+  box-sizing: border-box;
   display: flex;
   flex-direction: column;
   min-width: 0;
@@ -37,10 +42,10 @@ html[data-theme="app"] .submit-dialog {
   box-shadow: 0 24px 70px rgba(35, 30, 25, .24);
   overflow: hidden;
   opacity: 0;
-  transform: translateY(10px) scale(.995);
-  transition: opacity .2s var(--ease), transform .2s var(--ease);
+  /* 去位移/缩放入场（translateY/scale 会让首帧位置与最终位置不同 → 看起来「闪」），只留 120ms 透明度 */
+  transition: opacity var(--dur-fast) var(--ease);
 }
-html[data-theme="app"] .submit-modal.is-open .submit-dialog { opacity: 1; transform: none; }
+html[data-theme="app"] .submit-modal.is-open .submit-dialog { opacity: 1; }
 html[data-theme="app"] .submit-dialog:focus { outline: none; }
 
 /* 头栏：暖白纸面 + 衬线标题 + 圆形关闭 */
@@ -133,19 +138,7 @@ html[data-theme="app"] .submit-settings .tpl-pick {
 }
 html[data-theme="app"] .submit-settings .tpl-pick label { font-weight: 600; color: var(--ink-2); }
 
-/* 模型栏：弹层内二级块（不再用正文里的整段分隔线） */
-html[data-theme="app"] .submit-dialog .model-bar {
-  border: 1px solid var(--line-soft);
-  border-radius: 14px;
-  padding: 14px 16px;
-  background: var(--surface-2);
-  align-items: flex-start;
-}
-html[data-theme="app"] .submit-dialog .model-bar[hidden] { display: none; }
-html[data-theme="app"] .submit-dialog .model-bar-head { flex-direction: column; gap: 4px; }
-html[data-theme="app"] .submit-dialog .model-bar-head .step { letter-spacing: .14em; }
-html[data-theme="app"] .submit-dialog .model-bar-head .hint { font-size: 11.5px; }
-html[data-theme="app"] .submit-dialog .model-estimate { width: 100%; }
+/* 模型栏样式已随入口删除（2026-12-20：提交页不再让用户选模型） */
 
 /* 四个 panel：复用原 .inlet 内容结构，但去掉正文卡片与悬停抬升 */
 html[data-theme="app"] .submit-panel { min-width: 0; }
@@ -162,6 +155,26 @@ html[data-theme="app"] .submit-panel .inlet:hover { transform: none; box-shadow:
 html[data-theme="app"] .submit-panel .inlet > p { max-width: 62ch; }
 html[data-theme="app"] .submit-panel .acts { margin-top: 4px; padding-top: 0; }
 html[data-theme="app"] .submit-panel #pasteText { min-height: 150px; }
+
+/* ========== 5b) 工作台右栏配额卡：低额度高亮 + 提示行（2026-12-20） ==========
+   口径：本月 Agent 配额剩余 < 20% → shell-app.js 给卡加 .is-low，并显示 #agentQuotaWarn 一行；
+   不限（limit 为 null/0）时该行隐藏，卡不高亮。只动颜色/边框/间距，不改卡内结构。 */
+html[data-theme="app"] .rail-card.is-low {
+  border-color: var(--seal);
+  background: var(--seal-tint);
+  box-shadow: 0 6px 18px rgba(161, 77, 47, .12);
+}
+html[data-theme="app"] .rail-card.is-low .rail-title,
+html[data-theme="app"] .rail-card.is-low .quota-big b { color: var(--seal-deep); }
+html[data-theme="app"] .rail-card .rail-warn {
+  margin-top: 6px;
+  padding-top: 6px;
+  border-top: 1px solid var(--line-soft);
+  color: var(--seal-deep);
+  font-size: 11px;
+  line-height: 1.55;
+}
+html[data-theme="app"] .rail-card .rail-warn[hidden] { display: none; }
 
 /* ========== 6) 响应式 ========== */
 @media (max-width: 1180px) {
@@ -239,7 +252,6 @@ html[data-theme="app"] .submit-panel #pasteText { min-height: 150px; }
   html[data-theme="app"] .submit-dialog-body { padding: 14px 16px 30px; }
   html[data-theme="app"] .submit-settings { margin-bottom: 14px; }
   html[data-theme="app"] .submit-settings .tpl-pick { padding: 10px 12px; }
-  html[data-theme="app"] .submit-dialog .model-bar { padding: 12px; }
 }
 
 @media (max-width: 520px) {

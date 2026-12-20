@@ -3,7 +3,7 @@
 <head>
 <meta charset="UTF-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
-<meta name="description" content="查看服务端今日使用量、AI 档位与术语回流沉淀的词条。">
+<meta name="description" content="查看账号、AI 用量与密钥、账单；成员、邀请码与成本只对管理员开放。">
 <title>设置 · 录音纪要平台</title>
 <link rel="icon" href="data:image/svg+xml,%3Csvg xmlns=%27http://www.w3.org/2000/svg%27 viewBox=%270 0 16 16%27%3E%3Ctext y=%2713%27 font-size=%2713%27%3E%E2%96%B6%3C/text%3E%3C/svg%3E">
 <link rel="stylesheet" href="tokens.css">
@@ -94,8 +94,8 @@
 
     <div class="settings-grid">
 
-      <!-- 系统状态 -->
-      <section class="panel settings-card" aria-labelledby="healthTitle">
+      <!-- 系统状态（仅管理员展开） -->
+      <section class="panel settings-card" id="healthSection" aria-labelledby="healthTitle" hidden>
         <div class="panel-head">
           <h2 class="panel-title" id="healthTitle">系统状态</h2>
           <span class="n">app · asr · postgres · minio · redis</span>
@@ -106,30 +106,15 @@
         </div>
       </section>
 
-      <!-- 今日使用 -->
-      <section class="panel settings-card" aria-labelledby="quotaTitle">
-        <div class="panel-head">
-          <h2 class="panel-title" id="quotaTitle">今日使用</h2>
-          <span class="n">按 Asia/Shanghai 日切</span>
-        </div>
-        <div class="panel-body">
-          <div id="quota">
-            <div class="quota-item"><div class="skeleton skeleton-line"></div></div>
-            <div class="quota-item"><div class="skeleton skeleton-line"></div></div>
-          </div>
-          <p class="hint">失败任务自动退还分钟数（次数不退）；删除任务不退；重试会重新计入。</p>
-        </div>
-      </section>
-
-      <!-- AI 档位 -->
+      <!-- AI 用量与密钥（额度 + 自带 Key 自动判定，不做档位选择） -->
       <section class="panel settings-card" aria-labelledby="tierTitle">
         <div class="panel-head">
-          <h2 class="panel-title" id="tierTitle">AI 档位</h2>
-          <span class="n">CLOUD / LOCAL / EXTRACTIVE</span>
+          <h2 class="panel-title" id="tierTitle">AI 用量与密钥</h2>
+          <span class="n" id="aiQuotaPlan">按自然月 · 套餐 —</span>
         </div>
         <div class="panel-body">
-          <div id="tier"><div class="skeleton skeleton-line"></div><div class="skeleton skeleton-line"></div></div>
-          <p class="hint">会议/远场录音建议用 medium 语音模型（更准但更慢，需自备约 1.5GB 模型，配置 ASR_MODEL_NAME=medium 后重启 asr 服务）；清晰单人录音 small 足够。</p>
+          <div id="aiUsage"><div class="skeleton skeleton-line"></div><div class="skeleton skeleton-line"></div></div>
+          <p class="hint">额度用完前无需做任何选择：配置自己的 Key 后自动走你的 Key，否则走平台额度。离线模式（禁出站）是管理员级开关（OFFLINE_MODE），不属于用户档位。</p>
         </div>
       </section>
 
@@ -160,18 +145,6 @@
         </div>
       </section>
 
-      <!-- 术语表 -->
-      <section class="panel settings-card" aria-labelledby="glossaryTitle">
-        <div class="panel-head">
-          <h2 class="panel-title" id="glossaryTitle">术语表</h2>
-          <span class="n">改词回流 · 自动应用</span>
-        </div>
-        <div class="panel-body">
-          <p class="hint">改词回流沉淀的词条（按命中次数排序，最多展示 100 条），转写与摘要自动应用。</p>
-          <div id="glossary"><div class="skeleton skeleton-block"></div></div>
-        </div>
-      </section>
-
       <!-- 用量与账单 -->
       <section class="panel settings-card span-2" id="billingSection" aria-labelledby="billingTitle">
         <div class="panel-head">
@@ -185,9 +158,12 @@
             <div class="skeleton skeleton-line"></div>
           </div>
           <p class="error-text" id="billingMsg" hidden></p>
-          <div id="billingTasks">
-            <div class="skeleton skeleton-block"></div>
-          </div>
+          <details class="billing-detail">
+            <summary>查看明细</summary>
+            <div id="billingTasks">
+              <div class="skeleton skeleton-block"></div>
+            </div>
+          </details>
         </div>
       </section>
 

@@ -65,8 +65,6 @@ class StructuringServiceByokTest {
     @Mock
     private OllamaProbe probe;
     @Mock
-    private GlossaryTermSource termSource;
-    @Mock
     private UserKeyModelProvider byok;
 
     @AfterEach
@@ -76,7 +74,7 @@ class StructuringServiceByokTest {
 
     private StructuringService service() {
         AiStructuringRouter router = new AiStructuringRouter(true, false, false, "", probe);
-        return new StructuringService(cloudProvider, localProvider, router, termSource, jdbc,
+        return new StructuringService(cloudProvider, localProvider, router, jdbc,
                 true, 8000, byok);
     }
 
@@ -184,7 +182,7 @@ class StructuringServiceByokTest {
         stubTaskModels(95L, "deepseek/deepseek-flash");
         AiStructuringRouter router = new AiStructuringRouter(true, false, false, "", probe);
         StructuringService segmented = new StructuringService(cloudProvider, localProvider, router,
-                termSource, jdbc, true, 200, byok);
+                jdbc, true, 200, byok);
         when(byok.openForTask(95L)).thenAnswer(inv -> new UserKeyModelProvider.Scope(userModel));
         when(userModel.call(any(Prompt.class))).thenReturn(response(VALID_JSON, "stop"));
         String text = "段一：" + "\u7532".repeat(98) + "。\n\n" + "段二：" + "\u4e59".repeat(98) + "。"; // 206 字 → 2 段

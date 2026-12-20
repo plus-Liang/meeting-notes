@@ -74,19 +74,31 @@ details.example[open] summary { margin-bottom: 12px; }
 .rename-wrap .btn-secondary { flex: none; height: 34px; padding: 0 14px; }
 .mn-detail-head .js-rename-btn { margin-left: 12px; vertical-align: middle; }
 
-/* ===== T4.53：站内确认弹窗（替代 window.confirm）——遮罩 + 面板，全部复用 tokens 变量（深浅色自适应） ===== */
+/* ===== T4.53：站内确认弹窗（替代 window.confirm）——遮罩 + 面板，全部复用 tokens 变量（深浅色自适应） =====
+   2026-12-20 弹窗统一：confirm.js 改单例（DOM 只建一次，hidden 切换），这里同步固定尺寸——
+   宽 430（窄屏 calc(100vw - 32px)）、max-height 70vh；标题/正文/按钮三段列排，正文超出只滚正文，
+   按钮始终钉在底部，长文案不再把面板撑高。无入场位移动画（弹层不做 translateY/scale）。 */
 .dlg-mask {
   position: fixed; inset: 0; background: rgba(20, 18, 14, .45);
   display: flex; align-items: center; justify-content: center; z-index: 90;
+  padding: 16px;
 }
+.dlg-mask[hidden] { display: none; }
 .dlg-panel {
   background: var(--paper); color: var(--ink); border: 1px solid var(--rule);
-  border-radius: 14px; padding: 20px 22px; max-width: 430px; width: calc(100% - 32px);
+  border-radius: 14px; padding: 20px 22px; width: 430px; max-width: calc(100vw - 32px);
+  /* 显式 border-box：宽 430 是「外框宽」；不要依赖 components.css 的全局 *{box-sizing}（该规则当前被注释掉） */
+  box-sizing: border-box;
+  max-height: 70vh; display: flex; flex-direction: column; min-height: 0;
   box-shadow: 0 16px 48px rgba(20, 18, 14, .28);
 }
-.dlg-title { margin: 0 0 8px; font-size: 17px; color: var(--ink); }
-.dlg-desc { margin: 0 0 16px; color: var(--ink-2); line-height: 1.65; }
-.dlg-actions { display: flex; gap: 10px; justify-content: flex-end; }
+.dlg-title { margin: 0 0 8px; font-size: 17px; color: var(--ink); flex: 0 0 auto; }
+.dlg-desc {
+  margin: 0 0 16px; color: var(--ink-2); line-height: 1.65;
+  flex: 1 1 auto; min-height: 0; overflow-y: auto; overscroll-behavior: contain;
+}
+.dlg-desc[hidden] { display: none; }
+.dlg-actions { display: flex; gap: 10px; justify-content: flex-end; flex: 0 0 auto; }
 /* ===== T4.95/C4：失败可视——台账行原因副行（DEAD/RETRYING 才渲染） ===== */
 .st-reason {
   display: block; max-width: 100%; margin-top: 2px;
@@ -114,38 +126,7 @@ details.example[open] summary { margin-bottom: 12px; }
 }
 .paste-actions { display: flex; align-items: center; gap: 12px; flex-wrap: wrap; margin-top: 8px; }
 
-/* ===== P2-C2：首页模型栏（文件/直链/录音/粘贴共用；不可用项 disabled + title 原因） ===== */
-.model-bar {
-  border-bottom: 1px solid var(--rule-ink);
-  padding: 16px 30px 14px;
-  display: flex; flex-wrap: wrap; align-items: center; gap: 10px 22px;
-}
-.model-bar[hidden] { display: none; }
-.model-bar-head { display: flex; align-items: baseline; gap: 12px; flex-wrap: wrap; }
-.model-bar-head .step { font: 500 var(--fs-label)/1 var(--mono); letter-spacing: .16em; color: var(--seal); }
-.model-bar-head .hint { margin: 0; }
-.model-picks { display: flex; align-items: center; gap: 8px; flex-wrap: wrap; }
-.model-picks label { font: 400 var(--fs-sm)/1.4 var(--sans); color: var(--ink-2); }
-.model-picks select {
-  height: 38px; padding: 0 10px; border: 1px solid var(--rule); border-radius: var(--r-field);
-  background: var(--leaf); color: var(--ink); font: 400 13px/1 var(--sans); min-width: 180px; cursor: pointer;
-}
-.model-picks select:disabled { opacity: .55; cursor: not-allowed; }
-.preset-row { display: flex; gap: 6px; flex-wrap: wrap; }
-.preset-btn {
-  border: 1px solid var(--rule); background: transparent; color: var(--ink-2);
-  border-radius: 999px; padding: 5px 12px; font: 400 var(--fs-label)/1.2 var(--sans); cursor: pointer;
-}
-.preset-btn:hover:not(:disabled) { border-color: var(--ink); color: var(--ink); }
-.preset-btn.on { border-color: var(--seal); color: var(--seal); }
-.preset-btn:disabled { opacity: .45; cursor: not-allowed; text-decoration: line-through; }
-.model-estimate { margin: 0; font: 400 var(--fs-sm)/1.4 var(--mono); color: var(--ink-2); }
-.model-estimate::before { content: "◷ "; color: var(--seal); }
-@media (max-width: 720px) {
-  .model-bar { padding: 14px 12px; }
-  .model-picks select { min-width: 0; width: 100%; }
-  .model-picks { width: 100%; }
-}
+/* ===== P2-C2 首页模型栏的样式已随入口一起删除（2026-12-20：提交页不再让用户选模型）===== */
 
 /* ===== P3-C3：场景徽标 / 场景专属区块 / 自测题 ===== */
 .scene-badge { color: var(--ink-2); }

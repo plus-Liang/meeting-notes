@@ -6,7 +6,6 @@ import com.meetingnotes.common.TaskCreatedResponse;
 import com.meetingnotes.model.TaskModelSelection;
 import com.meetingnotes.model.TaskModelSelectionService;
 import com.meetingnotes.task.BatchTaskService;
-import com.meetingnotes.task.GlossaryRepository;
 import com.meetingnotes.task.TaskMutationService;
 import com.meetingnotes.task.TaskQueryService;
 import com.meetingnotes.task.TaskRetryService;
@@ -27,7 +26,6 @@ import org.springframework.web.bind.annotation.RestController;
 import org.springframework.web.multipart.MultipartFile;
 
 import java.io.IOException;
-import java.util.ArrayList;
 import java.util.List;
 import java.util.Locale;
 
@@ -54,7 +52,6 @@ public class TaskController {
     private final TaskMutationService taskMutationService;
     private final TextTaskService textTaskService;
     private final TaskRetryService taskRetryService;
-    private final GlossaryRepository glossaryRepository;
     /** T4.101：status 的「查询 + 装配」拆到 {@link TaskStatusAssembler}（纯搬家，零行为变化）。 */
     private final TaskStatusAssembler statusAssembler;
     /** P2-C2：模型选型解析（preset / 显式 / 默认三选一），四个创建入口共用。 */
@@ -66,7 +63,6 @@ public class TaskController {
                           TaskMutationService taskMutationService,
                           TextTaskService textTaskService,
                           TaskRetryService taskRetryService,
-                          GlossaryRepository glossaryRepository,
                           TaskStatusAssembler statusAssembler,
                           TaskModelSelectionService modelSelectionService) {
         this.taskService = taskService;
@@ -75,7 +71,6 @@ public class TaskController {
         this.taskMutationService = taskMutationService;
         this.textTaskService = textTaskService;
         this.taskRetryService = taskRetryService;
-        this.glossaryRepository = glossaryRepository;
         this.statusAssembler = statusAssembler;
         this.modelSelectionService = modelSelectionService;
     }
@@ -148,12 +143,6 @@ public class TaskController {
         return new TaskRetryResponse(outcome.retried(), skipped);
     }
 
-    /** 术语表只读列表（T4.1 设置页）：hits desc 取 ≤100。 */
-    @GetMapping("/glossary")
-    public List<GlossaryRepository.GlossaryRow> glossary() {
-        return glossaryRepository.listTop(UserContext.current(), 100);
-    }
-
     /** 首页 → 提交页（T1.6）。静态资源由 Spring Boot 提供，这里只做根路径转发。 */
     @GetMapping("/")
     public String home() {
@@ -169,7 +158,7 @@ public class TaskController {
 
     /**
      * 改词回流（T3.5）：事务内替换本任务 transcript/summary/keywords 里的错词，
-     * 并沉淀 glossary（hits 递增，供 T3.6 注入）。请求 Content-Type 只接受 application/json。
+     * 只改当前任务数据（词库已删除，不再沉淀/返回词条）。请求 Content-Type 只接受 application/json。
      */
     @PostMapping(value = "/tasks/{id}/corrections", consumes = MediaType.APPLICATION_JSON_VALUE)
     public CorrectionResponse applyCorrections(@PathVariable("id") long id,
@@ -178,11 +167,6 @@ public class TaskController {
                 body == null || body.corrections() == null ? List.of() : body.corrections();
         TaskMutationService.CorrectionOutcome outcome =
                 taskMutationService.applyCorrections(id, UserContext.current(), corrections);
-        List<CorrectionResponse.GlossaryEntryView> entries = new ArrayList<>();
-        for (GlossaryRepository.Entry entry : outcome.glossary()) {
-            entries.add(new CorrectionResponse.GlossaryEntryView(
-                    entry.wrongText(), entry.rightText(), entry.hits()));
-        }
-        return new CorrectionResponse(outcome.taskId(), outcome.replacedCount(), entries);
+        return new CorrectionResponse(outcome.taskId(), outcome.replacedCount());
     }
 }

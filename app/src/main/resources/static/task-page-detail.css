@@ -249,7 +249,10 @@ html[data-theme="app"] .mn-v7-sheet-panel {
   display: flex;
   flex-direction: column;
   width: min(560px, 100%);
-  max-height: min(780px, 86vh);
+  /* 2026-12-20 弹窗统一：固定高度（不再 max-height 撑开），切 导出/分享/删除… 八个 pane 尺寸不变、不跳；
+     内容超出只在 .mn-v7-sheet-body 内滚。窄屏随视口 86vh，仍在 430px 媒体查询里留 12px 边距。 */
+  height: min(680px, 86vh);
+  box-sizing: border-box; /* 声明尺寸 = 外框尺寸（全局 *{box-sizing} 当前未生效，见 components.css 第 2 行注释） */
   overflow: hidden;
   background: var(--surface);
   border: 1px solid var(--line);

@@ -6,6 +6,40 @@
 (function () {
   'use strict';
 
+  /* ===== 0) 全站弹层锁滚动（2026-12-20 弹窗统一约定） =====
+   * 单例 + 引用计数：多层弹层（提交弹层 / 确认框 / v7 面板）叠加时只锁一次，关到最外层才还原；
+   * 还原的是锁之前的行内值，不硬写空串，避免覆盖别处样式；
+   * 打开时按「视口宽 - 文档 clientWidth」补 padding-right（tokens.css 已 scrollbar-gutter: stable，
+   * 常驻滚动条槽时该差值为 0，补偿自动不生效——两处都留着做双保险，页面不会横向跳）。 */
+  (function () {
+    if (window.mnScrollLock || !document.body) return;
+    var depth = 0;
+    var savedOverflow = '';
+    var savedPad = '';
+    function scrollbarGap() {
+      var root = document.documentElement;
+      return Math.max(0, window.innerWidth - root.clientWidth);
+    }
+    window.mnScrollLock = function () {
+      if (depth++ > 0) return;
+      savedOverflow = document.body.style.overflow;
+      savedPad = document.body.style.paddingRight;
+      document.body.style.overflow = 'hidden';
+      var gap = scrollbarGap();
+      if (gap > 0) {
+        var current = parseFloat(window.getComputedStyle(document.body).paddingRight) || 0;
+        document.body.style.paddingRight = (current + gap) + 'px';
+      }
+    };
+    window.mnScrollUnlock = function () {
+      if (depth === 0) return;
+      depth--;
+      if (depth > 0) return;
+      document.body.style.overflow = savedOverflow;
+      document.body.style.paddingRight = savedPad;
+    };
+  })();
+
   /* ===== 1) 移动端侧栏：汉堡开合 + 遮罩 + Esc + 断点复位 ===== */
   var body = document.body;
   var toggle = document.getElementById('mnNavToggle');
@@ -66,7 +100,12 @@
     }
   })();
 
-  /* ===== 3) 本月 Agent 配额：GET /api/v1/quota（P4-C3 键 agent_calls_month） ===== */
+  /* ===== 3) 本月 Agent 配额：GET /api/v1/quota（P4-C3 键 agent_calls_month） =====
+   * 2026-12-20 统一口径（用户已定：额度提示放「设置页 + 工作台」两处）：
+   *   - limit = null / 0 / 非数字（服务端「不限」）→ 明确显示「不限（0=不限；管理员账号不限）」；
+   *   - 剩余 < 20% → 卡片高亮 + 一行「免费额度快用完了，可在设置页配置自己的 Key」；
+   *     BYOK 未启用（GET /api/v1/user/keys → enabled:false，或接口取不到）→ 追加「联系管理员启用自带 Key」；
+   *   - 取数失败 → 固定排查文案（指向 .env 三个配额变量），不再只写「暂不可用」。 */
   (function () {
     var usedEl = document.getElementById('agentQuotaUsed');
     if (!usedEl) return;
@@ -75,16 +114,36 @@
     var barEl = document.getElementById('agentQuotaBar');
     var noteEl = document.getElementById('agentQuotaNote');
     var planEl = document.getElementById('agentQuotaPlan');
+    var warnEl = document.getElementById('agentQuotaWarn');
     var barWrap = barEl ? barEl.parentElement : null;
+    var cardEl = usedEl.closest ? usedEl.closest('.rail-card') : null;
+    var QUOTA_FAIL_TEXT = '读取失败：检查 .env 的 QUOTA_MINUTES_PER_DAY/QUOTA_TASKS_PER_DAY 与 FREE_AGENT_CALLS_PER_MONTH';
+    var LOW_TEXT = '免费额度快用完了，可在设置页配置自己的 Key';
+    var LOW_NEED_BYOK_TEXT = LOW_TEXT + '；联系管理员启用自带 Key';
 
     function setText(el, text) { if (el) el.textContent = text; }
+    function setLow(on) { if (cardEl) cardEl.classList.toggle('is-low', !!on); }
+    function setWarn(text) {
+      if (!warnEl) return;
+      warnEl.textContent = text || '';
+      warnEl.hidden = !text;
+    }
     function fail() {
       setText(usedEl, '—');
       setText(limitEl, '/ — 次');
       setText(leftEl, '—');
-      setText(noteEl, '配额暂不可用（显示 —，不估算）');
+      setText(noteEl, QUOTA_FAIL_TEXT);
+      setLow(false);
+      setWarn('');
       if (barEl) barEl.style.width = '0%';
       if (barWrap) barWrap.hidden = true;
+    }
+
+    /* BYOK 是否可用：只有 enabled === true 才算；接口失败/401 一律按未启用处理（只影响提示文案） */
+    function probeByok(cb) {
+      getJson('api/v1/user/keys').then(function (data) {
+        cb(!!(data && data.__httpStatus === 200 && data.enabled === true));
+      }, function () { cb(false); });
     }
 
     if (typeof getJson !== 'function') { fail(); return; }
@@ -94,24 +153,34 @@
       var used = Number(a.used);
       used = isFinite(used) ? used : 0;
       setText(usedEl, String(used));
+      setLow(false);
+      setWarn('');
 
-      if (a.limit === null || a.limit === undefined) {
+      var rawLimit = a.limit;
+      var limit = Number(rawLimit);
+      var unlimited = rawLimit === null || rawLimit === undefined || !isFinite(limit) || limit <= 0;
+      if (unlimited) {
         setText(limitEl, '次 · 不限');
         setText(leftEl, '不限');
+        setText(noteEl, '不限（0=不限；管理员账号不限）');
         if (barEl) barEl.style.width = '0%';
         if (barWrap) barWrap.hidden = true;
-        setText(noteEl, '当前账号不限额度；用量按真实调用累计。');
       } else {
-        var limit = Number(a.limit);
         var remain = (a.remaining === null || a.remaining === undefined) ? null : Number(a.remaining);
-        setText(limitEl, '/ ' + (isFinite(limit) ? limit : '—') + ' 次');
+        setText(limitEl, '/ ' + limit + ' 次');
         setText(leftEl, remain !== null && isFinite(remain) ? remain + ' 次' : '—');
         if (barWrap) barWrap.hidden = false;
         if (barEl) {
-          var pct = (isFinite(limit) && limit > 0) ? Math.min(100, Math.max(0, Math.round(used * 100 / limit))) : 0;
+          var pct = Math.min(100, Math.max(0, Math.round(used * 100 / limit)));
           barEl.style.width = pct + '%';
         }
         setText(noteEl, '免费额度 · 任务与对话合计');
+        var left = (remain !== null && isFinite(remain)) ? remain : Math.max(0, limit - used);
+        if (left / limit < 0.2) { /* 剩余 < 20%：高亮 + 一行配置提示（BYOK 已启用就只留前半句） */
+          setLow(true);
+          setWarn(LOW_TEXT);
+          probeByok(function (enabled) { if (!enabled) setWarn(LOW_NEED_BYOK_TEXT); });
+        }
       }
 
       if (planEl && data.plan) {
@@ -171,9 +240,11 @@
       if (!panelByTab[name]) name = 'file';
       openTab = name;
       lastTrigger = trigger || document.activeElement;
+      /* 2026-12-20：先定 tab（内容/隐藏态）再显示弹层——反序会先渲染旧 tab 一帧，看起来是「闪一下」 */
       setTab(name);
       modal.hidden = false;
-      document.body.classList.add('submit-modal-open');
+      /* 锁滚动统一走 mnScrollLock（overflow hidden + padding-right 补偿；移动端同样生效） */
+      if (window.mnScrollLock) window.mnScrollLock(); else document.body.style.overflow = 'hidden';
       window.requestAnimationFrame(function () { modal.classList.add('is-open'); });
       setTimeout(function () {
         if (openTab !== name) return; /* 期间已关闭/换 tab：不再抢焦点 */
@@ -186,7 +257,7 @@
       openTab = null;
       modal.classList.remove('is-open');
       modal.hidden = true;
-      document.body.classList.remove('submit-modal-open');
+      if (window.mnScrollUnlock) window.mnScrollUnlock(); else document.body.style.overflow = '';
       if (restoreFocus && lastTrigger) focusEl(lastTrigger);
       lastTrigger = null;
     }

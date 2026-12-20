@@ -16,30 +16,26 @@ import org.springframework.jdbc.core.RowMapper;
 import java.util.List;
 
 import static org.junit.jupiter.api.Assertions.assertEquals;
-import static org.junit.jupiter.api.Assertions.assertFalse;
 import static org.junit.jupiter.api.Assertions.assertThrows;
 import static org.junit.jupiter.api.Assertions.assertTrue;
 import static org.mockito.ArgumentMatchers.any;
 import static org.mockito.ArgumentMatchers.anyString;
 import static org.mockito.ArgumentMatchers.contains;
-import static org.mockito.Mockito.times;
 import static org.mockito.Mockito.verify;
 import static org.mockito.Mockito.when;
 
 /**
- * T3.5 服务层：改词替换/计数口径（e）、jsonb 结构化改写（修正 2）、glossary upsert 累加、
- * 非法输入反例。SQL 只断言"形状"（参数化、ON CONFLICT、?::jsonb），真库行为留给实机。
+ * T3.5 服务层：改词替换/计数口径（e）、jsonb 结构化改写（修正 2）、
+ * 非法输入反例。SQL 只断言"形状"（参数化、?::jsonb），真库行为留给实机。
  */
 @ExtendWith(MockitoExtension.class)
 class TaskMutationServiceTest {
 
     @Mock
     private JdbcTemplate jdbc;
-    @Mock
-    private GlossaryRepository glossaryRepository;
 
     private TaskMutationService newService() {
-        return new TaskMutationService(jdbc, glossaryRepository);
+        return new TaskMutationService(jdbc);
     }
 
     private static TaskTexts texts(String transcript, String summary, String keywords) {
@@ -97,14 +93,12 @@ class TaskMutationServiceTest {
         assertEquals(null, outcome.keywordsJson());
     }
 
-    // ---- 编排：校验 + SQL 形状 + upsert 语义 ----
+    // ---- 编排：校验 + SQL 形状 ----
 
     @Test
-    void applyCorrectionsUpdatesAllColumnsAndUpsertsGlossary() {
+    void applyCorrectionsUpdatesAllColumnsInOneUpdate() {
         stubTaskExists(true);
         stubTexts("章总来了。", "章总发言", "[\"章总\"]");
-        when(glossaryRepository.upsert(1L, "章总", "张总"))
-                .thenReturn(new GlossaryRepository.Entry("章总", "张总", 1));
 
         TaskMutationService.CorrectionOutcome outcome =
                 newService().applyCorrections(7L, 1L, List.of(new Correction("章总", "张总")));
@@ -114,30 +108,7 @@ class TaskMutationServiceTest {
         verify(jdbc).update(sql.capture(), args.capture());
         assertTrue(sql.getValue().contains("UPDATE task_result"), "替换必须写库");
         assertTrue(sql.getValue().contains("?::jsonb"), "jsonb 列必须参数化写回（禁拼字符串）");
-        // 口径 c：replaced=0 也要沉淀词表——这里每条 correction 都 upsert，不做"命中才写"
-        verify(glossaryRepository, times(1)).upsert(1L, "章总", "张总");
         assertEquals(3, outcome.replacedCount(), "transcript 1 + summary 1 + kw 元素 1");
-        assertEquals(1, outcome.glossary().get(0).hits());
-    }
-
-    @Test
-    void glossaryUpsertAccumulatesHitsViaOnConflict() {
-        // 验收②：同一错词改两次 → hits 1→2（幂等累积，不是插新行）——由 UPSERT_SQL 的 ON CONFLICT 保证
-        stubTaskExists(true);
-        stubTexts("章总来了。", null, null);
-        when(glossaryRepository.upsert(1L, "章总", "张总"))
-                .thenReturn(new GlossaryRepository.Entry("章总", "张总", 2));
-
-        TaskMutationService.CorrectionOutcome outcome =
-                newService().applyCorrections(7L, 1L, List.of(new Correction("章总", "张总")));
-
-        verify(glossaryRepository, times(1)).upsert(1L, "章总", "张总");
-        assertEquals(2, outcome.glossary().get(0).hits(), "重复改词 hits 递增");
-        assertTrue(GlossaryRepository.UPSERT_SQL.contains("ON CONFLICT (user_id, wrong_text)"),
-                "必须走唯一约束裁决的更新分支");
-        assertTrue(GlossaryRepository.UPSERT_SQL.contains("glossary.hits + 1"), "hits 必须在原值上累加");
-        assertFalse(GlossaryRepository.UPSERT_SQL.contains("priority = EXCLUDED.priority"),
-                "裁决 1：冲突时 priority 保持原值，不被本次请求覆盖");
     }
 
     @Test

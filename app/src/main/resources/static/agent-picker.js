@@ -185,9 +185,11 @@
     state.picker.add = { active: false, collection: null, items: null, selected: [], loading: false, q: '' };
     pickerModes.style.display = '';
     showPickerError('');
+    /* 固定尺寸弹窗：先把行渲染出来（setPickerMode → renderPickerRows / 加载占位），再 hidden=false，
+       避免先出现空壳再跳行；无入场位移/缩放，只保留 120ms 透明度淡入（见 CSS）。 */
+    setPickerMode(state.pickedCollection ? 'collections' : 'materials');
     pickerModal.hidden = false;
     document.body.classList.add('modal-open');
-    setPickerMode(state.pickedCollection ? 'collections' : 'materials');
     pickerSearch.focus();
     updatePickerCount();
   }
@@ -275,9 +277,6 @@
     composerNoteEl.textContent = 'Ctrl/⌘ + Enter 发送 · 集合内最近 5 条已完成材料 · 只读';
     } else if (hasPick) {
       inputEl.placeholder = '基于已选 ' + state.picked.length + ' 条笔记提问，例如：这些材料的共同点和差异？';
-    composerNoteEl.textContent = 'Ctrl/⌘ + Enter 发送 · 只读';
-  } else if (state.materialId) {
-    inputEl.placeholder = '基于所选材料提问，例如：这条材料的核心结论是什么？';
     composerNoteEl.textContent = 'Ctrl/⌘ + Enter 发送 · 只读';
   } else {
     inputEl.placeholder = '直接提问（自动检索你的材料），例如：上次复盘会的结论是什么？';
