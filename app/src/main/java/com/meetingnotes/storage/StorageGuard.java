@@ -55,8 +55,8 @@ public class StorageGuard implements ApplicationRunner {
     public void run(ApplicationArguments args) {
         long free = usableBytes();
         if (free < minFreeBytes) {
-            log.error("【存储护栏】磁盘可用空间不足：剩余 {} MB，低于下限 {} MB。"
-                    + "转写音频会持续占用磁盘（约 2.4 MB/任务），请清理磁盘或删除不需要的任务后再上传新任务。",
+            log.error("【存储护栏】磁盘可用空间不足：剩余 {} MB，低于下限 {} MB"
+                    + "转写音频会持续占用磁盘（约 2.4 MB/任务），请清理磁盘或删除不需要的任务后再上传新任务",
                     free / MB, minFreeBytes / MB);
         }
     }

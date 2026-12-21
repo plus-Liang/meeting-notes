@@ -19,20 +19,20 @@ public final class FailureReason {
     }
 
     /** 兜底建议（未知码 / 空码共用，不编造具体原因）。 */
-    private static final String FALLBACK_HINT = "把这段错误码复制给开发者，或查看容器日志。";
+    private static final String FALLBACK_HINT = "把这段错误码复制给开发者，或查看容器日志";
 
     private static final String UNKNOWN = "UNKNOWN_ERROR";
 
     /** 五个真实会出现的码（git grep 实测：TranscriptionWorker / TaskCrashRecovery / TaskRequeueSupport）。 */
     private static final Map<String, Hint> TEXTS = Map.of(
             "STORAGE_ERROR", new Hint("文件读取失败",
-                    "检查对象存储是否可用、文件是否被移动或删除；重新提交即可重试。"),
+                    "检查对象存储是否可用、文件是否被移动或删除；重新提交即可重试"),
             "ASR_ERROR", new Hint("语音识别失败",
-                    "检查 ASR 容器是否健康（`/api/v1/admin/storage` 页或 `docker logs`）；换一种音频格式再试。"),
+                    "检查 ASR 容器是否健康（`/api/v1/admin/storage` 页或 `docker logs`）；换一种音频格式再试"),
             "WORKER_CRASH", new Hint("处理进程异常中断",
-                    "该任务连续中断已达上限；查看 `docker logs` 中 `taskId` 对应的 ERROR，必要时重启服务。"),
+                    "该任务连续中断已达上限；查看 `docker logs` 中 `taskId` 对应的 ERROR，必要时重启服务"),
             "QUEUE_UNAVAILABLE", new Hint("队列不可用",
-                    "Redis 可能不可用；恢复后点「重试」即可。"),
+                    "Redis 可能不可用；恢复后点「重试」即可"),
             UNKNOWN, new Hint("未知错误", FALLBACK_HINT));
 
     private FailureReason() {

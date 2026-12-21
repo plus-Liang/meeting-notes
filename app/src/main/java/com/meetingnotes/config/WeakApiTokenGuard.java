@@ -56,16 +56,16 @@ public class WeakApiTokenGuard implements ApplicationRunner {
         }
         if (apiToken.isEmpty()) {
             throw new IllegalStateException("检测到 API_TOKEN 未设置；请设置至少 32 位随机字符串"
-                    + "（生成示例：openssl rand -hex 32），然后重启。");
+                    + "（生成示例：openssl rand -hex 32），然后重启");
         }
         if (DEFAULT_TOKEN.equals(apiToken)) {
             throw new IllegalStateException("检测到 API_TOKEN 仍是 .env.example 的默认值；"
-                    + "该值是公开的，等于把管理员权限开放给任何人。"
-                    + "请改成至少 32 位随机字符串（openssl rand -hex 32）。");
+                    + "该值是公开的，等于把管理员权限开放给任何人"
+                    + "请改成至少 32 位随机字符串（openssl rand -hex 32）");
         }
         if (apiToken.length() < MIN_LENGTH) {
             throw new IllegalStateException("检测到 API_TOKEN 过短（当前 " + apiToken.length()
-                    + " 位，要求 ≥" + MIN_LENGTH + " 位）；请用 openssl rand -hex 32 重新生成。");
+                    + " 位，要求 ≥" + MIN_LENGTH + " 位）；请用 openssl rand -hex 32 重新生成");
         }
         log.info("API_TOKEN 弱口令校验通过（长度 {} 位）", apiToken.length());
     }
