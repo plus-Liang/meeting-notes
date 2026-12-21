@@ -6,6 +6,7 @@ import com.meetingnotes.key.ByokMasterKey;
 import com.meetingnotes.key.ByokUnavailableException;
 import com.meetingnotes.key.UserKeyModelProvider;
 import com.meetingnotes.quota.QuotaWindow;
+import com.meetingnotes.quota.BudgetGate;
 import com.meetingnotes.usage.AgentUsageRecorder;
 import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
@@ -89,6 +90,8 @@ public class AgentLlmController {
     private final boolean offlineMode;
     private final long agentCallsPerMonth;
     private final Clock clock;
+    /** D-423：免费额度（平台成本）用尽时拒绝平台出资的 Agent；测试直调可为 null。 */
+    private BudgetGate budgetGate;
 
     /** Spring 构造：时钟固定 Asia/Shanghai（与 P4 的额度窗口同口径）。 */
     @Autowired
@@ -119,6 +122,12 @@ public class AgentLlmController {
         this.clock = clock;
     }
 
+    /** Spring 注入（测试直调不注入 → 只按旧次数额度）。 */
+    @Autowired(required = false)
+    void setBudgetGate(BudgetGate budgetGate) {
+        this.budgetGate = budgetGate;
+    }
+
     /** 对外响应（Jackson 全局 snake_case：funded_by / prompt_tokens / completion_tokens / total_tokens）。 */
     public record UsageView(long promptTokens, long completionTokens, long totalTokens) {
     }
@@ -140,12 +149,20 @@ public class AgentLlmController {
     public ChatResponseView chat(long headerUserId, JsonNode body) {
         AgentChatRequest.Parsed request = AgentChatRequest.parse(body, headerUserId);
         String taskModel = ownedTaskModel(request.taskId(), headerUserId);
-        checkQuota(headerUserId);
+        boolean userFunded = hasActiveUserKey(headerUserId);
+        if (userFunded) {
+            // 用用户自己的 Key：不占免费额度、也不看 Agent 次数
+        } else {
+            checkQuota(headerUserId);
+            if (budgetGate != null && budgetGate.exhausted(headerUserId)) {
+                throw new ApiException(429, CODE_AGENT_QUOTA,
+                        "免费额度已用完（平台承担的 AI 成本）；配置自己的 Key 后可继续使用 Agent");
+            }
+        }
         String modelName = resolveModel(taskModel);
         if (offlineMode) {
             throw new ApiException(503, CODE_MODEL_UNAVAILABLE, MODEL_UNAVAILABLE_MESSAGE);
         }
-        boolean userFunded = hasActiveUserKey(headerUserId);
         try (UserKeyModelProvider.Scope scope = userFunded ? openUserKeyScope(request.taskId()) : null) {
             ChatModel model = userFunded ? scope.model() : platformModel.getIfAvailable();
             if (model == null) {

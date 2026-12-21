@@ -3,6 +3,8 @@ package com.meetingnotes.model;
 import com.fasterxml.jackson.core.JsonProcessingException;
 import com.fasterxml.jackson.databind.ObjectMapper;
 import com.meetingnotes.common.ApiException;
+import com.meetingnotes.common.UserContext;
+import com.meetingnotes.quota.BudgetGate;
 import com.meetingnotes.usage.CatalogRow;
 import com.meetingnotes.usage.ModelCatalogRepository;
 import org.slf4j.Logger;
@@ -59,6 +61,8 @@ public class TaskModelSelectionService {
     private final String configuredAsr;
     private final String configuredLlm;
     private final ZoneId zone;
+    /** D-423：免费额度（平台成本）用尽时强制离线；测试直调可为 null。 */
+    private BudgetGate budgetGate;
 
     public TaskModelSelectionService(ModelCatalogReader reader,
                                      ModelAvailability availability,
@@ -76,6 +80,12 @@ public class TaskModelSelectionService {
         this.zone = parseZone(configuredZone);
     }
 
+    /** Spring 注入（测试可直接 new，不触发降级）。 */
+    @org.springframework.beans.factory.annotation.Autowired(required = false)
+    void setBudgetGate(BudgetGate budgetGate) {
+        this.budgetGate = budgetGate;
+    }
+
     /**
      * @param asrModel   入口传的 {@code asr_model}（可空）
      * @param asrExplicit 该字段是否**出现**（multipart/JSON 都算；空串按"没传"处理见实现）
@@ -86,6 +96,10 @@ public class TaskModelSelectionService {
     public TaskModelSelection select(String asrModel, boolean asrExplicit,
                                      String llmModel, boolean llmExplicit,
                                      String preset) {
+        // D-423：免费额度用尽 → 强制抽取式（离线），任务仍继续转写
+        if (degradedToOffline()) {
+            return offlineSelection();
+        }
         String presetId = trimToNull(preset);
         if (presetId != null && (asrExplicit || llmExplicit)) {
             throw new ApiException(400, INVALID_PARAM,
@@ -99,6 +113,29 @@ public class TaskModelSelectionService {
             return explicitSelection(index, asrModel, llmModel, llmExplicit);
         }
         return defaultSelection(index);
+    }
+
+    private boolean degradedToOffline() {
+        if (budgetGate == null) {
+            return false;
+        }
+        try {
+            long userId = UserContext.current();
+            return budgetGate.exhausted(userId) && !budgetGate.hasActiveUserKey(userId);
+        } catch (RuntimeException e) {
+            return false; // 无请求上下文（测试/后台）不降级
+        }
+    }
+
+    /** 免费额度用尽时的选型：LLM 置空（抽取式），ASR 仍按默认本地。 */
+    private TaskModelSelection offlineSelection() {
+        try {
+            CatalogIndex index = CatalogIndex.of(reader.loadEnabled());
+            return build(SOURCE_DEFAULT, "offline-quota", defaultAsrRow(index), null);
+        } catch (RuntimeException e) {
+            log.warn("免费额度降级时解析默认 ASR 失败，任务按无选型创建（仍为离线）", e);
+            return TaskModelSelection.none();
+        }
     }
 
     private TaskModelSelection presetSelection(CatalogIndex index, String presetId) {

@@ -2,6 +2,7 @@ package com.meetingnotes.web;
 
 import com.meetingnotes.common.UserContext;
 import com.meetingnotes.quota.QuotaGuard;
+import com.meetingnotes.quota.BudgetGate;
 import com.meetingnotes.task.QuotaService;
 import org.springframework.web.bind.annotation.GetMapping;
 import org.springframework.web.bind.annotation.RequestMapping;
@@ -35,10 +36,16 @@ public class QuotaController {
 
     private final QuotaService quotaService;
     private final QuotaGuard quotaGuard;
+    private BudgetGate budgetGate;
 
     public QuotaController(QuotaService quotaService, QuotaGuard quotaGuard) {
         this.quotaService = quotaService;
         this.quotaGuard = quotaGuard;
+    }
+
+    @org.springframework.beans.factory.annotation.Autowired(required = false)
+    void setBudgetGate(BudgetGate budgetGate) {
+        this.budgetGate = budgetGate;
     }
 
     @GetMapping("/quota")
@@ -69,6 +76,8 @@ public class QuotaController {
         body.put("asr_minutes_day", status.asrMinutesDay());
         body.put("agent_calls_month", status.agentCallsMonth());
         body.put("budget", status.budget());
+        // D-423：免费额度改按平台成本计；旧字段保留给老客户端
+        body.put("free_budget", budgetGate == null ? null : budgetGate.view(userId));
         return body;
     }
 }

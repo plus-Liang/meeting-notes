@@ -30,6 +30,17 @@
       '（剩 ' + numText(remaining, decimals) + '）';
   }
 
+  /* D-423：免费额度（元）——used/limit 由后端 BudgetGate 计算；unlimited 时显示不限 */
+  function budgetValue(budget) {
+    if (!budget) return '—';
+    if (budget.unlimited) return '<b>不限</b>（管理员/无上限）';
+    var used = Number(budget.used_cny) || 0;
+    var limit = Number(budget.limit_cny);
+    if (!isFinite(limit) || limit <= 0) return '<b>不限</b>';
+    var remain = Math.max(0, limit - used);
+    return '<b>¥' + used.toFixed(4) + '</b> / ¥' + limit.toFixed(2) + '（剩 ¥' + remain.toFixed(4) + '）';
+  }
+
   /* 剩余 < 20% 才算「快用完」；limit 为 null（不限）时永不告警 */
   function meterLow(meter) {
     if (!meter || meter.limit === null || meter.limit === undefined) return false;
@@ -103,22 +114,30 @@
     var q = aiState.quota;
     var month = q.asr_minutes_month || null;
     var agent = q.agent_calls_month || null;
+    var budget = q.free_budget || null;
     var fund = aiFunding();
     var warn = '';
-    if (meterLow(month) || meterLow(agent)) {
+    var budgetLow = false;
+    if (budget && budget.unlimited === false && budget.limit_cny) {
+      var usedCny = Number(budget.used_cny) || 0;
+      var limCny = Number(budget.limit_cny);
+      budgetLow = limCny > 0 && Math.max(0, limCny - usedCny) / limCny < 0.2;
+    }
+    if (budgetLow) {
       warn = '<p class="ai-usage-warn">' + (byokEnabled
-        ? '免费额度快用完了：配置自己的 Key 后，摘要和 Agent 都用你的 Key，不受额度限制。'
+        ? '免费额度快用完了：配置自己的 Key 后，摘要和 Agent 都走你的 Key，不受额度限制。'
         : '管理员尚未启用自带 Key（缺少 BYOK_MASTER_KEY），可联系管理员。') + '</p>';
     }
     el.innerHTML = '<div class="table-scroll"><table class="kv-table"><tbody>' +
-      kvRow('本月转写分钟', meterValue(month, '分钟', true)) +
-      kvRow('本月 Agent 次数', meterValue(agent, '次', false)) +
+      kvRow('本月 AI 额度（平台承担）', budgetValue(budget)) +
+      kvRow('本月转写（仅统计）', meterValue(month, '分钟', true)) +
+      kvRow('本月 Agent 调用（仅统计）', meterValue(agent, '次', false)) +
       kvRow('当前资金来源', '<span class="' + (fund.cls ? 'badge ' + fund.cls : 'badge') + '">' +
         fund.text + '</span>') +
       kvRow('我的密钥', aiKeyText()) +
       '</tbody></table></div>' + warn +
       '<p class="hint note-gap">资金来源说明：' + fund.sub +
-      '。额度按 Asia/Shanghai 自然月统计；用尽后新的提交会被拒绝（429），Agent 也会暂停。</p>';
+      '。免费额度按平台承担的 AI 成本计（Asia/Shanghai 自然月）；用尽后任务继续转写，摘要/要点自动降级抽取式，Agent 需配置自己的 Key 才能继续。</p>';
     if (planEl) planEl.textContent = '按自然月 · 套餐 ' + (q.plan || '—');
   }
 

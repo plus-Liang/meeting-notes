@@ -149,6 +149,29 @@
     if (typeof getJson !== 'function') { fail(); return; }
     getJson('api/v1/quota').then(function (data) {
       if (!data || data.__httpStatus !== 200 || !data.agent_calls_month) { fail(); return; }
+      /* D-423：免费额度按平台 AI 成本（元）计；旧接口无 free_budget 时回退到次数口径 */
+      var fb = data.free_budget;
+      if (fb && fb.unlimited === false && fb.limit_cny !== null && fb.limit_cny !== undefined) {
+        var usedCny = Number(fb.used_cny);
+        var limCny = Number(fb.limit_cny);
+        usedCny = isFinite(usedCny) ? usedCny : 0;
+        var remainCny = Math.max(0, limCny - usedCny);
+        setText(usedEl, '¥' + usedCny.toFixed(4));
+        setText(limitEl, '/ ¥' + limCny.toFixed(2));
+        setText(leftEl, '¥' + remainCny.toFixed(4));
+        if (barWrap) barWrap.hidden = false;
+        if (barEl) barEl.style.width = Math.min(100, Math.round(usedCny * 100 / limCny)) + '%';
+        setText(noteEl, '免费额度 · 平台承担（AI 成本）');
+        setLow(false);
+        setWarn('');
+        if (limCny > 0 && remainCny / limCny < 0.2) {
+          setLow(true);
+          setWarn(LOW_TEXT);
+          probeByok(function (enabled) { if (!enabled) setWarn(LOW_NEED_BYOK_TEXT); });
+        }
+        if (planEl) planEl.textContent = 'FREE';
+        return;
+      }
       var a = data.agent_calls_month;
       var used = Number(a.used);
       used = isFinite(used) ? used : 0;
