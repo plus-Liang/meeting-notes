@@ -126,6 +126,8 @@
    * 首屏取数与展示统一由 shell-app.js 负责（GET api/v1/quota → agentQuota* 六个 id）；
    * 本页只把「会话返回的 quota」写回同一批 id，不再复刻用户/角色/侧栏逻辑。 */
   function renderQuota(meter) {
+    /* D-423：额度口径改为平台 AI 成本，交给 shell-app 统一刷新 */
+    if (window.mnRefreshAgentQuota) { window.mnRefreshAgentQuota(); return; }
     var usedEl = $('agentQuotaUsed');
     if (!usedEl) return;
     var limitEl = $('agentQuotaLimit');

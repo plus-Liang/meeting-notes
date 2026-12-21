@@ -106,7 +106,7 @@
    *   - 剩余 < 20% → 卡片高亮 + 一行「免费额度快用完了，可在设置页配置自己的 Key」；
    *     BYOK 未启用（GET /api/v1/user/keys → enabled:false，或接口取不到）→ 追加「联系管理员启用自带 Key」；
    *   - 取数失败 → 固定排查文案（指向 .env 三个配额变量），不再只写「暂不可用」。 */
-  (function () {
+  function loadAgentQuota() {
     var usedEl = document.getElementById('agentQuotaUsed');
     if (!usedEl) return;
     var limitEl = document.getElementById('agentQuotaLimit');
@@ -214,7 +214,9 @@
         else planEl.textContent = plan;
       }
     }, fail);
-  })();
+  }
+  loadAgentQuota();
+  window.mnRefreshAgentQuota = loadAgentQuota;
 
   /* ===== 4) 提交材料弹层（S3）：快捷卡按 tab 打开；焦点进弹层；Esc / 遮罩关闭；关闭回触发按钮 ===== */
   (function () {
