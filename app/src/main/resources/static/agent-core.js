@@ -51,6 +51,11 @@
   function $(id) { return document.getElementById(id); }
   var emptyEl = $('empty');
   var chatEl = $('chat');
+
+  /* D-424：脚本拆分后 setMode 丢失，恢复/新对话调用会抛错；保留单一 materials 模式 */
+  function setMode(mode) {
+    state.mode = mode || 'materials';
+  }
   var stageEl = $('stage');
   var toastEl = $('toast');
   var materialHintEl = $('materialHint');
@@ -307,6 +312,7 @@
   AP.renderQuota = renderQuota;
   AP.reqJson = reqJson;
   AP.scrollStage = scrollStage;
+  AP.setMode = setMode;
   AP.secText = secText;
   AP.setBody = setBody;
   AP.setChip = setChip;
