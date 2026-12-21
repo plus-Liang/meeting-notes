@@ -267,6 +267,29 @@
   function stDotClass(status) {
     return status === 'DONE' ? 'dot-ok' : (status === 'DEAD' ? 'dot-bad' : (status === 'RETRYING' ? 'dot-bad' : (status === 'PENDING' ? 'dot-wait' : 'dot-go')));
   }
+  /* D-424：最近任务卡的“更新于”与台账同口径（今天只显示时段+时间） */
+  function recentPeriod(h) {
+    if (h < 9) return '凌晨';
+    if (h < 12) return '上午';
+    if (h < 13) return '中午';
+    if (h < 18) return '下午';
+    if (h < 23) return '夜间';
+    return '深夜';
+  }
+  function fmtUpdatedRecent(iso) {
+    if (!iso) return '';
+    var d = new Date(iso);
+    if (isNaN(d.getTime())) return '';
+    var now = new Date();
+    var start = function (x) { var y = new Date(x); y.setHours(0, 0, 0, 0); return y; };
+    var diff = Math.round((start(now) - start(d)) / 86400000);
+    var h = d.getHours();
+    var clock = recentPeriod(h) + ' ' + (h % 12 === 0 ? 12 : h % 12) + ':' + (d.getMinutes() < 10 ? '0' : '') + d.getMinutes();
+    if (diff <= 0) return '更新于 ' + clock;
+    if (diff === 1) return '更新于 昨天 ' + clock;
+    if (diff < 7) return '更新于 周' + '日一二三四五六'.charAt(d.getDay()) + ' ' + clock;
+    return '更新于 ' + (d.getMonth() + 1) + '-' + d.getDate() + ' ' + clock;
+  }
   /* P6 UI S2：最近材料行（真实 /tasks?limit=3；摘要/模板均为接口已有字段，不补假数据） */
   function tplOf(template) {
     var map = {
@@ -315,7 +338,7 @@
         return '<span class="chip plain kchip">' + escapeHtml(k) + '</span>';
       }).join('');
       var dur = (item.duration_sec === null || item.duration_sec === undefined) ? '' : '<span>' + fmtDuration(item.duration_sec) + '</span>';
-      var updated = item.updated_at ? '<span>更新于 ' + fmtClockShort(item.updated_at) + '</span>' : '';
+      var updated = item.updated_at ? '<span>' + fmtUpdatedRecent(item.updated_at) + '</span>' : '';
       return '<article class="note note-task">' +
         '<div class="note-main">' +
         '<div class="note-top"><a href="task.html?id=' + item.id + '" class="note-title task-detail-link" data-task-id=' + item.id +
