@@ -74,7 +74,7 @@
   /* 统一错误文案：401 先提示重新登录；其余优先用服务端 message，网络失败给固定话术。 */
   function apiErrorText(data, fallback) {
     var status = data && data.__httpStatus ? data.__httpStatus : 0;
-    if (status === 401) return '登录已失效，请刷新页面重新登录。';
+    if (status === 401) return '登录已失效，请刷新页面重新登录';
     if (data && typeof data.message === 'string' && data.message.trim()) return data.message.trim();
     if (status === 0) return '无法连接服务，请检查网络后重试';
     return fallback;

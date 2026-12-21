@@ -44,7 +44,7 @@
       more += '</ul></div>';
     }
     more += '<div class="stats">' + statsText(view.stats) + '</div>';
-    more += '<div class="disclaimer">AI 生成，请核对来源。</div>';
+    more += '<div class="disclaimer">AI 生成，请核对来源</div>';
     var exportMarkdown = buildExportMarkdown({
       title: 'Agent 结果',
       summary: artifact.summary,
@@ -107,7 +107,7 @@
       more += '</ul></div>';
     }
     more += '<div class="stats">' + statsText(view.stats) + '</div>';
-    more += '<div class="disclaimer">AI 生成，请核对来源。</div>';
+    more += '<div class="disclaimer">AI 生成，请核对来源</div>';
     var allowedIds = state.active && Array.isArray(state.active.materialIds)
       ? state.active.materialIds.filter(isNum) : [];
     if (!allowedIds.length) {

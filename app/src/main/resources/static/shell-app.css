@@ -118,14 +118,6 @@ html[data-theme="app"] .side-item[aria-current="page"] {
   box-shadow: var(--shadow-card);
 }
 html[data-theme="app"] .side-item:focus-visible { outline: 2px solid var(--primary); outline-offset: 2px; }
-html[data-theme="app"] .side-item.agent-nav .dot {
-  width: 6px;
-  height: 6px;
-  border-radius: 50%;
-  background: var(--amber);
-  margin-left: auto;
-  box-shadow: 0 0 0 3px var(--amber-soft);
-}
 
 /* 底部：当前用户 / 个人工作区（auth.js 渲染到 [data-mn-userbar]） */
 html[data-theme="app"] .side-foot { margin-top: auto; display: flex; flex-direction: column; gap: 12px; }
@@ -548,3 +540,17 @@ html[data-theme="app"] .rail-note { font-size: 10.5px; line-height: 1.55; color:
 html[data-theme="app"] .statusbar { display: flex; height: 5px; background: var(--rule-soft); border-radius: 99px; overflow: hidden; margin: 6px 0 10px; }
 html[data-theme="app"] .statusbar i { display: block; height: 100%; width: 0; }
 html[data-theme="app"] .chips { display: flex; flex-wrap: wrap; gap: 7px; }
+
+
+/* D-424：工作台最近任务卡（对齐台账样式：无头像、引号标题、状态/关键词/摘要/更新于） */
+html[data-theme="app"] .note.note-task { grid-template-columns: minmax(0, 1fr) auto; }
+html[data-theme="app"] .note-task .note-top { justify-content: flex-start; }
+html[data-theme="app"] .note-task .status { display: inline-flex; align-items: center; gap: 4px; font-size: 11.5px; color: var(--muted); }
+html[data-theme="app"] .note-task .status .dot { width: 6px; height: 6px; border-radius: 50%; background: #b08a64; }
+html[data-theme="app"] .note-task .status .dot.dot-ok { background: var(--done); }
+html[data-theme="app"] .note-task .status .dot.dot-go { background: var(--seal); }
+html[data-theme="app"] .note-task .status .dot.dot-wait { background: var(--wait); }
+html[data-theme="app"] .note-task .status .dot.dot-bad { background: var(--bad); }
+html[data-theme="app"] .note-task .note-kws { display: flex; flex-wrap: wrap; gap: 6px; margin-top: 7px; }
+html[data-theme="app"] .note-task .note-kws .kchip { font-size: 10.5px; padding: 2px 8px; }
+html[data-theme="app"] .note-task .note-sum { margin: 7px 0 0; }

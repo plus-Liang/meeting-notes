@@ -87,7 +87,7 @@
     var name = (user && user.username) ? String(user.username).trim() : '';
     var hour = new Date().getHours();
     var word = hour < 6 ? '夜深了' : (hour < 12 ? '早上好' : (hour < 14 ? '中午好' : (hour < 18 ? '下午好' : '晚上好')));
-    hello.textContent = name ? (word + '，' + name + '。') : '你好。';
+    hello.textContent = name ? (word + '，' + name) : '你好';
 
     var avatar = document.querySelector('[data-shell-avatar]');
     if (avatar) {

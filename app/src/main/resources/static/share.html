@@ -3,7 +3,7 @@
 <head>
 <meta charset="UTF-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
-<meta name="description" content="只读分享：查看一条转写纪要的摘要、关键词、要点与转写全文。">
+<meta name="description" content="只读分享：查看一条转写纪要的摘要、关键词、要点与转写全文">
 <meta name="robots" content="noindex">
 <title>只读分享 · 录音纪要平台</title>
 <link rel="icon" href="data:image/svg+xml,%3Csvg xmlns=%27http://www.w3.org/2000/svg%27 viewBox=%270 0 16 16%27%3E%3Ctext y=%2713%27 font-size=%2713%27%3E%E2%96%B6%3C/text%3E%3C/svg%3E">
@@ -27,7 +27,7 @@
       <div class="skeleton skeleton-line" style="width:50%"></div>
       <div class="skeleton skeleton-block" style="width:100%;margin-top:12px"></div>
     </div>
-    <p class="hint share-note">本页为只读分享视图：不能编辑、不能删除，也不展示其它任务。</p>
+    <p class="hint share-note">本页为只读分享视图：不能编辑、不能删除，也不展示其它任务</p>
   </main>
 </div>
 <script src="auth.js"></script>
@@ -73,7 +73,7 @@
     html += '<div class="share-body">';
     html += data.summary
       ? '<div class="eyebrow">摘要</div><p class="drop" style="margin:0 0 8px">' + escapeHtml(data.summary) + '</p>'
-      : '<div class="eyebrow">摘要</div><p class="hint" style="margin:0 0 8px">无摘要。</p>';
+      : '<div class="eyebrow">摘要</div><p class="hint" style="margin:0 0 8px">无摘要</p>';
     if (data.keywords && data.keywords.length) {
       html += '<div class="chips" style="margin-top:12px">' + data.keywords.map(function (k) {
         return '<span class="chip plain">' + escapeHtml(k) + '</span>';
@@ -92,7 +92,7 @@
           .map(function (s) { return '<span class="sent-target">' + escapeHtml(s) + '</span>'; })
           .join('\n') + '</div></div>';
     } else {
-      html += '<div class="detail-side-block"><div class="eyebrow">转写</div><p class="empty-tip">未识别到语音内容。</p></div>';
+      html += '<div class="detail-side-block"><div class="eyebrow">转写</div><p class="empty-tip">未识别到语音内容</p></div>';
     }
     html += '</div>';
     card.innerHTML = html;

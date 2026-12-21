@@ -415,6 +415,7 @@
         '<a href="task.html?id=' + item.id + '" class="task-detail-link" data-task-id="' + item.id + '" data-task-name="' + escapeAttr(name) +
         '" aria-label="查看任务 #' + item.id + ' 详情">详情</a>' +
         '<button type="button" class="linkish js-rename" data-rename-id="' + item.id + '" aria-label="重命名任务 #' + item.id + '">重命名</button>' +
+        '<button type="button" class="linkish danger js-delete" data-delete-id="' + item.id + '" aria-label="删除任务 #' + item.id + '">删除</button>' +
         '</span></span>';
     var subHtml = identityHtml(item);
     /* T4.97/C2 回收站说明行（days_left 缺失不夸口） */
@@ -437,22 +438,22 @@
 
   function emptyHtml() {
     if (state.trash) return '<div class="empty-state">' + EMPTY_ICON + /* T4.97/C2 回收站空态（默认空态不变，C6） */
-      '<h2 class="empty-title">回收站是空的</h2><p>删除的任务会在这里保留 30 天，期间可随时恢复。</p></div>';
+      '<h2 class="empty-title">回收站是空的</h2><p>删除的任务会在这里保留 30 天，期间可随时恢复</p></div>';
     return '<div class="empty-state">' + EMPTY_ICON +
-      '<h2 class="empty-title">这里还没有任务</h2><p>换一个筛选条件，或提交第一个音/视频文件开始转写。</p>' +
+      '<h2 class="empty-title">这里还没有任务</h2><p>换一个筛选条件，或提交第一个音/视频文件开始转写</p>' +
       '<a class="btn-secondary" href="index.html">去提交文件</a></div>';
   }
 
   /* T4.42：有筛选但 0 条 → 无结果态（可就地清除筛选）；与「还没有任务」空态区分 */
   function noResultHtml() {
     return '<div class="empty-state">' + EMPTY_ICON +
-      '<h2 class="empty-title">没有匹配的结果</h2><p>当前筛选组合下没有任务，试着放宽条件。</p>' +
+      '<h2 class="empty-title">没有匹配的结果</h2><p>当前筛选组合下没有任务，试着放宽条件</p>' +
       '<button type="button" class="btn-secondary js-clear-filters">清除筛选</button></div>';
   }
 
   function emptyOfflineHtml() {
     return '<div class="empty-state">' + EMPTY_ICON +
-      '<h2 class="empty-title">服务暂时不可用</h2><p>请确认服务端已启动，然后刷新重试。</p>' +
+      '<h2 class="empty-title">服务暂时不可用</h2><p>请确认服务端已启动，然后刷新重试</p>' +
       '<a class="btn-secondary" href="tasks.html">刷新重试</a></div>';
   }
 
@@ -710,14 +711,14 @@
             /* 任一请求失败立即中止，不静默吞掉剩余块 */
             setBatchBusy(false);
             retryResult.textContent = '失败（' + (data.message || ('HTTP ' + data.__httpStatus)) +
-              '）· 已中止，剩余任务未重试。';
+              '）· 已中止，剩余任务未重试';
           }
         });
       }
       next();
     }, function (err) {
       setBatchBusy(false);
-      retryResult.textContent = '收集失败（' + (err && err.message ? err.message : '未知错误') + '），已中止。';
+      retryResult.textContent = '收集失败（' + (err && err.message ? err.message : '未知错误') + '），已中止';
     });
   }
 
@@ -803,6 +804,34 @@
   });
 
   /* P6 卡片：⋮ 菜单（详情/重命名收进菜单；事件委托，一次只开一个） */
+  /* D-424：⋮ 菜单里的「删除」——确认后软删除到回收站（30 天可恢复） */
+  listEl.addEventListener('click', function (e) {
+    var btn = e.target.closest('.js-delete');
+    if (!btn) return;
+    e.preventDefault();
+    closeRowMenus();
+    var id = Number(btn.getAttribute('data-delete-id'));
+    confirmDialog({
+      title: '删除任务',
+      desc: '删除后进入回收站，保留 30 天，期间可恢复',
+      okText: '删除'
+    }).then(function (yes) {
+      if (!yes) return;
+      postJson('api/v1/tasks/delete', { ids: [id] }).then(function (data) {
+        if (data.__httpStatus === 200) {
+          mnDrawerToast('已移入回收站');
+          lastRenderKey = null;
+          loadFirst(false);
+          fetchTrashCount();
+        } else {
+          mnDrawerToast('删除失败：' + (data.message || ('HTTP ' + data.__httpStatus)));
+        }
+      }, function () {
+        mnDrawerToast('删除失败：服务暂时不可用');
+      });
+    });
+  });
+
   function closeRowMenus() {
     listEl.querySelectorAll('.row-menu-wrap .row-menu').forEach(function (menu) {
       menu.hidden = true;
@@ -923,7 +952,7 @@
   /* ===== T4.21（D-115）+ T4.53：删除所选（≤100/批分批调 POST /tasks/delete）+ 清空失败任务 =====
      二次确认改站内弹窗（缺陷1）；成功后不再报成功条数文案（缺陷2）；全选=当前筛选内全部（缺陷3）。
      批量动作共用 resolveSelectedIds()：selectAll 时按当前筛选翻页收集全部 id，任一页失败立即中止。 */
-  var DELETE_CONFIRM_NOTE = '删除后不可恢复，已用配额不退还。';
+  var DELETE_CONFIRM_NOTE = '删除后不可恢复，已用配额不退还';
   var batchBusy = false; /* T4.53：收集/删除期间防重入 */
 
   function setBatchBusy(on) {
@@ -1005,7 +1034,7 @@
       if (expected !== null && ids.length !== expected) {
         setBatchBusy(false);
         retryResult.textContent = '收集到 ' + ids.length + ' 条与应选 ' + expected +
-          ' 条不一致，已中止删除（请刷新后重试）。';
+          ' 条不一致，已中止删除（请刷新后重试）';
         return;
       }
       confirmDialog({
@@ -1041,13 +1070,13 @@
               /* 任一批失败立即中止：已删部分如实保留，不带着缺 id 的清单继续删 */
               setBatchBusy(false);
               retryResult.textContent = '删除失败（' + (data.message || ('HTTP ' + data.__httpStatus)) +
-                '）· 已中止，剩余任务未删除。';
+                '）· 已中止，剩余任务未删除';
             }
           });
         }
         next();
       });
-    }, function (err) { setBatchBusy(false); retryResult.textContent = '收集失败（' + (err && err.message ? err.message : '未知错误') + '），已中止删除。'; });
+    }, function (err) { setBatchBusy(false); retryResult.textContent = '收集失败（' + (err && err.message ? err.message : '未知错误') + '），已中止删除'; });
   }
 
   function deleteFailedAll() {
@@ -1118,11 +1147,11 @@
             retryResult.textContent = '恢复中… ' + Math.min(done * 100, ids.length) + '/' + ids.length;
             nextRestore();
           } else { setBatchBusy(false);
-            retryResult.textContent = '恢复失败（' + (data.message || ('HTTP ' + data.__httpStatus)) + '）· 已中止，剩余任务未恢复。'; }
+            retryResult.textContent = '恢复失败（' + (data.message || ('HTTP ' + data.__httpStatus)) + '）· 已中止，剩余任务未恢复'; }
         });
       }
       nextRestore();
-    }, function (err) { setBatchBusy(false); retryResult.textContent = '收集失败（' + (err && err.message ? err.message : '未知错误') + '），已中止。'; });
+    }, function (err) { setBatchBusy(false); retryResult.textContent = '收集失败（' + (err && err.message ? err.message : '未知错误') + '），已中止'; });
   }
 
   function purgeSelected() { /* C4：批量彻底删——20/批串行单条 DELETE（无批量端点）；404=并发清理视为跳过，其余失败立即中止 */
@@ -1140,18 +1169,18 @@
           })).then(function (results) {
             var bad = results.filter(function (r) { return r.__httpStatus !== 200 && r.__httpStatus !== 404; })[0];
             if (bad) { setBatchBusy(false); /* 404=并发清理视为跳过；其余失败立即中止 */
-              retryResult.textContent = '删除失败（' + (bad.message || ('HTTP ' + bad.__httpStatus)) + '）· 已中止，剩余任务未删除。'; return; }
+              retryResult.textContent = '删除失败（' + (bad.message || ('HTTP ' + bad.__httpStatus)) + '）· 已中止，剩余任务未删除'; return; }
             done++;
             retryResult.textContent = '彻底删除中… ' + Math.min(done * 20, ids.length) + '/' + ids.length;
             nextPurge();
-          }, function () { setBatchBusy(false); retryResult.textContent = '删除失败：服务暂时不可用 · 已中止，剩余任务未删除。'; });
+          }, function () { setBatchBusy(false); retryResult.textContent = '删除失败：服务暂时不可用 · 已中止，剩余任务未删除'; });
         }
         retryResult.textContent = '彻底删除中… 0/' + ids.length;
         nextPurge();
       });
     }, function (err) {
       setBatchBusy(false);
-      retryResult.textContent = '收集失败（' + (err && err.message ? err.message : '未知错误') + '），已中止删除。';
+      retryResult.textContent = '收集失败（' + (err && err.message ? err.message : '未知错误') + '），已中止删除';
     });
   }
 
@@ -1243,7 +1272,7 @@
       });
     }, function () {
       setBatchBusy(false);
-      retryResult.textContent = '导出失败：服务暂时不可用，请稍后重试。';
+      retryResult.textContent = '导出失败：服务暂时不可用，请稍后重试';
     });
     }); /* T4.53：闭合 resolveSelectedIds().then —— 全选态下导出走同一收集链 */
   });

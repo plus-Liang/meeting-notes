@@ -3,7 +3,7 @@
 <head>
 <meta charset="UTF-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
-<meta name="description" content="登录录音纪要平台；邀请制注册需管理员提供的邀请码。">
+<meta name="description" content="登录录音纪要平台；邀请制注册需管理员提供的邀请码">
 <meta name="robots" content="noindex">
 <title>登录 · 录音纪要平台</title>
 <link rel="icon" href="data:image/svg+xml,%3Csvg xmlns=%27http://www.w3.org/2000/svg%27 viewBox=%270 0 16 16%27%3E%3Ctext y=%2713%27 font-size=%2713%27%3E%E2%96%B6%3C/text%3E%3C/svg%3E">
@@ -27,7 +27,7 @@
       <section class="mast auth-head">
         <p class="auth-kicker">工作区 · 账号登录</p>
         <h1 id="mnLoginTitle">登录</h1>
-        <p class="mn-sub hint">账号密码换本浏览器令牌；邀请制注册需管理员提供的邀请码。</p>
+        <p class="mn-sub hint">账号密码换本浏览器令牌；邀请制注册需管理员提供的邀请码</p>
       </section>
       <form id="loginForm" class="auth-form" novalidate>
         <div class="mn-login-modes">
@@ -57,7 +57,7 @@
         </div>
         <p class="error-text" id="mnLoginError" hidden></p>
         <button type="submit" id="mnSubmitBtn" class="btn mn-login-submit">登录</button>
-        <p class="hint mn-login-note">注册方式由实例配置决定：邀请制需邀请码，关闭时请联系管理员。</p>
+        <p class="hint mn-login-note">注册方式由实例配置决定：邀请制需邀请码，关闭时请联系管理员</p>
       </form>
     </div>
   </main>
@@ -89,23 +89,23 @@
         if (setupLink) setupLink.hidden = false;
         regBtn.hidden = true;
         regBtn.disabled = true;
-        if (subHint) subHint.textContent = '实例尚未初始化：打开安装向导创建管理员。';
+        if (subHint) subHint.textContent = '实例尚未初始化：打开安装向导创建管理员';
         if (mode === 'register') { setMode('login'); }
         return;
       }
       registrationMode = s.mode === 'open' || s.mode === 'closed' ? s.mode : 'invite';
-      if (subHint) subHint.textContent = '账号密码换本浏览器令牌。';
+      if (subHint) subHint.textContent = '账号密码换本浏览器令牌';
       if (registrationMode === 'closed') {
         regBtn.hidden = true;
         regBtn.disabled = true;
         if (mode === 'register') { setMode('login'); }
-        if (noteEl) noteEl.textContent = '注册已关闭，请联系管理员。';
+        if (noteEl) noteEl.textContent = '注册已关闭，请联系管理员';
         return;
       }
       if (noteEl) {
         noteEl.textContent = registrationMode === 'invite'
-          ? '邀请制注册：请填写管理员提供的邀请码。'
-          : '开放注册：可直接创建账号。';
+          ? '邀请制注册：请填写管理员提供的邀请码'
+          : '开放注册：可直接创建账号';
       }
       if (mode === 'register') { setMode('register'); }
     })

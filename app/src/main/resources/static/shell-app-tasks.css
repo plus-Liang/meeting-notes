@@ -419,3 +419,6 @@ html[data-theme="app"] .tasks-more .btn-secondary {
   html[data-theme="app"] .ledger-list .task-row { transition: none !important; }
   html[data-theme="app"] .ledger-list .task-row { transform: none !important; }
 }
+/* D-424：⋮ 菜单里的删除（危险色） */
+html[data-theme="app"] .ledger-list .task-row .row-menu .linkish.danger { color: var(--bad); }
+html[data-theme="app"] .ledger-list .task-row .row-menu .linkish.danger:hover { background: #fbeceb; color: var(--bad); }

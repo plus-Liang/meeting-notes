@@ -125,8 +125,8 @@
     }
     if (budgetLow) {
       warn = '<p class="ai-usage-warn">' + (byokEnabled
-        ? '免费额度快用完了：配置自己的 Key 后，摘要和 Agent 都走你的 Key，不受额度限制。'
-        : '管理员尚未启用自带 Key（缺少 BYOK_MASTER_KEY），可联系管理员。') + '</p>';
+        ? '免费额度快用完了：配置自己的 Key 后，摘要和 Agent 都走你的 Key，不受额度限制'
+        : '管理员尚未启用自带 Key（缺少 BYOK_MASTER_KEY），可联系管理员') + '</p>';
     }
     el.innerHTML = '<div class="table-scroll"><table class="kv-table"><tbody>' +
       kvRow('本月 AI 额度（平台承担）', budgetValue(budget)) +
@@ -243,7 +243,7 @@
     }
   }, function () {
     document.getElementById('usage').innerHTML =
-      '<p class="error-text">统计加载失败：服务暂时不可用。</p>';
+      '<p class="error-text">统计加载失败：服务暂时不可用</p>';
   });
 
   /* ===== P4-C2：BYOK 密钥区（全部用户；只显示掩码/状态，输入框 type=password，提交后清空） =====
@@ -280,7 +280,7 @@
 
   function renderByok(data) {
     if (!data || !data.enabled) {
-      byokDisable('BYOK 密钥功能已禁用：服务端未配置有效的 BYOK_MASTER_KEY（Base64 32 字节）。');
+      byokDisable('BYOK 密钥功能已禁用：服务端未配置有效的 BYOK_MASTER_KEY（Base64 32 字节）');
       return;
     }
     byokEnabled = true;
@@ -352,7 +352,7 @@
         return;
       }
       if (resp.__httpStatus === 503) {
-        byokDisable('BYOK 密钥功能已禁用：服务端未配置有效的 BYOK_MASTER_KEY（Base64 32 字节）。');
+        byokDisable('BYOK 密钥功能已禁用：服务端未配置有效的 BYOK_MASTER_KEY（Base64 32 字节）');
         return;
       }
       byokShowMessage(resp.message || ('保存失败（HTTP ' + resp.__httpStatus + '）'), true);
@@ -379,7 +379,7 @@
         return;
       }
       if (resp.__httpStatus === 503) {
-        byokDisable('BYOK 密钥功能已禁用：服务端未配置有效的 BYOK_MASTER_KEY（Base64 32 字节）。');
+        byokDisable('BYOK 密钥功能已禁用：服务端未配置有效的 BYOK_MASTER_KEY（Base64 32 字节）');
         return;
       }
       byokShowMessage(resp.message || ((action === 'verify' ? '校验' : '删除') + '失败（HTTP ' + resp.__httpStatus + '）'), true);
@@ -403,7 +403,7 @@
             (data.__httpStatus === 403 ? '，需要管理员权限' : '') + '）。请稍后刷新重试。</p>';
           return;
         }
-        if (!data.length) { memberListEl.innerHTML = '<p class="hint">还没有成员。</p>'; return; }
+        if (!data.length) { memberListEl.innerHTML = '<p class="hint">还没有成员</p>'; return; }
         memberListEl.innerHTML =
           '<div class="table-scroll"><table class="glossary-table"><thead><tr><th>ID</th><th>用户名</th><th>角色</th></tr></thead><tbody>' +
           data.map(function (u) {
@@ -455,7 +455,7 @@
       sendJson('api/v1/admin/storage/cleanup?dryRun=true', 'POST', {}).then(function (preview) {
         orphanBtnEl.disabled = false;
         if (preview.__httpStatus !== 200 || preview.deleted_objects === 0) {
-          storageMsgEl.textContent = '当前没有可清理的孤儿对象。';
+          storageMsgEl.textContent = '当前没有可清理的孤儿对象';
           storageMsgEl.hidden = false;
           return;
         }
@@ -490,7 +490,7 @@
           if (resp.__httpStatus === 200 || resp.__httpStatus === 201) {
             document.getElementById('memberUsername').value = '';
             document.getElementById('memberPassword').value = '';
-            memberMsg.textContent = '成员 ' + resp.username + '（ID ' + resp.user_id + '）已创建，可用该账号登录。';
+            memberMsg.textContent = '成员 ' + resp.username + '（ID ' + resp.user_id + '）已创建，可用该账号登录';
             memberMsg.hidden = false;
             loadMembers();
             return;

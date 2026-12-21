@@ -37,19 +37,9 @@
     if (data.__httpStatus !== 200 || !data.quota) { quotaFail(); return; }
     var q = data.quota;
     fill('railQuotaBig', String(q.used_tasks));
-    /* 2026-12-20：limit 为 null / 0 / 非数字 或服务端标记不限 → 统一显示「不限（0=不限；管理员账号不限）」
-       （T4.117/C3 的进度条仍不显示，K-293）；限量的剩余行按 tasks_limit - used_tasks 如实算 */
-    var limit = Number(q.tasks_limit);
-    var unTask = q.unlimited_tasks === true || q.tasks_limit === null || q.tasks_limit === undefined
-      || !isFinite(limit) || limit <= 0;
-    fill('railQuotaSmall', unTask ? '次 · 今日' : '/ ' + limit + ' 次');
-    var leftEl = document.getElementById('railQuotaLeft');
-    if (leftEl) {
-      var leftRow = leftEl.parentElement; /* 「剩余」整行（.kv） */
-      leftRow.hidden = false;
-      leftEl.textContent = unTask ? '不限' : Math.max(0, limit - q.used_tasks) + ' 次';
-    }
-    todayNote(unTask ? '不限（0=不限；管理员账号不限）' : '按 Asia/Shanghai 日切；取不到显示「—」，不估算。');
+    /* D-424：普通用户只显示今日已用次数，不展示“剩余/不限” */
+    fill('railQuotaSmall', '次 · 今日');
+    todayNote('按 Asia/Shanghai 日切');
     var tier = data.ai_tier && data.ai_tier.preferred;
     fill('railTier', tier === 'CLOUD' ? '云端' : (tier === 'LOCAL' ? '本地' : (tier === 'EXTRACTIVE' ? '提取式' : '—')));
   }, quotaFail);
@@ -303,11 +293,16 @@
   }
   function summaryText(item) {
     var head = item.summary_head ? String(item.summary_head).trim() : '';
-    if (!head) return '暂无摘要，点开查看任务详情。';
+    if (!head) return '暂无摘要，点开查看任务详情';
     return head.length >= 40 ? head + '…' : head;
   }
   /* escapeHtmlIndex 已收敛到共享 escape.js（T4.59）——属性上下文用 escapeAttr（含引号转义，比原行内补丁更严），
      文本上下文用 escapeHtml（与原 escapeHtmlIndex 逐字等价） */
+  /* D-424：最近任务卡用任务标题，不显示文件名 */
+  function cleanRecentName(raw) {
+    var n = String(raw || '').replace(/\.(mp3|wav|m4a|mp4|mov|mkv|srt|ass|txt|md)$/i, '');
+    return n.length > 60 ? n.slice(0, 60) + '…' : n;
+  }
   /* T4.98：包装成命名函数，粘贴提交成功后复用刷新（行为不变） */
   function loadRecentList() {
   getJson('api/v1/tasks?limit=3').then(function (data) {
@@ -315,21 +310,24 @@
     if (data.__httpStatus !== 200 || !Array.isArray(data.items) || !data.items.length) return; /* 保留空态提示 */
     var list = document.getElementById('recentList');
     list.innerHTML = data.items.map(function (item) {
-      var name = item.original_name || ('任务 ' + item.id);
-      var tpl = tplOf(item.template);
+      var name = item.display_name || item.ai_title || cleanRecentName(item.original_name) || ('任务 ' + item.id);
+      var kws = (Array.isArray(item.keywords) ? item.keywords : []).slice(0, 3).map(function (k) {
+        return '<span class="chip plain kchip">' + escapeHtml(k) + '</span>';
+      }).join('');
       var dur = (item.duration_sec === null || item.duration_sec === undefined) ? '' : '<span>' + fmtDuration(item.duration_sec) + '</span>';
-      return '<article class="note">' +
-        '<div class="note-icon ' + tpl.cls + '" aria-hidden="true">' + noteIcon(tpl.cls) + '</div>' +
+      var updated = item.updated_at ? '<span>更新于 ' + fmtClockShort(item.updated_at) + '</span>' : '';
+      return '<article class="note note-task">' +
         '<div class="note-main">' +
-        '<div class="note-top"><a href="task.html?id=' + item.id + '" class="note-title task-detail-link" data-task-id="' + item.id +
-        '" data-task-name="' + escapeAttr(name) + '">' + escapeHtml(name) + '</a>' +
-        '<span class="tag ' + tpl.cls + '">' + tpl.label + '</span></div>' +
+        '<div class="note-top"><a href="task.html?id=' + item.id + '" class="note-title task-detail-link" data-task-id=' + item.id +
+        ' data-task-name="' + escapeAttr(name) + '">“' + escapeHtml(name) + '”</a>' +
+        '<span class="status"><i class="dot ' + stDotClass(item.status) + '"></i>' + statusText(item.status) + '</span></div>' +
+        (kws ? '<div class="note-kws">' + kws + '</div>' : '') +
         '<p class="note-sum">' + escapeHtml(summaryText(item)) + '</p>' +
-        '<div class="note-meta"><span class="status"><i class="dot ' + stDotClass(item.status) + '"></i>' + statusText(item.status) + '</span>' +
-        '<span>' + fmtClockShort(item.created_at) + '</span>' + dur + '</div>' +
+        '<div class="note-meta">' + updated + dur + '</div>' +
         '</div>' +
-        '<div class="note-side"><a href="task.html?id=' + item.id + '" class="task-detail-link" data-task-id="' + item.id +
-        '" data-task-name="' + escapeAttr(name) + '" aria-label="查看任务 #' + item.id + ' 详情">详情</a></div>' +
+        '<div class="note-side"><a href="task.html?id=' + item.id + '" class="task-detail-link" data-task-id=' + item.id +
+        ' data-task-name="' + escapeAttr(name) + '" aria-label="查看任务 #' + item.id + ' 详情">详情</a></div>' +
+        '</article>';
         '</article>';
     }).join('');
     if (empty) empty.hidden = true;
@@ -354,7 +352,7 @@
   var pasteSubmitBtn = document.getElementById('pasteSubmitBtn');
   function setPasteQuotaLocked() {
     pasteSubmitBtn.disabled = true;
-    pasteHint.textContent = '今日任务额度已用完，明天再试。';
+    pasteHint.textContent = '今日任务额度已用完，明天再试';
   }
   getJson('api/v1/settings').then(function (data) {
     var remain = (data && data.__httpStatus === 200 && data.quota) ? data.quota.remaining_tasks : null;
@@ -600,8 +598,8 @@
   function enforceLimits() {
     if (state !== 'recording') return;
     var sec = Math.floor((Date.now() - startTime) / 1000);
-    if (sec >= window.__LIMITS.sec) { pendingReason = '已达 ' + window.__limitText.fmtSec(window.__LIMITS.sec) + '上限，自动停止。'; stopRecorder(); return; }
-    if (recBytes >= window.__LIMITS.bytes) { pendingReason = '录音体积已达 ' + window.__limitText.fmtBytes(window.__LIMITS.bytes) + '上限，自动停止。'; stopRecorder(); }
+    if (sec >= window.__LIMITS.sec) { pendingReason = '已达 ' + window.__limitText.fmtSec(window.__LIMITS.sec) + '上限，自动停止'; stopRecorder(); return; }
+    if (recBytes >= window.__LIMITS.bytes) { pendingReason = '录音体积已达 ' + window.__limitText.fmtBytes(window.__LIMITS.bytes) + '上限，自动停止'; stopRecorder(); }
   }
 
   /* T4.103：麦克风 / 标签页两路共用的「开始录制」核心
@@ -659,7 +657,7 @@
       showRec('info', '录音中…说完点「停止录制」。中途切到别的标签页不受影响。');
       s.getAudioTracks().forEach(function (t) {
         t.onended = function () {
-          if (state === 'recording') { pendingReason = '麦克风被占用或已断开，录音自动停止。'; stopRecorder(); }
+          if (state === 'recording') { pendingReason = '麦克风被占用或已断开，录音自动停止'; stopRecorder(); }
         };
       });
     }, function (err) {
@@ -683,7 +681,7 @@
       s = await navigator.mediaDevices.getDisplayMedia({ video: true, audio: true });
     } catch (e) {
       if (e && e.name === 'NotAllowedError') {
-        showRec('error', '已取消或未授权录制（不会创建任务）。');
+        showRec('error', '已取消或未授权录制（不会创建任务）');
       } else {
         showRec('error', '无法开始录制标签页声音：' + (e && e.name ? e.name : '未知原因') + '。可改用「文件」上传。');
       }
@@ -693,7 +691,7 @@
     var audios = s.getAudioTracks();
     if (audios.length === 0) {
       try { s.getTracks().forEach(function (t) { t.stop(); }); } catch (e2) { /* 已停则忽略 */ }
-      showRec('error', '没有选择「分享标签页音频」，已取消（不会创建任务）。');
+      showRec('error', '没有选择「分享标签页音频」，已取消（不会创建任务）');
       return;
     }
     captureMode = 'tab';
@@ -703,7 +701,7 @@
         if (state === 'recording') stopRecorder(); /* 「停止共享」：同一收尾，已录 Blob 保留 */
       };
     });
-    showRec('info', '正在录制标签页声音…点「停止录制」结束；不要关闭被录的标签页。');
+    showRec('info', '正在录制标签页声音…点「停止录制」结束；不要关闭被录的标签页');
   }
 
   recTabBtn.addEventListener('click', function () { startTabCapture(); });
@@ -734,7 +732,7 @@
   recSubmit.addEventListener('click', function () {
     if (!blob || state === 'uploading') return;
     var name = recName.value.trim();
-    if (!name) { showRec('error', '请先填写任务名称。'); return; }
+    if (!name) { showRec('error', '请先填写任务名称'); return; }
     state = 'uploading';
     recSubmit.disabled = true;
     showRec('info', '上传中…（' + fmtBytes(blob.size) + '，大录音可能需要一些时间）');
@@ -813,7 +811,7 @@
   previewBtn.addEventListener('click', function () {
     if (busy) return;
     var url = input.value.trim();
-    if (!url) { showMsg('error', '请先粘贴一个链接。'); return; }
+    if (!url) { showMsg('error', '请先粘贴一个链接'); return; }
     setBusy(true);
     showMsg('info', '预览中…');
     resetPreview();

@@ -3,7 +3,7 @@
 <head>
 <meta charset="UTF-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
-<meta name="description" content="首启安装向导：五项自检、创建管理员、完成初始化。">
+<meta name="description" content="首启安装向导：五项自检、创建管理员、完成初始化">
 <meta name="robots" content="noindex">
 <title>安装向导 · 录音纪要平台</title>
 <link rel="icon" href="data:image/svg+xml,%3Csvg xmlns=%27http://www.w3.org/2000/svg%27 viewBox=%270 0 16 16%27%3E%3Ctext y=%2713%27 font-size=%2713%27%3E%E2%96%B6%3C/text%3E%3C/svg%3E">
@@ -45,7 +45,7 @@ details.mn-setup-code[open] summary { margin-bottom: 10px; }
       <section id="scrCheck" class="mast auth-head">
         <p class="setup-steps" id="stepsCheck">第 1 步 / 共 3 步</p>
         <h1>欢迎使用</h1>
-        <p class="mn-sub hint">先检查这台机器上的五项依赖；全部通过（或先修再检）后创建管理员。</p>
+        <p class="mn-sub hint">先检查这台机器上的五项依赖；全部通过（或先修再检）后创建管理员</p>
         <ul class="setup-checks" id="checkList"></ul>
         <p class="error-text" id="checkError" hidden></p>
         <div class="setup-actions">
@@ -58,7 +58,7 @@ details.mn-setup-code[open] summary { margin-bottom: 10px; }
       <section id="scrAdmin" class="mast auth-head" hidden>
         <p class="setup-steps">第 2 步 / 共 3 步</p>
         <h1>创建管理员</h1>
-        <p class="mn-sub hint">这是本实例唯一的管理员认领入口；创建后安装向导将永久关闭。</p>
+        <p class="mn-sub hint">这是本实例唯一的管理员认领入口；创建后安装向导将永久关闭</p>
         <form id="adminForm" class="admin-form" novalidate>
           <div class="field">
             <label class="mn-login-label" for="suUsername">用户名（3–32 个字符）</label>
@@ -81,7 +81,7 @@ details.mn-setup-code[open] summary { margin-bottom: 10px; }
           </details>
           <p class="error-text" id="adminError" hidden></p>
           <button type="submit" id="adminSubmitBtn" class="btn mn-login-submit">创建管理员并进入系统</button>
-          <p class="hint mn-login-note">校验以服务端为准；安装码只在创建这一刻用到，创建成功后即失效。</p>
+          <p class="hint mn-login-note">校验以服务端为准；安装码只在创建这一刻用到，创建成功后即失效</p>
         </form>
       </section>
 
@@ -101,7 +101,7 @@ details.mn-setup-code[open] summary { margin-bottom: 10px; }
       <section id="scrLocked" class="mast auth-head" hidden>
         <p class="setup-steps">安装向导 · 已关闭</p>
         <h1>无法打开</h1>
-        <p class="mn-sub hint">本实例已完成初始化，请直接登录。</p>
+        <p class="mn-sub hint">本实例已完成初始化，请直接登录</p>
         <div class="setup-actions">
           <a class="btn" href="login.html">去登录页</a>
         </div>
@@ -170,7 +170,7 @@ details.mn-setup-code[open] summary { margin-bottom: 10px; }
       .then(function (data) {
         recheckBtn.disabled = false;
         if (!data) {
-          setCheckError('自检服务暂时不可用，请稍后点「重新检测」。');
+          setCheckError('自检服务暂时不可用，请稍后点「重新检测」');
           return;
         }
         renderChecks(data.checks || []);
@@ -178,7 +178,7 @@ details.mn-setup-code[open] summary { margin-bottom: 10px; }
       })
       .catch(function () {
         recheckBtn.disabled = false;
-        setCheckError('网络错误：连不上本机服务，请确认容器已全部 healthy。');
+        setCheckError('网络错误：连不上本机服务，请确认容器已全部 healthy');
       });
   }
 

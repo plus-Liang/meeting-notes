@@ -58,7 +58,12 @@
     if (historyCount) historyCount.textContent = String(items.length);
     if (historyCountTop) historyCountTop.textContent = String(items.length);
     if (historySelected) historySelected.innerHTML = '已选 <b>' + selected.length + '</b> / 2';
-    if (mergeBtn) mergeBtn.disabled = selected.length !== 2 || state.busy || state.merging;
+    if (mergeBtn) {
+      /* D-424：1 条=恢复、2 条=合并；未选禁用 */
+      mergeBtn.disabled = selected.length === 0 || state.busy || state.merging;
+      mergeBtn.textContent = selected.length === 2 ? '合并这两条回答'
+        : (selected.length === 1 ? '恢复这条回答' : '选中一条恢复 / 两条合并');
+    }
     if (!historyList) return;
 
     if (state.history.loading && !items.length) {
@@ -72,7 +77,7 @@
       return;
     }
     if (!items.length) {
-      historyList.innerHTML = '<div class="history-empty">还没有历史回答。<br>完成一次 Agent 分析后会出现在这里。</div>';
+      historyList.innerHTML = '<div class="history-empty">还没有历史回答<br>完成一次 Agent 分析后会出现在这里</div>';
       return;
     }
 
@@ -83,7 +88,7 @@
       var on = selected.indexOf(id) >= 0;
       var disabled = item.status !== 'succeeded';
       var summary = typeof item.summary === 'string' && item.summary.trim()
-        ? item.summary.trim() : (disabled ? '本次没有完成，没有可恢复的回答。' : '（无摘要）');
+        ? item.summary.trim() : (disabled ? '本次没有完成，没有可恢复的回答' : '（无摘要）');
       var sources = Array.isArray(item.source_task_ids) ? item.source_task_ids : [];
       var sourceText = sources.length
         ? '<span>来源 ' + sources.map(function (sid) { return '#' + esc(sid); }).join('、') + '</span>' : '';
@@ -133,10 +138,10 @@
           return alive[String(id)];
         }).slice(0, 2);
       } else if (data.__httpStatus === 401) {
-        state.history.error = '登录已失效，请刷新页面重新登录。';
+        state.history.error = '登录已失效，请刷新页面重新登录';
       } else {
         state.history.error = typeof data.message === 'string' && data.message.trim()
-          ? data.message : '历史回答加载失败，请稍后重试。';
+          ? data.message : '历史回答加载失败，请稍后重试';
       }
       renderHistory();
     });
@@ -183,6 +188,8 @@
       toast('这条会话没有完成，没有可恢复的回答');
       return;
     }
+    state.history.selected = [];
+    renderHistory();
     setMode('materials');
     stopPolling();
     state.active = null;
@@ -316,7 +323,7 @@
         encodeURIComponent(source.task_id) + '">' + label + '</a>' + quote + '</div>');
     });
     html += '<div class="multi-src"><div class="src-label">来源</div>' +
-      (sourceLines.length ? sourceLines.join('') : '<div class="src-line">本次没有可引用的来源。</div>') + '</div>';
+      (sourceLines.length ? sourceLines.join('') : '<div class="src-line">本次没有可引用的来源</div>') + '</div>';
 
     if (notes.length) {
       html += '<div class="notes"><div class="notes-label">备注</div><ul>';
@@ -328,7 +335,7 @@
     var totalSources = isNum(stats.sources) ? stats.sources : sources.length;
     html += '<div class="stats">合并 <b>' + intText(sessions) + '</b> 条回答 · 来源 <b>' +
       intText(totalSources) + '</b> 条</div>';
-    html += '<div class="disclaimer">AI 生成，请核对来源；合并结果只读。</div>';
+    html += '<div class="disclaimer">AI 生成，请核对来源；合并结果只读</div>';
     var exportMarkdown = buildExportMarkdown({
       title: 'Agent 合并结果',
       summary: summary,
@@ -386,7 +393,12 @@
   /* ---------- P1a：回答历史事件 ---------- */
   if (historyRefresh) historyRefresh.addEventListener('click', loadHistory);
 
-  if (mergeBtn) mergeBtn.addEventListener('click', mergeSelectedHistory);
+  if (mergeBtn) mergeBtn.addEventListener('click', function () {
+    var picked = (state.history.selected || []).slice(0, 2);
+    if (picked.length === 1) restoreHistory(picked[0]);
+    else if (picked.length === 2) mergeSelectedHistory();
+    else toast('先点一条历史回答');
+  });
 
   if (historyToggle) {
     historyToggle.addEventListener('click', function () {
@@ -405,12 +417,8 @@
       var card = e.target.closest('.history-card');
       if (!card) return;
       var id = card.getAttribute('data-session');
-      if (e.target.closest('.history-check')) {
-        e.preventDefault();
-        toggleHistorySelection(id);
-        return;
-      }
-      restoreHistory(id);
+      e.preventDefault();
+      toggleHistorySelection(id);
     });
     historyList.addEventListener('keydown', function (e) {
       if (e.key !== 'Enter' && e.key !== ' ') return;
@@ -418,8 +426,7 @@
       if (!card) return;
       e.preventDefault();
       var id = card.getAttribute('data-session');
-      if (e.target.closest('.history-check')) toggleHistorySelection(id);
-      else restoreHistory(id);
+      toggleHistorySelection(id);
     });
   }
 

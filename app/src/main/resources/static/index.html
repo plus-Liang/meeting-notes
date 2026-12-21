@@ -3,7 +3,7 @@
 <head>
 <meta charset="UTF-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
-<meta name="description" content="自托管录音转写：上传音/视频文件，自动生成结构化纪要、摘要、关键词与要点。">
+<meta name="description" content="自托管录音转写：上传音/视频文件，自动生成结构化纪要、摘要、关键词与要点">
 <title>工作台 · 录音纪要</title>
 <link rel="icon" href="data:image/svg+xml,%3Csvg xmlns=%27http://www.w3.org/2000/svg%27 viewBox=%270 0 16 16%27%3E%3Ctext y=%2713%27 font-size=%2713%27%3E%E2%96%B6%3C/text%3E%3C/svg%3E">
 <link rel="stylesheet" href="tokens.css">
@@ -52,7 +52,6 @@
       <a class="side-item agent-nav" href="agent-preview.html">
         <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M12 3l1.7 5.3L19 10l-5.3 1.7L12 17l-1.7-5.3L5 10l5.3-1.7z"/><path d="M19 16l.9 2.1L22 19l-2.1.9L19 22l-.9-2.1L16 19l2.1-.9z"/></svg>
         <span>Agent</span>
-        <i class="dot" aria-hidden="true"></i>
       </a>
     </nav>
 
@@ -100,7 +99,7 @@
         </div>
         <div class="q-body">
           <div class="q-title">上传录音</div>
-          <p class="q-desc">会议、课程、采访，拖进来就能转写。</p>
+          <p class="q-desc">会议、课程、采访，拖进来就能转写</p>
         </div>
         <div class="q-foot"><span class="q-link">选择文件 <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" aria-hidden="true"><path d="M5 12h14M13 6l6 6-6 6"/></svg></span></div>
       </button>
@@ -111,7 +110,7 @@
         </div>
         <div class="q-body">
           <div class="q-title">粘贴文本</div>
-          <p class="q-desc">现成的转写稿、聊天记录，直接进模板。</p>
+          <p class="q-desc">现成的转写稿、聊天记录，直接进模板</p>
         </div>
         <div class="q-foot"><span class="q-link">填入文本 <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" aria-hidden="true"><path d="M5 12h14M13 6l6 6-6 6"/></svg></span></div>
       </button>
@@ -122,7 +121,7 @@
         </div>
         <div class="q-body">
           <div class="q-title">导入链接</div>
-          <p class="q-desc">贴一条视频或播客，抓取后自动整理。</p>
+          <p class="q-desc">贴一条视频或播客，抓取后自动整理</p>
         </div>
         <div class="q-foot"><span class="q-link">粘贴链接 <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" aria-hidden="true"><path d="M5 12h14M13 6l6 6-6 6"/></svg></span></div>
       </button>
@@ -135,7 +134,7 @@
         </div>
         <div class="q-body">
           <div class="q-title">Agent 整理</div>
-<p class="q-desc">从材料里找关联结论，跨材料串联上次的内容。</p>
+<p class="q-desc">从材料里找关联结论，跨材料串联上次的内容</p>
         </div>
         <div class="q-foot"><span class="q-link">打开 Agent <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" aria-hidden="true"><path d="M5 12h14M13 6l6 6-6 6"/></svg></span></div>
       </a>
@@ -143,14 +142,14 @@
 
     <!-- 最近材料（真实 /api/v1/tasks?limit=3）+ 右栏真实用量 -->
     <div class="workspace">
-      <section class="panel recent-panel" aria-label="最近材料">
+      <section class="panel recent-panel" aria-label="最近任务">
         <div class="panel-head">
-          <div class="panel-title">最近材料 <span class="count" id="recentCount">—</span></div>
+          <div class="panel-title">最近任务 <span class="count" id="recentCount">—</span></div>
           <a class="panel-more" href="tasks.html">查看全部 →</a>
         </div>
         <div id="recentCard" class="recent-ledger">
           <div id="recentList" class="note-list"></div>
-          <p class="hint" id="recentEmpty" style="padding:0 18px 14px;margin:0">还没有任务：点上方快捷卡「上传录音」「粘贴文本」或「导入链接」，提交第一条材料。</p>
+          <p class="hint" id="recentEmpty" style="padding:0 18px 14px;margin:0">还没有任务：点上方快捷卡「上传录音」「粘贴文本」或「导入链接」，提交第一条材料</p>
         </div>
       </section>
 
@@ -169,8 +168,7 @@
         <section class="rail-card" aria-labelledby="todayQuotaTitle">
           <div class="rail-title" id="todayQuotaTitle">今日使用 <span class="meta">任务额度</span></div>
           <div class="quota-big"><b id="railQuotaBig">–</b><span id="railQuotaSmall">/ – 次</span></div>
-          <div class="kv"><span>剩余</span><b id="railQuotaLeft">–</b></div>
-          <p class="rail-note" id="todayQuotaNote">按 Asia/Shanghai 日切；取不到显示「—」，不估算。</p>
+          <p class="rail-note" id="todayQuotaNote">按 Asia/Shanghai 日切；取不到显示「—」，不估算</p>
         </section>
 
         <section class="rail-card" aria-labelledby="opsTitle">
@@ -202,7 +200,7 @@
     <div class="submit-dialog-head">
       <div class="submit-dialog-titles">
         <h2 id="submitDialogTitle">提交材料</h2>
-        <p class="submit-dialog-sub">文件 / 直链 / 录音 / 粘贴；摘要模板对四种方式都生效，模型由服务端默认配置决定。</p>
+        <p class="submit-dialog-sub">文件 / 直链 / 录音 / 粘贴；摘要模板对四种方式都生效，模型由服务端默认配置决定</p>
       </div>
       <button type="button" class="submit-dialog-close" id="submitClose" aria-label="关闭提交材料">
         <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" aria-hidden="true"><path d="M6 6l12 12M18 6L6 18"/></svg>
@@ -229,7 +227,7 @@
             <option value="podcast">播客</option>
             <option value="shortvideo">短视频</option>
           </select>
-          <span class="hint">默认只做内容总结；需要会议/课程等写法时可在详情页重新生成。</span>
+          <span class="hint">默认只做内容总结；需要会议/课程等写法时可在详情页重新生成</span>
         </div>
 
         <!-- 2026-12-20：提交页不再让用户选模型（原「模型选择」整栏已删除，含两个下拉与预设行）：
@@ -242,7 +240,7 @@
           <h2>音视频文件</h2>
           <p id="fileInletDesc">拖入或选择文件，默认按内容总结整理。单文件 400 MB、4 小时以内，可一次批量 20 个。</p>
           <p class="hint" id="nearFieldHint">录音质量提示：会议室、大教室这类远场，把手机或麦克风放近讲者再录，
-            近场转写准得多（实测近场错字约一成，远处可到三四成甚至更高）；已经有清晰录音的可直接上传。</p>
+            近场转写准得多（实测近场错字约一成，远处可到三四成甚至更高）；已经有清晰录音的可直接上传</p>
           <div id="dropZone" class="drop-zone" tabindex="0" role="button" aria-label="点击选择或拖入音视频文件">
             <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
               <path d="M12 16V4"/><path d="M7 9l5-5 5 5"/><path d="M4 15v3a2 2 0 0 0 2 2h12a2 2 0 0 0 2-2v-3"/>
@@ -266,7 +264,7 @@
           <div id="batch-result" hidden>
             <p class="ok-text" id="batch-summary-line"></p>
             <ul id="batch-items" class="file-list"></ul>
-            <p class="hint">失败的文件可修改后重新提交；进入 <a href="tasks.html">任务台账</a> 可对失败（DEAD）任务批量重试。</p>
+            <p class="hint">失败的文件可修改后重新提交；进入 <a href="tasks.html">任务台账</a> 可对失败（DEAD）任务批量重试</p>
           </div>
         </div>
       </section>
@@ -275,7 +273,7 @@
       <section class="submit-panel" id="submitPanelLink" role="tabpanel" aria-labelledby="submitTabLink" tabindex="0" hidden>
         <div class="inlet">
           <h2>音视频直链</h2>
-          <p>贴入音视频直链可直接转写；平台页面链接先出确认卡核对标题与时长，不抓取内容。</p>
+          <p>贴入音视频直链可直接转写；平台页面链接先出确认卡核对标题与时长，不抓取内容</p>
           <div class="link-field">
             <label class="hint" for="linkUrl">链接</label>
             <input type="text" id="linkUrl" maxlength="2000" autocomplete="off" spellcheck="false"
@@ -312,7 +310,7 @@
           <h2>麦克风录音</h2>
           <p id="recIntro">用麦克风录你说话的声音（录不到电脑里播放的声音）。想录网页/会议/播放器里的声音，用下面的「录制标签页声音」。单次上限 4 小时 / 400 MB。</p>
           <p class="hint" id="recNearFieldHint">现场录音：手机或麦克风离讲者越近越好；坐在后排、房间回响大时错字会明显增多，
-            重要内容建议录完先看一眼转写稿。</p>
+            重要内容建议录完先看一眼转写稿</p>
           <div class="acts">
             <button id="recBtn" class="btn ghost">开始录制</button>
             <button id="recTabBtn" class="btn ghost">录制标签页声音</button>
@@ -324,7 +322,7 @@
             <div class="tpl-pick">
               <label for="recName">任务名称</label>
               <input type="text" id="recName" maxlength="80" autocomplete="off" spellcheck="false">
-              <span class="hint">模板用上方的「摘要模板」选择，默认内容总结。</span>
+              <span class="hint">模板用上方的「摘要模板」选择，默认内容总结</span>
             </div>
             <div class="acts">
               <button id="recSubmit" class="btn sm">提交转写</button>
@@ -338,7 +336,7 @@
       <section class="submit-panel" id="submitPanelPaste" role="tabpanel" aria-labelledby="submitTabPaste" tabindex="0" hidden>
         <div class="inlet">
           <h2>粘贴文本</h2>
-          <p>把会议记录、访谈逐字稿或任何纯文本贴进来，默认整理成内容总结；10–100000 字符。</p>
+          <p>把会议记录、访谈逐字稿或任何纯文本贴进来，默认整理成内容总结；10–100000 字符</p>
           <textarea id="pasteText" rows="8" maxlength="100000" aria-label="粘贴文本" placeholder="把会议记录、访谈逐字稿或任何纯文本贴到这里（10–100000 字符）"></textarea>
           <div class="paste-actions">
             <button type="button" class="btn-secondary" id="pasteSubmitBtn">提交为文本任务</button>

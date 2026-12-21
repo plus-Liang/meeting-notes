@@ -17,11 +17,11 @@
      人话优先接口 error_message（dead_letter.reason）；无则用前端码→文案映射（与后端
      FailureReason.java 同文案，两处必须同步改）；未知码原样显示不编造。全部 escapeHtml/escapeAttr。 */
   var FAILURE_TEXT = {
-    STORAGE_ERROR: { title: '文件读取失败', hint: '检查对象存储是否可用、文件是否被移动或删除；重新提交即可重试。' },
-    ASR_ERROR: { title: '语音识别失败', hint: '检查 ASR 容器是否健康（`/api/v1/admin/storage` 页或 `docker logs`）；换一种音频格式再试。' },
-    WORKER_CRASH: { title: '处理进程异常中断', hint: '该任务连续中断已达上限；查看 `docker logs` 中 `taskId` 对应的 ERROR，必要时重启服务。' },
-    QUEUE_UNAVAILABLE: { title: '队列不可用', hint: 'Redis 可能不可用；恢复后点「重试」即可。' },
-    UNKNOWN_ERROR: { title: '未知错误', hint: '把这段错误码复制给开发者，或查看容器日志。' }
+    STORAGE_ERROR: { title: '文件读取失败', hint: '检查对象存储是否可用、文件是否被移动或删除；重新提交即可重试' },
+    ASR_ERROR: { title: '语音识别失败', hint: '检查 ASR 容器是否健康（`/api/v1/admin/storage` 页或 `docker logs`）；换一种音频格式再试' },
+    WORKER_CRASH: { title: '处理进程异常中断', hint: '该任务连续中断已达上限；查看 `docker logs` 中 `taskId` 对应的 ERROR，必要时重启服务' },
+    QUEUE_UNAVAILABLE: { title: '队列不可用', hint: 'Redis 可能不可用；恢复后点「重试」即可' },
+    UNKNOWN_ERROR: { title: '未知错误', hint: '把这段错误码复制给开发者，或查看容器日志' }
   };
 
   function failureHintOf(code) {
@@ -206,7 +206,7 @@
     var visible = rows.slice(0, EVIDENCE_INITIAL);
     return '<div class="section" id="evidenceBox"><div class="section-head"><h2>原文证据</h2>' +
       '<span class="hint">' + rows.length + ' 条</span></div>' +
-      '<p class="hint" style="margin:8px 0 0">来自本任务转写分段；说话人只显示已标注内容，未标注不显示。</p>' +
+      '<p class="hint" style="margin:8px 0 0">来自本任务转写分段；说话人只显示已标注内容，未标注不显示</p>' +
       '<ol class="evidence-list" id="evidenceList">' + visible.map(evidenceItemHtml).join('') + '</ol>' +
       (rows.length > visible.length
         ? '<p style="margin:12px 0 0"><button type="button" class="btn-secondary" id="evidenceMoreBtn">显示全部 ' +
@@ -247,7 +247,7 @@
           (explanation ? '<p class="quiz-e"><strong>解析：</strong>' + escapeHtml(explanation) + '</p>' : '') + '</li>';
       }).join('') + '</ol>';
     } else {
-      html += '<p class="hint" style="margin:0 0 10px">默认不出题；点击按钮后由 AI 根据本任务内容生成 3 道题（单独计量）。</p>';
+      html += '<p class="hint" style="margin:0 0 10px">默认不出题；点击按钮后由 AI 根据本任务内容生成 3 道题（单独计量）</p>';
     }
     if (offline) {
       html += '<p style="margin:0"><button type="button" class="btn-secondary" id="quizBtn" disabled>生成自测题</button></p>' +
@@ -411,7 +411,7 @@
 
   /* D-072 语义：null = AI 未启用或生成失败；[] = 确实没有内容。两者文案必须区分 */
   function nullHint() {
-    return '<p class="hint">AI 未启用或本次未生成，暂无内容。</p>';
+    return '<p class="hint">AI 未启用或本次未生成，暂无内容</p>';
   }
 
   /* T4.15c：区分"没识别到语音"与"AI 没跑成"两种真实原因——
@@ -419,14 +419,14 @@
   function noSpeechHint(text) {
     return '<p class="hint">' + text + '</p>';
   }
-  var NO_SPEECH_SUMMARY = '这段音频未识别到语音（可能是纯音乐、静音或无人声），所以没有摘要和关键词。';
+  var NO_SPEECH_SUMMARY = '这段音频未识别到语音（可能是纯音乐、静音或无人声），所以没有摘要和关键词';
 
   /* T4.23（D-121）：摘要依据——逐摘要句在原文里按连续 2–3 句窗口找依据（口径复用 mnGroundSummaryWindow）；
      T4.120：三档文案抽常量——摘要常是跨句压缩改写，0 命中是正常现象；
      绝不声称是模型给出的依据 */
   var SUMMARY_GROUND_TITLE = '摘要依据 · 逐句对齐 '; /* 后接 'k/N' */
   var SUMMARY_GROUND_MISS  = '改写表述，未逐句对上原文';
-  var SUMMARY_GROUND_ZERO  = '摘要经压缩改写，未逐句对上原文；可点右栏关键词核查原文。';
+  var SUMMARY_GROUND_ZERO  = '摘要经压缩改写，未逐句对上原文；可点右栏关键词核查原文';
   function summaryGroundHtml(data) {
     if (!data.summary || transcript === '') return '';
     var grounds = mnGroundSummaryWindow(data.summary, transcript);
@@ -454,7 +454,7 @@
      T4.41：关键词独立成块（定稿稿骨架：右栏 关键词/模板/转写口径/导出） */
   function keywordsHtml(data) {
     if (!data.keywords || !data.keywords.length) {
-      return data.keywords ? '<div class="section"><h2>关键词</h2><p class="hint" style="margin:0">没有关键词。</p></div>' : '';
+      return data.keywords ? '<div class="section"><h2>关键词</h2><p class="hint" style="margin:0">没有关键词</p></div>' : '';
     }
     var html = '<div class="section"><h2>关键词</h2>';
     html += '<div class="chips">' + data.keywords.map(function (k) {
@@ -463,7 +463,7 @@
         (hit ? ' data-keyword="' + escapeHtml(k) + '" title="定位到原文"' : ' disabled') + '>' +
         escapeHtml(k) + '</button>';
     }).join('') + '</div>' +
-      '<p class="hint" style="margin:4px 0 0">点关键词可跳到逐字稿中匹配到的句子。</p>';
+      '<p class="hint" style="margin:4px 0 0">点关键词可跳到逐字稿中匹配到的句子</p>';
     return html + '</div>';
   }
 
@@ -517,7 +517,7 @@
       '<dt>选型来源</dt><dd>' + escapeHtml(sourceText) + '</dd>' +
       (priceText ? '<dt>单价快照</dt><dd>' + escapeHtml(priceText) + '</dd>' : '') +
       '<dt>费用合计</dt><dd>' + escapeHtml(costText) + '</dd>' +
-      '</dl><p class="hint" style="margin:8px 0 0">任务已锁定本次模型与价格快照；要改模型请新建任务。</p></div>';
+      '</dl><p class="hint" style="margin:8px 0 0">任务已锁定本次模型与价格快照；要改模型请新建任务</p></div>';
   }
 
   function summaryHtml(data) {
@@ -533,7 +533,7 @@
   function keypointsHtml(data) {
     var html = '<div class="section"><h2>要点</h2>';
     if (!data.keypoints || !data.keypoints.length) {
-      html += '<p class="hint" style="margin:0">AI 未启用或本次未生成，暂无要点。</p>';
+      html += '<p class="hint" style="margin:0">AI 未启用或本次未生成，暂无要点</p>';
     } else {
       html += '<ol class="keypoints">' + data.keypoints.map(function (kp) {
         return '<li><strong>' + escapeHtml(kp.title) + '</strong>：' + escapeHtml(kp.detail) + '</li>';
@@ -596,7 +596,7 @@
       '<span class="batch-actions"><button type="button" class="btn-secondary" id="copyTranscriptBtn">复制全文</button>' +
       '<span class="copied-text" id="copiedHint" hidden>已复制</span></span></div>';
     if (data.transcript === '') {
-      html += '<p class="empty-tip">未识别到语音内容：这段音频里没有可识别的人声（可能是纯音乐、静音或无人声）。</p>';
+      html += '<p class="empty-tip">未识别到语音内容：这段音频里没有可识别的人声（可能是纯音乐、静音或无人声）</p>';
     } else {
       var sents = mnSplitSentences(transcript);
       displayText = sents.join('\n');
@@ -662,7 +662,7 @@
             '<button type="button" class="chip-x" data-label="' + escapeHtml(l) +
             '" aria-label="删除标签"> ×</button></span>';
         }).join('')
-      : '<p class="hint" style="margin:0">暂无标签。</p>';
+      : '<p class="hint" style="margin:0">暂无标签</p>';
     chips.querySelectorAll('.chip-x').forEach(function (x) {
       x.addEventListener('click', function () {
         var label = x.getAttribute('data-label');
@@ -684,14 +684,14 @@
       if (resp.__httpStatus === 200) {
         meta = { labels: resp.labels || [], favorite: !!resp.favorite };
         renderMeta();
-        msg.textContent = '已保存。';
+        msg.textContent = '已保存';
       } else {
         msg.textContent = '保存失败（' + (resp.code || resp.__httpStatus) + '）：' + (resp.message || '未知错误');
       }
     }, function () {
       addBtn.disabled = false;
       favBtn.disabled = false;
-      msg.textContent = '保存失败：服务暂时不可用。';
+      msg.textContent = '保存失败：服务暂时不可用';
     });
   }
 
@@ -743,7 +743,7 @@
     btn.addEventListener('click', async function () {
       var template = sel.value;
       if (!template) {
-        msg.textContent = '请先选择要重新生成的模板（会议/课程/访谈/播客/短视频）。';
+        msg.textContent = '请先选择要重新生成的模板（会议/课程/访谈/播客/短视频）';
         return;
       }
       /* T4.57：站内确认弹窗（共享 confirm.js）——焦点落「取消」，Esc/遮罩=取消 */
@@ -764,7 +764,7 @@
           (resp.message || '未知错误') + '。原结果未被修改。';
       }, function () {
         btn.disabled = false;
-        msg.textContent = '重新生成失败：服务暂时不可用，请稍后重试。';
+        msg.textContent = '重新生成失败：服务暂时不可用，请稍后重试';
       });
     });
   }
@@ -821,7 +821,7 @@
         if (chip.disabled) return;
         var scene = chip.getAttribute('data-scene');
         if (scene === current) {
-          show('当前已是「' + sceneText(scene) + '」角度。', false);
+          show('当前已是「' + sceneText(scene) + '」角度', false);
           return;
         }
         setBusy(true);
@@ -834,14 +834,14 @@
           }
           setBusy(false);
           if (resp.__httpStatus === 0) {
-            show('换角度失败：服务暂时不可用，请稍后重试。', true);
+            show('换角度失败：服务暂时不可用，请稍后重试', true);
             return;
           }
           show('换角度失败（' + (resp.code || resp.__httpStatus) + '）：' +
             (resp.message || '未知错误') + '。', true);
         }, function () {
           setBusy(false);
-          show('换角度失败：服务暂时不可用，请稍后重试。', true);
+          show('换角度失败：服务暂时不可用，请稍后重试', true);
         });
       });
     });
@@ -877,7 +877,7 @@
         btn.disabled = false;
         btn.removeAttribute('data-busy');
         btn.textContent = quizQuestions(data).length ? '重新生成自测题' : '生成自测题';
-        if (msg) msg.textContent = '生成失败：服务暂时不可用，请稍后重试。';
+        if (msg) msg.textContent = '生成失败：服务暂时不可用，请稍后重试';
       });
     });
   }
@@ -935,9 +935,9 @@
           badge.textContent = '已撤销';
           meta.textContent = shareMetaText(item);
           btn.remove();
-          msg.textContent = '已撤销该链接，对方打开即 404。';
+          msg.textContent = '已撤销该链接，对方打开即 404';
         }, function () {
-          msg.textContent = '撤销失败：服务暂时不可用。';
+          msg.textContent = '撤销失败：服务暂时不可用';
         });
       });
       row.appendChild(btn);
@@ -972,7 +972,7 @@
         if (!resp.items.length) {
           var empty = document.createElement('p');
           empty.className = 'hint';
-          empty.textContent = '还没有分享链接，点「生成只读分享链接」创建。';
+          empty.textContent = '还没有分享链接，点「生成只读分享链接」创建';
           listEl.appendChild(empty);
           return;
         }
@@ -990,9 +990,9 @@
           urlEl.textContent = fullUrl;
           /* T4.113：生成即自动复制，并重拉列表（新链接出现在列表顶部） */
           mnCopyText(fullUrl, function () {
-            msg.textContent = '链接只显示这一次，已复制。';
+            msg.textContent = '链接只显示这一次，已复制';
           }, function () {
-            msg.textContent = '链接只显示这一次，请立即复制保存。';
+            msg.textContent = '链接只显示这一次，请立即复制保存';
           });
           loadList();
         } else {
@@ -1001,12 +1001,12 @@
       }, function () {
         createBtn.disabled = false;
         result.hidden = false;
-        msg.textContent = '生成失败：服务暂时不可用，请稍后重试。';
+        msg.textContent = '生成失败：服务暂时不可用，请稍后重试';
       });
     });
     document.getElementById('shareCopyBtn').addEventListener('click', function () {
-      mnCopyText(fullUrl || '', function () { msg.textContent = '已复制链接。'; },
-        function () { msg.textContent = '复制失败，请手动选择链接复制。'; });
+      mnCopyText(fullUrl || '', function () { msg.textContent = '已复制链接'; },
+        function () { msg.textContent = '复制失败，请手动选择链接复制'; });
     });
     document.getElementById('shareRevokeAllBtn').addEventListener('click', async function () {
       /* T4.57：站内确认弹窗（共享 confirm.js）——破坏性操作，焦点落「取消」 */
@@ -1017,13 +1017,13 @@
       }))) return;
       sendJson('api/v1/tasks/' + data.task_id + '/share', 'DELETE').then(function (resp) {
         if (resp.__httpStatus === 200) {
-          msg.textContent = '已撤销 ' + (resp.revoked || 0) + ' 条链接。';
+          msg.textContent = '已撤销 ' + (resp.revoked || 0) + ' 条链接';
           result.hidden = true;
           loadList(); /* T4.113：整批撤销后刷新列表（全部变已撤销） */
         } else {
           msg.textContent = '撤销失败（' + (resp.code || resp.__httpStatus) + '）：' + (resp.message || '未知错误');
         }
-      }, function () { msg.textContent = '撤销失败：服务暂时不可用。'; });
+      }, function () { msg.textContent = '撤销失败：服务暂时不可用'; });
     });
   }
 
@@ -1049,7 +1049,7 @@
         msgEl.textContent = '删除失败（' + (resp.code || resp.__httpStatus) + '）：' + (resp.message || '未知错误');
       }, function () {
         btn.disabled = false;
-        msgEl.textContent = '删除失败：服务暂时不可用，请稍后重试。';
+        msgEl.textContent = '删除失败：服务暂时不可用，请稍后重试';
       });
     });
   }
@@ -1087,7 +1087,7 @@
     btn.addEventListener('click', function () {
       var include = selectedInclude();
       if (!include) {
-        msgEl.textContent = '至少勾选一项才能导出。';
+        msgEl.textContent = '至少勾选一项才能导出';
         return;
       }
       btn.disabled = true;
@@ -1115,7 +1115,7 @@
           btn.disabled = false;
         });
       }, function () {
-        msgEl.textContent = '导出失败：服务暂时不可用，请稍后重试。';
+        msgEl.textContent = '导出失败：服务暂时不可用，请稍后重试';
         btn.disabled = false;
       });
     });
@@ -1129,7 +1129,7 @@
     var hasSegments = Array.isArray(data.segments) && data.segments.length > 0;
     if (!hasSegments) {
       btn.disabled = true;
-      if (msgEl) msgEl.textContent = '这份材料没有时间轴（文本粘贴导入），无法导出字幕；可导 Markdown/文本。';
+      if (msgEl) msgEl.textContent = '这份材料没有时间轴（文本粘贴导入），无法导出字幕；可导 Markdown/文本';
       return;
     }
     btn.addEventListener('click', function () {
@@ -1154,11 +1154,11 @@
           a.click();
           a.remove();
           URL.revokeObjectURL(a.href);
-          if (msgEl) msgEl.textContent = '已开始下载 ' + dlName + '（把字幕导入剪映/PR/播放器即可与录音对齐）。';
+          if (msgEl) msgEl.textContent = '已开始下载 ' + dlName + '（把字幕导入剪映/PR/播放器即可与录音对齐）';
           btn.disabled = false;
         });
       }, function () {
-        if (msgEl) msgEl.textContent = '字幕导出失败：服务暂时不可用，请稍后重试。';
+        if (msgEl) msgEl.textContent = '字幕导出失败：服务暂时不可用，请稍后重试';
         btn.disabled = false;
       });
     });
@@ -1398,7 +1398,7 @@
       '<p class="mn-v7-scene-note">按另一种用途重看这份材料。只重跑结构化，不重跑转写、不消耗配额；会覆盖当前摘要/要点等结果。</p>' +
       '<div class="chips mn-v7-scene-chips" id="sceneChips" role="group" aria-label="换角度">' + chips + '</div>' +
       '<p class="mn-v7-scene-note">当前后端只支持 会议 / 课程 / 短视频 / 通用；其余场景需后端支持，暂不可点击。「我的场景」为自定义提示词，当前同样不可用。</p>' +
-      '<p class="hint mn-v7-scene-msg" id="sceneMineMsg" hidden>「我的场景」需要后端支持自定义提示词，当前不可用。</p>' +
+      '<p class="hint mn-v7-scene-msg" id="sceneMineMsg" hidden>「我的场景」需要后端支持自定义提示词，当前不可用</p>' +
       '<p class="hint mn-v7-scene-msg" id="sceneMsg" hidden></p>' +
       '</div></div></div>';
   }
@@ -1606,7 +1606,7 @@
     var askBtn = document.getElementById('v7AskBtn');
     if (askBtn) {
       askBtn.addEventListener('click', function () {
-        mnToast('追问需要 Agent 接入，当前入口不可用（Agent 仍是原型）。');
+        mnToast('追问需要 Agent 接入，当前入口不可用（Agent 仍是原型）');
       });
     }
 
@@ -1674,7 +1674,7 @@
     if (renameActive) return false; /* T4.43：改名编辑中轮询不重绘（finish 先清 renameActive 再 render） */
     if (data.__httpStatus === 404) {
       card.innerHTML = '<h1>任务不存在</h1>' +
-        '<p class="hint">任务 #' + escapeHtml(id) + ' 不存在或不可见（404 TASK_NOT_FOUND）。' +
+        '<p class="hint">任务 #' + escapeHtml(id) + ' 不存在或不可见（404 TASK_NOT_FOUND）' +
         '请从<a href="tasks.html">任务列表</a>进入。</p>';
       return true;
     }
@@ -1698,13 +1698,13 @@
     } else if (status === 'RETRYING') {
       /* T4.95：结构化原因/建议/已尝试前置（原「原因：」行并入 failureHtml，避免重复展示） */
       body = failureHtml(data) +
-        '<div class="section"><p class="error-text">转写遇到问题，正在自动重试，请稍候（每 3 秒自动刷新）。</p>' +
+        '<div class="section"><p class="error-text">转写遇到问题，正在自动重试，请稍候（每 3 秒自动刷新）</p>' +
         '</div>';
     } else if (status === 'DEAD') {
       /* T4.95：同上；「原因：」行并入 failureHtml */
       body = failureHtml(data) +
-        '<div class="section"><p class="error-text">转写失败。</p>' +
-        '<p class="hint">请检查 ASR 服务是否正常后，可在<a href="tasks.html">任务列表</a>按"失败"筛选并批量重试。</p></div>';
+        '<div class="section"><p class="error-text">转写失败</p>' +
+        '<p class="hint">请检查 ASR 服务是否正常后，可在<a href="tasks.html">任务列表</a>按"失败"筛选并批量重试</p></div>';
     } else if (status === 'DONE') {
       /* P6 详情 v7：左（16:9 媒体 + 原文卡）/ 右（AI 总结 + 原文 tab），底部工具条横跨；
          次要功能（导出/分享/标签/模板/自测题/模型费用/转写口径/删除）收进顶部「更多」。 */
@@ -1966,7 +1966,7 @@
               : '') +
             '<p>' + escapeHtml(b.text) + '</p></div>';
         }).join('')
-      : '<p class="mn-v7-empty">这段音频未识别到语音内容，没有可展示的原文。</p>';
+      : '<p class="mn-v7-empty">这段音频未识别到语音内容，没有可展示的原文</p>';
     return '<div class="mn-v7-card mn-v7-origin" id="originCard">' +
       '<div class="mn-v7-card-head"><b>原文</b>' +
       (sub ? '<span class="mn-v7-card-sub">' + escapeHtml(sub) + '</span>' : '') +

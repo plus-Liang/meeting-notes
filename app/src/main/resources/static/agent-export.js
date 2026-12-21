@@ -82,7 +82,7 @@
     return '<div class="export-bar">' +
       '<button type="button" class="btn mini" data-act="copy-md"' + flag + '>复制 Markdown</button>' +
       '<button type="button" class="btn mini" data-act="export-md"' + flag + '>导出 .md</button>' +
-      (disabled ? '<span class="export-hint">本次结果为空，暂无可复制/导出的内容。</span>' : '') +
+      (disabled ? '<span class="export-hint">本次结果为空，暂无可复制/导出的内容</span>' : '') +
       '</div>';
   }
 

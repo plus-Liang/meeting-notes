@@ -100,7 +100,7 @@
   function renderPickerRows(emptyHtml) {
     var items = state.picker.items || [];
     if (!items.length) {
-      pickerList.innerHTML = emptyHtml || ('<div class="picker-empty">没有符合条件的已完成材料。<br>' +
+      pickerList.innerHTML = emptyHtml || ('<div class="picker-empty">没有符合条件的已完成材料<br>' +
         '先去工作台处理完一条材料，或换个关键词/类型。</div>');
       updatePickerCount();
       return;
@@ -141,10 +141,10 @@
         state.picker.loaded = true;
         renderPickerRows();
       } else if (data.__httpStatus === 401) {
-        renderPickerRows('<div class="picker-empty">登录已失效，请刷新页面重新登录。</div>');
+        renderPickerRows('<div class="picker-empty">登录已失效，请刷新页面重新登录</div>');
       } else {
         state.picker.items = [];
-        renderPickerRows('<div class="picker-empty">材料加载失败，请稍后重试。</div>');
+        renderPickerRows('<div class="picker-empty">材料加载失败，请稍后重试</div>');
       }
     });
   }
@@ -280,7 +280,7 @@
     composerNoteEl.textContent = 'Ctrl/⌘ + Enter 发送 · 只读';
   } else {
     inputEl.placeholder = '直接提问（自动检索你的材料），例如：上次复盘会的结论是什么？';
-    composerNoteEl.textContent = '不选材料 = 自动检索最近材料；选 1–5 条更精确（只读）。';
+    composerNoteEl.textContent = '不选材料 = 自动检索最近材料；选 1–5 条更精确（只读）';
   }
   var canSend = !state.busy && inputEl.value.trim().length > 0;
   sendEl.disabled = !canSend;

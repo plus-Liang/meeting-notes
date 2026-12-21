@@ -146,7 +146,7 @@
   function renderBillingTasksView() {
     var items = billingTaskState.items;
     if (!items.length) {
-      byId('billingTasks').innerHTML = '<p class="hint note-gap">本月还没有任务账单。</p>';
+      byId('billingTasks').innerHTML = '<p class="hint note-gap">本月还没有任务账单</p>';
       return;
     }
     var shown = billingTaskState.expanded ? items : items.slice(0, BILLING_TASK_PAGE_SIZE);
@@ -184,7 +184,7 @@
       renderSummary(data);
     }, function () {
       byId('billingSummary').innerHTML = '';
-      billingError('账单加载失败：服务暂时不可用。');
+      billingError('账单加载失败：服务暂时不可用');
     });
     /* P6 UI S6：一次取到页面上限 200 条（后端 limit 1..200），默认仍只渲染 10 条。 */
     getJson('api/v1/billing/tasks?limit=200').then(function (data) {
@@ -198,7 +198,7 @@
     }, function () {
       billingTaskState.items = [];
       byId('billingTasks').innerHTML = '';
-      billingError('最近任务账单加载失败：服务暂时不可用。');
+      billingError('最近任务账单加载失败：服务暂时不可用');
     });
   }
 
@@ -271,7 +271,7 @@
       renderInvites(data);
     }, function () {
       byId('inviteList').innerHTML = '';
-      inviteShowMessage('邀请码列表加载失败：服务暂时不可用。', true);
+      inviteShowMessage('邀请码列表加载失败：服务暂时不可用', true);
     });
   }
 
@@ -284,11 +284,11 @@
     var days = daysText === '' ? null : Number(daysText);
 
     if (!isFinite(maxUses) || Math.floor(maxUses) !== maxUses || maxUses < 1 || maxUses > 1000) {
-      inviteShowMessage('max_uses 必须是 1–1000 的整数。', true);
+      inviteShowMessage('max_uses 必须是 1–1000 的整数', true);
       return;
     }
     if (days !== null && (!isFinite(days) || Math.floor(days) !== days || days < 1 || days > 3650)) {
-      inviteShowMessage('有效期必须是 1–3650 天的整数（留空 = 永不过期）。', true);
+      inviteShowMessage('有效期必须是 1–3650 天的整数（留空 = 永不过期）', true);
       return;
     }
     var body = { max_uses: maxUses };
@@ -314,7 +314,7 @@
     }, function () {
       btn.disabled = false;
       btn.textContent = '生成邀请码';
-      inviteShowMessage('服务暂时不可用，请稍后重试。', true);
+      inviteShowMessage('服务暂时不可用，请稍后重试', true);
     });
   }
 
@@ -327,13 +327,13 @@
       if (!ok) return;
       sendJson('api/v1/admin/invites/' + encodeURIComponent(id), 'DELETE').then(function (resp) {
         if (resp.__httpStatus === 200) {
-          inviteShowMessage('邀请码已撤销。', false);
+          inviteShowMessage('邀请码已撤销', false);
           loadInvites();
           return;
         }
         inviteShowMessage(resp.message || ('撤销失败（HTTP ' + resp.__httpStatus + '）'), true);
       }, function () {
-        inviteShowMessage('服务暂时不可用，请稍后重试。', true);
+        inviteShowMessage('服务暂时不可用，请稍后重试', true);
       });
     });
   }
@@ -346,9 +346,9 @@
       var copyBtn = target.closest('button[data-copy-code]');
       if (copyBtn) {
         mnCopyText(copyBtn.getAttribute('data-copy-code'), function () {
-          inviteShowMessage('邀请码已复制到剪贴板。', false);
+          inviteShowMessage('邀请码已复制到剪贴板', false);
         }, function () {
-          inviteShowMessage('复制失败，请手动选中邀请码复制。', true);
+          inviteShowMessage('复制失败，请手动选中邀请码复制', true);
         });
         return;
       }
@@ -361,9 +361,9 @@
       var copyBtn = target.closest('button[data-copy-code]');
       if (!copyBtn) return;
       mnCopyText(copyBtn.getAttribute('data-copy-code'), function () {
-        inviteShowMessage('邀请码已复制到剪贴板。', false);
+        inviteShowMessage('邀请码已复制到剪贴板', false);
       }, function () {
-        inviteShowMessage('复制失败，请手动选中邀请码复制。', true);
+        inviteShowMessage('复制失败，请手动选中邀请码复制', true);
       });
     });
   }
@@ -381,7 +381,7 @@
     var usersEl = byId('costUsers');
     if (!users.length) {
       usersEl.innerHTML = '<div class="empty-state" role="status"><h3 class="empty-title">本月暂无用量</h3>'
-        + '<p>该月份没有 usage_record 记录；换个月份或等任务完成后回来查看。</p></div>';
+        + '<p>该月份没有 usage_record 记录；换个月份或等任务完成后回来查看</p></div>';
       return;
     }
     var rows = users.map(function (user) {
@@ -422,7 +422,7 @@
     }, function () {
       btn.disabled = false;
       var msg = byId('costMsg');
-      msg.textContent = '成本看板加载失败：服务暂时不可用。';
+      msg.textContent = '成本看板加载失败：服务暂时不可用';
       msg.hidden = false;
     });
   }

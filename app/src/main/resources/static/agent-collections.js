@@ -99,7 +99,7 @@
     var list = state.picker.collections || [];
     var html = state.picker.collForm.mode ? collFormHtml() : '';
     if (!list.length) {
-      html += emptyHtml || ('<div class="picker-empty">还没有笔记集。<br>' +
+      html += emptyHtml || ('<div class="picker-empty">还没有笔记集<br>' +
         '点上方「＋ 新建笔记集」，把常看的已完成材料归成一组。</div>');
     }
     list.forEach(function (collection) { html += collectionRowHtml(collection); });
@@ -129,10 +129,10 @@
         }
         renderCollectionRows();
       } else if (data.__httpStatus === 401) {
-        renderCollectionRows('<div class="picker-empty">登录已失效，请刷新页面重新登录。</div>');
+        renderCollectionRows('<div class="picker-empty">登录已失效，请刷新页面重新登录</div>');
       } else {
         state.picker.collections = [];
-        renderCollectionRows('<div class="picker-empty">笔记集加载失败，请稍后重试。</div>');
+        renderCollectionRows('<div class="picker-empty">笔记集加载失败，请稍后重试</div>');
       }
     });
   }
@@ -200,9 +200,9 @@
         state.picker.collectionsLoaded = false;
         loadCollections();
       } else if (data.__httpStatus === 401) {
-        showPickerError('登录已失效，请刷新页面重新登录。');
+        showPickerError('登录已失效，请刷新页面重新登录');
       } else {
-      showPickerError(apiErrorText(data, editing ? '保存失败，请稍后重试。' : '新建失败，请稍后重试。'));
+      showPickerError(apiErrorText(data, editing ? '保存失败，请稍后重试' : '新建失败，请稍后重试'));
       }
     });
   }
@@ -239,9 +239,9 @@
         state.picker.collectionsLoaded = false;
         loadCollections();
       } else if (data.__httpStatus === 401) {
-        showPickerError('登录已失效，请刷新页面重新登录。');
+        showPickerError('登录已失效，请刷新页面重新登录');
       } else {
-      showPickerError(apiErrorText(data, '删除失败，请稍后重试。'));
+      showPickerError(apiErrorText(data, '删除失败，请稍后重试'));
         renderCollectionRows();
       }
     });
@@ -294,10 +294,10 @@
         state.picker.add.items = data.items;
         renderAddRows();
       } else if (data.__httpStatus === 401) {
-        renderAddRows('<div class="picker-empty">登录已失效，请刷新页面重新登录。</div>');
+        renderAddRows('<div class="picker-empty">登录已失效，请刷新页面重新登录</div>');
       } else {
         state.picker.add.items = [];
-        renderAddRows('<div class="picker-empty">材料加载失败，请稍后重试。</div>');
+        renderAddRows('<div class="picker-empty">材料加载失败，请稍后重试</div>');
       }
     });
   }
@@ -305,7 +305,7 @@
   function renderAddRows(emptyHtml) {
     var items = state.picker.add.items || [];
     if (!items.length) {
-      pickerList.innerHTML = emptyHtml || ('<div class="picker-empty">没有符合条件的已完成材料。<br>' +
+      pickerList.innerHTML = emptyHtml || ('<div class="picker-empty">没有符合条件的已完成材料<br>' +
         '先去工作台处理完一条材料，或换个关键词。</div>');
       updatePickerCount();
       return;
@@ -359,13 +359,13 @@
         return;
       }
       if (data.__httpStatus === 409 && data.code === 'TASK_NOT_DONE') {
-        showPickerError('有材料还没处理完，未添加任何一条。');
+        showPickerError('有材料还没处理完，未添加任何一条');
       } else if (data.__httpStatus === 404) {
-        showPickerError('笔记集不存在或材料无权访问，未添加任何一条。');
+        showPickerError('笔记集不存在或材料无权访问，未添加任何一条');
       } else if (data.__httpStatus === 401) {
-        showPickerError('登录已失效，请刷新页面重新登录。');
+        showPickerError('登录已失效，请刷新页面重新登录');
       } else {
-      showPickerError(apiErrorText(data, '添加失败，未添加任何一条。'));
+      showPickerError(apiErrorText(data, '添加失败，未添加任何一条'));
       }
       updatePickerCount();
     });
