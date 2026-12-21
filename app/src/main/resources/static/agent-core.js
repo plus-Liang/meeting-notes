@@ -172,7 +172,10 @@
 
   /* 历史恢复 / 合并完成后仍会调用 loadQuota() 刷新额度（旧调用点，见 agent-history.js）。
    * 配额取数已归 shell-app.js，这里保留同名入口做兼容，不再重复取数（避免两套配额来源打架）。 */
-  function loadQuota() { return Promise.resolve(); }
+  function loadQuota() {
+    if (window.mnRefreshAgentQuota) { window.mnRefreshAgentQuota(); }
+    return Promise.resolve();
+  }
 
   /* ---------- 材料列表：既有 GET api/v1/tasks?status=DONE（下拉已删，选材走弹窗） ---------- */
   function materialName(id) {

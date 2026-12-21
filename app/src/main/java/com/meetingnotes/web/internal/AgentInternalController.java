@@ -5,6 +5,8 @@ import com.fasterxml.jackson.databind.ObjectMapper;
 import com.meetingnotes.ai.TranscriptSegmenter;
 import com.meetingnotes.common.ApiException;
 import com.meetingnotes.web.KeypointView;
+
+import static com.meetingnotes.web.internal.AgentInternalJson.*;
 import org.springframework.jdbc.core.JdbcTemplate;
 import org.springframework.stereotype.Component;
 
@@ -145,7 +147,7 @@ public class AgentInternalController {
             throw taskNotFound(taskId);
         }
         java.util.Map<String, Object> row = rows.get(0);
-        List<SnippetView> all = snippets(stringOrNull(row.get("segments")),
+        List<SnippetView> all = snippets(mapper, stringOrNull(row.get("segments")),
                 stringOrNull(row.get("transcript")));
         int total = all.size();
         int start = Math.max(0, from - 1);
@@ -223,13 +225,13 @@ public class AgentInternalController {
                 """,
                 (rs, i) -> {
                     List<SnippetView> all = snippetLimit > 0
-                            ? snippets(rs.getString("segments"), rs.getString("transcript"))
+                            ? snippets(mapper, rs.getString("segments"), rs.getString("transcript"))
                             : List.of();
                     List<SnippetView> picked = all.size() > snippetLimit && snippetLimit > 0
                             ? all.subList(0, snippetLimit) : all;
                     return new TaskResultView(rs.getLong("task_id"), rs.getString("scene"),
-                            rs.getString("summary"), keypoints(rs.getString("keypoints")),
-                            jsonOrNull(rs.getString("scene_output")),
+                            rs.getString("summary"), keypoints(mapper, rs.getString("keypoints")),
+                            jsonOrNull(mapper, rs.getString("scene_output")),
                             rs.getObject("created_at", OffsetDateTime.class),
                             List.copyOf(picked));
                 },
@@ -271,8 +273,8 @@ public class AgentInternalController {
                         rs.getLong("task_id"),
                         rs.getString("scene"),
                         rs.getString("summary"),
-                        emptyIfNull(keypoints(rs.getString("keypoints"))),
-                        snippets(rs.getString("segments"), rs.getString("transcript")),
+                        emptyIfNull(keypoints(mapper, rs.getString("keypoints"))),
+                        snippets(mapper, rs.getString("segments"), rs.getString("transcript")),
                         rs.getObject("updated_at", OffsetDateTime.class)),
                 args.toArray());
         return new MaterialsView(items);
@@ -282,64 +284,4 @@ public class AgentInternalController {
         return new ApiException(404, "TASK_NOT_FOUND", "任务 " + taskId + " 不存在");
     }
 
-    private JsonNode jsonOrNull(String raw) {
-        if (raw == null || raw.isBlank()) {
-            return null;
-        }
-        try {
-            return mapper.readTree(raw);
-        } catch (Exception e) {
-            return null; // 坏 JSONB 降级为 null（与公开详情 keywords 同口径），不炸接口
-        }
-    }
-
-    private static String stringOrNull(Object value) {
-        return value == null ? null : value.toString();
-    }
-
-    private List<KeypointView> keypoints(String raw) {
-        JsonNode node = jsonOrNull(raw);
-        return node != null && node.isArray() ? KeypointView.listFrom(node) : null;
-    }
-
-    /**
-     * snippets 装配：segments 非空 → 原映射（text/start/end，speaker/line 为 null）；
-     * segments 为 null/空数组且 transcript 非空 → {@link TranscriptSegmenter} 派生（text/speaker/line，时间 null）。
-     * 只读、只进响应，不写 task_result。坏 JSON/缺列 → 空数组（不是 null，B 可直接遍历）。
-     */
-    private List<SnippetView> snippets(String segmentsRaw, String transcript) {
-        JsonNode node = jsonOrNull(segmentsRaw);
-        if (node != null && node.isArray() && !node.isEmpty()) {
-            List<SnippetView> out = new ArrayList<>();
-            for (JsonNode item : node) {
-                // D-370：音频任务的 segments 可能自带 speaker，别丢（原来一律置 null）
-                String speaker = item.path("speaker").asText(null);
-                if (speaker == null || speaker.isBlank()) {
-                    speaker = item.path("spk").asText(null);
-                }
-                Integer line = item.hasNonNull("line") ? item.path("line").asInt() : null;
-                out.add(new SnippetView(item.path("text").asText(null), speaker, line,
-                        numberOrNull(item, "start"), numberOrNull(item, "end"), null));
-            }
-            return out;
-        }
-        if (transcript == null || transcript.isBlank()) {
-            return List.of();
-        }
-        List<SnippetView> derived = new ArrayList<>();
-        for (TranscriptSegmenter.Segment segment : TranscriptSegmenter.segment(transcript)) {
-            derived.add(new SnippetView(segment.text(), segment.speaker(), segment.line(),
-                    null, null, segment.truncated()));
-        }
-        return derived;
-    }
-
-    private static Double numberOrNull(JsonNode node, String field) {
-        JsonNode value = node.get(field);
-        return value != null && value.isNumber() ? value.doubleValue() : null;
-    }
-
-    private static <T> List<T> emptyIfNull(List<T> list) {
-        return list == null ? List.of() : list;
-    }
 }

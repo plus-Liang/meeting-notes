@@ -28,7 +28,7 @@ public class ByokMasterKey {
 
     private final KeyCipher cipher;
 
-    public ByokMasterKey(@Value("${BYOK_MASTER_KEY:}") String encodedMasterKey) {
+    public ByokMasterKey(@Value("${app.byok.master-key:}") String encodedMasterKey) {
         this.cipher = load(encodedMasterKey);
     }
 

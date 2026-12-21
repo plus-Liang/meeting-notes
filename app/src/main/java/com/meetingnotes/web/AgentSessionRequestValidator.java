@@ -41,84 +41,6 @@ final class AgentSessionRequestValidator {
         }
     }
 
-    /** P1a 合并入参：恰好两条会话 id（已小写）+ 可选问题（空白按未传）。 */
-    record MergeInput(List<String> sessionIds, String question) {
-    }
-
-    static int parseLimit(String limit) {
-        String text = limit == null ? "" : limit.trim();
-        if (text.isEmpty()) {
-            return AgentSessionContract.MAX_HISTORY_LIMIT;
-        }
-        if (!text.matches("\\d{1,3}")) {
-            throw invalid("limit 必须是正整数");
-        }
-        int value;
-        try {
-            value = Integer.parseInt(text);
-        } catch (NumberFormatException e) {
-            throw invalid("limit 必须是正整数");
-        }
-        if (value < 1 || value > AgentSessionContract.MAX_HISTORY_LIMIT) {
-            throw invalid("limit 必须在 1.." + AgentSessionContract.MAX_HISTORY_LIMIT + " 之间");
-        }
-        return value;
-    }
-
-    /**
-     * P1a 合并请求体白名单：只认 {@code session_ids} + 可选的 {@code question}。
-     * 出现其它键（含 {@code user_id}）、不是恰好两条、同一条、形状不符 → 400。
-     */
-    static MergeInput validateMerge(JsonNode body) {
-        if (body == null || !body.isObject()) {
-            throw invalid("请求体缺失或不是 JSON 对象");
-        }
-        Iterator<String> names = body.fieldNames();
-        while (names.hasNext()) {
-            String key = names.next();
-            if (!AgentSessionContract.MERGE_INPUT_KEYS.contains(key)) {
-                throw invalid("不支持的输入字段：" + abbreviate(key));
-            }
-        }
-        List<String> sessionIds = parseMergeSessionIds(body.get("session_ids"));
-        String question = null;
-        JsonNode questionNode = body.get("question");
-        if (questionNode != null && !questionNode.isNull()) {
-            if (!questionNode.isTextual()) {
-                throw invalid("question 必须是字符串");
-            }
-            String text = questionNode.asText().trim();
-            if (!text.isEmpty()) {
-                if (text.length() > AgentSessionContract.MAX_QUESTION_CHARS) {
-                    throw invalid("question 超过 " + AgentSessionContract.MAX_QUESTION_CHARS + " 字符");
-                }
-                question = text;
-            }
-        }
-        return new MergeInput(sessionIds, question);
-    }
-
-    private static List<String> parseMergeSessionIds(JsonNode node) {
-        if (node == null || !node.isArray()
-                || node.size() != AgentSessionContract.MERGE_SESSIONS) {
-            throw invalid("session_ids 必须恰好 " + AgentSessionContract.MERGE_SESSIONS + " 条");
-        }
-        List<String> ids = new ArrayList<>(node.size());
-        for (JsonNode item : node) {
-            if (item == null || !item.isTextual()) {
-                throw invalid("session_ids 的每一项必须是会话 id");
-            }
-            String id = item.asText().trim().toLowerCase(Locale.ROOT);
-            if (!id.matches(AgentSessionController.SESSION_ID_PATTERN)) {
-                throw invalid("session_ids 的每一项必须是 32 位会话 id");
-            }
-            if (ids.contains(id)) {
-                throw invalid("session_ids 不能是同一条会话");
-            }
-            ids.add(id);
-        }
-        return List.copyOf(ids);
-    }
 
     /**
      * 请求体白名单校验：单材料只认 {@code task_id} + {@code question}；多选只认
@@ -290,14 +212,34 @@ final class AgentSessionRequestValidator {
     }
 
     /** 400 INVALID_PARAM：对外固定文案，具体原因只进日志（截断，不反射用户输入全文）。 */
-    private static ApiException invalid(String reason) {
+    static ApiException invalid(String reason) {
         log.info("agent session 请求不合法：{}", reason);
         return new ApiException(400, AgentSessionContract.CODE_INVALID_PARAM,
                 AgentSessionContract.MSG_INVALID_PARAM);
     }
 
-    private static String abbreviate(String value) {
+    static String abbreviate(String value) {
         String text = value == null ? "" : value;
         return text.length() <= 40 ? text : text.substring(0, 40);
+    }
+
+    static int parseLimit(String limit) {
+        String text = limit == null ? "" : limit.trim();
+        if (text.isEmpty()) {
+            return AgentSessionContract.MAX_HISTORY_LIMIT;
+        }
+        if (!text.matches("\\d{1,3}")) {
+            throw invalid("limit 必须是正整数");
+        }
+        int value;
+        try {
+            value = Integer.parseInt(text);
+        } catch (NumberFormatException e) {
+            throw invalid("limit 必须是正整数");
+        }
+        if (value < 1 || value > AgentSessionContract.MAX_HISTORY_LIMIT) {
+            throw invalid("limit 必须在 1.." + AgentSessionContract.MAX_HISTORY_LIMIT + " 之间");
+        }
+        return value;
     }
 }

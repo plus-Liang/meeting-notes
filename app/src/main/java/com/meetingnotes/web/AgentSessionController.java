@@ -146,7 +146,7 @@ public class AgentSessionController {
                                    HttpServletRequest request) {
         long userId = UserContext.current();
         ensureBodySize(request);
-        AgentSessionRequestValidator.MergeInput input = AgentSessionRequestValidator.validateMerge(body);
+        AgentSessionMergeValidator.MergeInput input = AgentSessionMergeValidator.validateMerge(body);
         try {
             return ResponseEntity.ok()
                     .cacheControl(CacheControl.noStore())
