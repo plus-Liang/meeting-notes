@@ -10,11 +10,15 @@
 
 ![任务台账](docs/screenshots/02-tasks.png)
 
-**30 秒演示**（真实界面，无剪辑）：
-**30 秒演示**（真实界面，v0.2.0 工作台）：
+**演示视频（约 1 分钟，真实界面，无剪辑）**：
+
+<video src="docs/demo/meeting-notes-demo-v0.2.mp4" controls muted playsinline width="720"></video>
+
+[直接打开/下载 MP4](docs/demo/meeting-notes-demo-v0.2.mp4)
+
 ![工作台（v0.2.0 界面）](docs/screenshots/overview-workbench-20261221.png)
 
-> 旧版 2 分钟演示视频与动图基于 v0.1.0 界面（含已下线的待办），已从本页撤下；新版录屏待补。
+> 视频内容：工作台 → 任务详情 → 任务台账（⋮ 菜单）→ Agent 问答（带来源 + 列表题）→ 设置（额度与密钥）。旧版 v0.1.0 视频（含已下线的待办）已不再引用。
 
 
 
