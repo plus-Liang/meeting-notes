@@ -30,7 +30,8 @@
       scope = '按问题点名的材料';
     }
     var question = plan.rewritten_query || plan.original_question || '';
-    var html = '<div class="plan-bar" data-plan-question="' + esc(question) + '">';
+    var html = '<div class="plan-bar" data-plan-question="' + esc(question) +
+      '" data-plan-intent="' + esc(plan.intent || '') + '">';
     html += '<span class="plan-chip">时间：' + esc(time) + '</span>';
     html += '<span class="plan-chip">材料：' + esc(scope) + '</span>';
     html += '<select class="plan-time" aria-label="改时间">' +
@@ -53,11 +54,8 @@
       select.addEventListener('change', function () {
         var phrase = select.value;
         if (!phrase) return;
-        if (phrase === '__all__') {
-          AP.replanTime(question, '');
-        } else {
-          AP.replanTime(question, phrase);
-        }
+        AP.replanTime(question, phrase === '__all__' ? '' : phrase,
+          bar.getAttribute('data-plan-intent') || '');
       });
     }
     var btn = bar.querySelector('[data-plan-act="materials"]');

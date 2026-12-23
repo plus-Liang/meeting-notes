@@ -571,11 +571,16 @@
   AP.startMulti = startMulti;
 
   /* D-427：范围条“一键改时间/改材料”——把原问题按新条件重新发成新会话，不复用旧答案。 */
-  function replanTime(question, phrase) {
+  function replanTime(question, phrase, intent) {
     if (state.busy) { toast('本次提问还在进行中，完成后再改'); return; }
     var text = String(question || '').trim();
     if (!text) return;
-    if (phrase) text = text + ' ' + phrase;
+    if (intent === 'list') {
+      var noun = /录音/.test(text) ? '录音' : (/笔记/.test(text) ? '笔记' : '材料');
+      text = (phrase ? phrase + ' ' : '') + '有哪些' + noun + '？';
+    } else if (phrase) {
+      text = text + ' ' + phrase;
+    }
     if (inputEl) inputEl.value = '';
     submitAuto(text);
   }
