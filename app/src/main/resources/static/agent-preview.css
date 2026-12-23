@@ -342,3 +342,9 @@
     html[data-theme="app"] .history-foot .btn{height:30px}
     .history-hint{display:none}
   }
+
+/* D-427：查询理解范围条（时间/材料，可一键换时间/改材料） */
+.plan-bar{display:flex;flex-wrap:wrap;align-items:center;gap:6px;margin:0 0 8px;font-size:12px;color:#6b5d4f;}
+.plan-chip{display:inline-flex;align-items:center;padding:2px 8px;border:1px solid #e3d9ca;border-radius:999px;background:#faf6ee;white-space:nowrap;}
+.plan-time,.plan-btn{font:inherit;color:#5a4a3a;background:#fffdf8;border:1px solid #e3d9ca;border-radius:999px;padding:2px 8px;cursor:pointer;}
+.plan-time:hover,.plan-btn:hover{background:#f5ecdf;}

@@ -17,9 +17,58 @@
   function setBody() { return AP.setBody.apply(this, arguments); }
   var state = AP.state;
 
+  /* D-427：把查询理解的时间/范围显示给用户；只显示用户可见槽位，不显示 prompt/confidence。 */
+  function planBarHtml(view) {
+    var plan = view && view.query_plan;
+    if (!plan || (plan.intent !== 'answer' && plan.intent !== 'list')) return '';
+    var time = plan.time_label || '全部时间';
+    var scope = '自动检索';
+    if (plan.scope_mode === 'selected') {
+      var picked = Array.isArray(plan.material_ids) ? plan.material_ids.length : 0;
+      scope = '仅勾选 ' + picked + ' 份';
+    } else if (plan.scope_mode === 'explicit') {
+      scope = '按问题点名的材料';
+    }
+    var question = plan.rewritten_query || plan.original_question || '';
+    var html = '<div class="plan-bar" data-plan-question="' + esc(question) + '">';
+    html += '<span class="plan-chip">时间：' + esc(time) + '</span>';
+    html += '<span class="plan-chip">材料：' + esc(scope) + '</span>';
+    html += '<select class="plan-time" aria-label="改时间">' +
+      '<option value="">改时间…</option>' +
+      '<option value="今天">今天</option>' +
+      '<option value="最近一周">最近一周</option>' +
+      '<option value="上个月">上个月</option>' +
+      '<option value="__all__">全部时间</option></select>';
+    html += '<button type="button" class="plan-btn" data-plan-act="materials">改材料</button>';
+    html += '</div>';
+    return html;
+  }
+
+  function bindPlanActions(ui, view) {
+    var bar = ui && ui.querySelector ? ui.querySelector('.plan-bar') : null;
+    if (!bar) return;
+    var question = bar.getAttribute('data-plan-question') || '';
+    var select = bar.querySelector('.plan-time');
+    if (select) {
+      select.addEventListener('change', function () {
+        var phrase = select.value;
+        if (!phrase) return;
+        if (phrase === '__all__') {
+          AP.replanTime(question, '');
+        } else {
+          AP.replanTime(question, phrase);
+        }
+      });
+    }
+    var btn = bar.querySelector('[data-plan-act="materials"]');
+    if (btn) {
+      btn.addEventListener('click', function () { AP.replanMaterials(question); });
+    }
+  }
+
   function renderArtifact(ui, view) {
     var artifact = view.artifact || {};
-    var html = '';
+    var html = planBarHtml(view);
 
     html += '<div class="verdict"><div class="verdict-label">结论</div><div class="verdict-text">' +
       esc(artifact.summary || '—') + '</div></div>';
@@ -56,13 +105,14 @@
       more + '</details>';
     setBody(ui, html);
     bindExportActions(ui, exportMarkdown, view.session_id);
+    bindPlanActions(ui, view);
   }
 
   /* P0 多选：回答 + 每条来源「材料 #N · 第 N 段」（页面不渲染模型自评 confidence） */
   function renderMultiArtifact(ui, view) {
     var artifact = view.artifact || {};
     var answer = typeof artifact.summary === 'string' ? artifact.summary.trim() : '';
-    var html = '';
+    var html = planBarHtml(view);
 
     if (!answer) {
       html += '<div class="run-note">本次没有返回内容。可以换个问法，或减少/更换选择的笔记后重试。</div>';
@@ -128,6 +178,7 @@
     var btn = ui.querySelector('[data-act="repick"]');
     if (btn) btn.addEventListener('click', openPicker);
     bindExportActions(ui, exportMarkdown, view.session_id);
+    bindPlanActions(ui, view);
   }
 
   function statsText(stats) {

@@ -34,6 +34,7 @@ public record AgentSessionView(
         Boolean reused,
         Artifact artifact,
         List<Long> sourceTaskIds,
+        QueryPlan queryPlan,
         Stats stats,
         String errorCode,
         String createdAt,
@@ -60,6 +61,18 @@ public record AgentSessionView(
     public record Stats(Integer llmCalls, Integer totalTokens, Integer steps, Long latencyMs) {
     }
 
+    /** D-427：用户可见的查询理解结果（时间/范围）；不包含 prompt、内部原因、置信度。 */
+    public record QueryPlan(
+            String intent,
+            String timeLabel,
+            String scopeMode,
+            List<Long> materialIds,
+            Boolean isCorrection,
+            String source,
+            String rewrittenQuery,
+            String originalQuestion) {
+    }
+
     /** 额度实时快照：{@code used/limit/remaining}；不限时 {@code limit/remaining=null}。 */
     public record Quota(Long used, Long limit, Long remaining) {
     }
@@ -67,7 +80,7 @@ public record AgentSessionView(
     /** 填实时额度（controller 在响应前调用；其它字段不变）。 */
     public AgentSessionView withQuota(Quota value) {
         return new AgentSessionView(sessionId, status, taskId, attempt, reused, artifact,
-                sourceTaskIds, stats, errorCode, createdAt, startedAt, finishedAt, message, value);
+                sourceTaskIds, queryPlan, stats, errorCode, createdAt, startedAt, finishedAt, message, value);
     }
 
     /**
@@ -98,6 +111,7 @@ public record AgentSessionView(
                 boolOrNull(node, "reused"),
                 artifact(node, status),
                 sourceTaskIds(node),
+                queryPlan(node),
                 stats(node),
                 errorCode,
                 text(node, "created_at"),
@@ -105,6 +119,33 @@ public record AgentSessionView(
                 text(node, "finished_at"),
                 message,
                 null);
+    }
+
+    /** D-427：查询计划为可选字段；旧会话/旧 B 没有它时为 null，A 不得透传其它键。 */
+    private static QueryPlan queryPlan(JsonNode node) {
+        JsonNode raw = node.get("query_plan");
+        if (raw == null || !raw.isObject()) {
+            return null;
+        }
+        List<Long> ids = new ArrayList<>();
+        JsonNode rawIds = raw.get("material_ids");
+        if (rawIds != null && rawIds.isArray()) {
+            for (JsonNode id : rawIds) {
+                if (id != null && id.isIntegralNumber() && id.canConvertToLong() && id.asLong() > 0
+                        && !ids.contains(id.asLong())) {
+                    ids.add(id.asLong());
+                }
+            }
+        }
+        return new QueryPlan(
+                text(raw, "intent"),
+                text(raw, "time_label"),
+                text(raw, "scope_mode"),
+                List.copyOf(ids),
+                boolOrNull(raw, "is_correction"),
+                text(raw, "source"),
+                text(raw, "rewritten_query"),
+                text(raw, "original_question"));
     }
 
     /* ---------------- 白名单重建细节 ---------------- */
